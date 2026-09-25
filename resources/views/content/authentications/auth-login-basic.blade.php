@@ -50,12 +50,27 @@ $customizerHidden = 'customizer-hide';
 
         <div class="card-body mt-1">
           <h4 class="mb-1">Welcome to {{config('variables.templateName')}}! 👋</h4>
-          <p class="mb-5">Please sign-in to your account and start the adventure</p>
+          <p class="mb-4">Please sign in to access Matsya Financial Services CRM</p>
 
-          <form id="formAuthentication" class="mb-5" action="{{url('dashboard/crm')}}" method="GET">
+          @if(session('error'))
+          <div class="alert alert-danger alert-dismissible mb-4" role="alert">
+            {{ session('error') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+          </div>
+          @endif
+
+          @if(session('success'))
+          <div class="alert alert-success alert-dismissible mb-4" role="alert">
+            {{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+          </div>
+          @endif
+
+          <form id="formAuthentication" class="mb-5" action="{{ route('login.post') }}" method="POST">
+            @csrf
             <div class="form-floating form-floating-outline mb-5 form-control-validation">
               <input type="text" class="form-control" id="email" name="email-username"
-                placeholder="Enter your email or username" autofocus />
+                value="matsyafinancial2022@gmail.com" placeholder="Enter your email or username" autofocus required />
               <label for="email">Email or Username</label>
             </div>
             <div class="mb-5">
@@ -63,8 +78,8 @@ $customizerHidden = 'customizer-hide';
                 <div class="input-group input-group-merge">
                   <div class="form-floating form-floating-outline">
                     <input type="password" id="password" class="form-control" name="password"
-                      placeholder="&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;"
-                      aria-describedby="password" />
+                      value="password" placeholder="&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;&#xb7;"
+                      aria-describedby="password" required />
                     <label for="password">Password</label>
                   </div>
                   <span class="input-group-text cursor-pointer"><i
@@ -74,7 +89,7 @@ $customizerHidden = 'customizer-hide';
             </div>
             <div class="mb-5 d-flex justify-content-between mt-5">
               <div class="form-check mt-2">
-                <input class="form-check-input" type="checkbox" id="remember-me" />
+                <input class="form-check-input" type="checkbox" id="remember-me" name="remember" checked />
                 <label class="form-check-label" for="remember-me"> Remember Me </label>
               </div>
               <a href="{{url('auth/forgot-password-basic')}}" class="float-end mb-1 mt-2">

@@ -157,201 +157,18 @@ use App\Http\Controllers\charts\ApexCharts;
 use App\Http\Controllers\charts\ChartJs;
 use App\Http\Controllers\maps\Leaflet;
 
-// Main Page Route - Default to CRM Dashboard
-Route::get('/', [\App\Http\Controllers\crm\CrmDashboardController::class, 'index'])->name('dashboard');
-Route::get('/dashboard/analytics', [Analytics::class, 'index'])->name('dashboard-analytics');
+use Illuminate\Support\Facades\Auth;
 
-// Financial Services CRM Route Group
-Route::prefix('dashboard/crm')->name('crm.')->group(function () {
-    Route::get('/', [\App\Http\Controllers\crm\CrmDashboardController::class, 'index'])->name('dashboard');
+// Auth Routes
+Route::get('/login', [\App\Http\Controllers\authentications\LoginBasic::class, 'index'])->name('login');
+Route::post('/login', [\App\Http\Controllers\authentications\LoginBasic::class, 'login'])->name('login.post');
+Route::get('/logout', [\App\Http\Controllers\authentications\LoginBasic::class, 'logout'])->name('logout');
+Route::post('/logout', [\App\Http\Controllers\authentications\LoginBasic::class, 'logout']);
 
-    // Leads
-    Route::get('/leads', [\App\Http\Controllers\crm\CrmLeadController::class, 'index'])->name('leads.index');
-    Route::post('/leads', [\App\Http\Controllers\crm\CrmLeadController::class, 'store'])->name('leads.store');
-    Route::get('/leads/{id}', [\App\Http\Controllers\crm\CrmLeadController::class, 'show'])->name('leads.show');
-    Route::put('/leads/{id}', [\App\Http\Controllers\crm\CrmLeadController::class, 'update'])->name('leads.update');
-    Route::delete('/leads/{id}', [\App\Http\Controllers\crm\CrmLeadController::class, 'destroy'])->name('leads.destroy');
-    Route::post('/leads/bulk-assign', [\App\Http\Controllers\crm\CrmLeadController::class, 'bulkAssign'])->name('leads.bulk-assign');
-    Route::post('/leads/{id}/convert', [\App\Http\Controllers\crm\CrmLeadController::class, 'convert'])->name('leads.convert');
-
-    // Prospects
-    Route::get('/prospects', [\App\Http\Controllers\crm\CrmProspectController::class, 'index'])->name('prospects.index');
-    Route::post('/prospects', [\App\Http\Controllers\crm\CrmProspectController::class, 'store'])->name('prospects.store');
-    Route::put('/prospects/{id}', [\App\Http\Controllers\crm\CrmProspectController::class, 'update'])->name('prospects.update');
-    Route::delete('/prospects/{id}', [\App\Http\Controllers\crm\CrmProspectController::class, 'destroy'])->name('prospects.destroy');
-
-    // Clients
-    Route::get('/clients', [\App\Http\Controllers\crm\CrmClientController::class, 'index'])->name('clients.index');
-    Route::post('/clients', [\App\Http\Controllers\crm\CrmClientController::class, 'store'])->name('clients.store');
-    Route::get('/clients/{id}', [\App\Http\Controllers\crm\CrmClientController::class, 'show'])->name('clients.show');
-    Route::put('/clients/{id}', [\App\Http\Controllers\crm\CrmClientController::class, 'update'])->name('clients.update');
-    Route::delete('/clients/{id}', [\App\Http\Controllers\crm\CrmClientController::class, 'destroy'])->name('clients.destroy');
-
-    // Partners
-    Route::get('/partners', [\App\Http\Controllers\crm\CrmPartnerController::class, 'index'])->name('partners.index');
-    Route::post('/partners', [\App\Http\Controllers\crm\CrmPartnerController::class, 'store'])->name('partners.store');
-    Route::get('/partners/{id}', [\App\Http\Controllers\crm\CrmPartnerController::class, 'show'])->name('partners.show');
-    Route::put('/partners/{id}', [\App\Http\Controllers\crm\CrmPartnerController::class, 'update'])->name('partners.update');
-    Route::delete('/partners/{id}', [\App\Http\Controllers\crm\CrmPartnerController::class, 'destroy'])->name('partners.destroy');
-
-    // Products
-    Route::get('/products', [\App\Http\Controllers\crm\CrmProductController::class, 'index'])->name('products.index');
-    Route::post('/products', [\App\Http\Controllers\crm\CrmProductController::class, 'store'])->name('products.store');
-    Route::put('/products/{id}', [\App\Http\Controllers\crm\CrmProductController::class, 'update'])->name('products.update');
-    Route::delete('/products/{id}', [\App\Http\Controllers\crm\CrmProductController::class, 'destroy'])->name('products.destroy');
-
-    // Applications
-    Route::get('/applications', [\App\Http\Controllers\crm\CrmApplicationController::class, 'index'])->name('applications.index');
-    Route::post('/applications', [\App\Http\Controllers\crm\CrmApplicationController::class, 'store'])->name('applications.store');
-    Route::get('/applications/{id}', [\App\Http\Controllers\crm\CrmApplicationController::class, 'show'])->name('applications.show');
-    Route::post('/applications/{id}/status', [\App\Http\Controllers\crm\CrmApplicationController::class, 'updateStatus'])->name('applications.update-status');
-
-    // Pipeline
-    Route::get('/pipeline', [\App\Http\Controllers\crm\CrmPipelineController::class, 'index'])->name('pipeline.index');
-    Route::post('/pipeline/update-stage', [\App\Http\Controllers\crm\CrmPipelineController::class, 'updateStage'])->name('pipeline.update-stage');
-
-    // Activities / Follow-ups
-    Route::get('/activities', [\App\Http\Controllers\crm\CrmActivityController::class, 'index'])->name('activities.index');
-    Route::post('/activities', [\App\Http\Controllers\crm\CrmActivityController::class, 'store'])->name('activities.store');
-    Route::post('/activities/{id}/status', [\App\Http\Controllers\crm\CrmActivityController::class, 'updateStatus'])->name('activities.update-status');
-
-    // Transactions
-    Route::get('/transactions', [\App\Http\Controllers\crm\CrmTransactionController::class, 'index'])->name('transactions.index');
-    Route::post('/transactions', [\App\Http\Controllers\crm\CrmTransactionController::class, 'store'])->name('transactions.store');
-
-    // Portfolio
-    Route::get('/portfolio', [\App\Http\Controllers\crm\CrmPortfolioController::class, 'index'])->name('portfolio.index');
-    Route::post('/portfolio', [\App\Http\Controllers\crm\CrmPortfolioController::class, 'store'])->name('portfolio.store');
-
-    // Revenue
-    Route::get('/revenue', [\App\Http\Controllers\crm\CrmRevenueController::class, 'index'])->name('revenue.index');
-
-    // Commissions
-    Route::get('/commissions', [\App\Http\Controllers\crm\CrmCommissionController::class, 'index'])->name('commissions.index');
-    Route::post('/commissions/{id}/status', [\App\Http\Controllers\crm\CrmCommissionController::class, 'updateStatus'])->name('commissions.update-status');
-
-    // Documents
-    Route::get('/documents', [\App\Http\Controllers\crm\CrmDocumentController::class, 'index'])->name('documents.index');
-    Route::post('/documents', [\App\Http\Controllers\crm\CrmDocumentController::class, 'store'])->name('documents.store');
-    Route::post('/documents/{id}/status', [\App\Http\Controllers\crm\CrmDocumentController::class, 'updateStatus'])->name('documents.update-status');
-    Route::get('/documents/{id}/download', [\App\Http\Controllers\crm\CrmDocumentController::class, 'download'])->name('documents.download');
-
-    // KYC & Compliance
-    Route::get('/kyc', [\App\Http\Controllers\crm\CrmKycController::class, 'index'])->name('kyc.index');
-    Route::post('/kyc/{id}/status', [\App\Http\Controllers\crm\CrmKycController::class, 'updateStatus'])->name('kyc.update-status');
-
-    // Service Requests
-    Route::get('/service-requests', [\App\Http\Controllers\crm\CrmServiceRequestController::class, 'index'])->name('service-requests.index');
-    Route::post('/service-requests', [\App\Http\Controllers\crm\CrmServiceRequestController::class, 'store'])->name('service-requests.store');
-    Route::post('/service-requests/{id}/status', [\App\Http\Controllers\crm\CrmServiceRequestController::class, 'updateStatus'])->name('service-requests.update-status');
-
-    // Campaigns
-    Route::get('/campaigns', [\App\Http\Controllers\crm\CrmCampaignController::class, 'index'])->name('campaigns.index');
-    Route::post('/campaigns', [\App\Http\Controllers\crm\CrmCampaignController::class, 'store'])->name('campaigns.store');
-
-    // Tasks
-    Route::get('/tasks', [\App\Http\Controllers\crm\CrmTaskController::class, 'index'])->name('tasks.index');
-    Route::post('/tasks', [\App\Http\Controllers\crm\CrmTaskController::class, 'store'])->name('tasks.store');
-    Route::post('/tasks/{id}/status', [\App\Http\Controllers\crm\CrmTaskController::class, 'updateStatus'])->name('tasks.update-status');
-
-    // Reports
-    Route::get('/reports', [\App\Http\Controllers\crm\CrmReportController::class, 'index'])->name('reports.index');
-
-    // Team
-    Route::get('/team', [\App\Http\Controllers\crm\CrmTeamController::class, 'index'])->name('team.index');
-    Route::post('/team', [\App\Http\Controllers\crm\CrmTeamController::class, 'store'])->name('team.store');
-
-    // Settings
-    Route::get('/settings', [\App\Http\Controllers\crm\CrmSettingController::class, 'index'])->name('settings.index');
-    Route::post('/settings', [\App\Http\Controllers\crm\CrmSettingController::class, 'update'])->name('settings.update');
-});
-Route::get('/dashboard/crm', [\App\Http\Controllers\crm\CrmDashboardController::class, 'index'])->name('dashboard-crm');
-
-// locale
+// Locale
 Route::get('/lang/{locale}', [LanguageController::class, 'swap']);
 
-// layout
-Route::get('/layouts/collapsed-menu', [CollapsedMenu::class, 'index'])->name('layouts-collapsed-menu');
-Route::get('/layouts/content-navbar', [ContentNavbar::class, 'index'])->name('layouts-content-navbar');
-Route::get('/layouts/content-nav-sidebar', [ContentNavSidebar::class, 'index'])->name('layouts-content-nav-sidebar');
-Route::get('/layouts/horizontal', [Horizontal::class, 'index'])->name('dashboard-analytics');
-Route::get('/layouts/vertical', [Vertical::class, 'index'])->name('dashboard-analytics');
-Route::get('/layouts/without-menu', [WithoutMenu::class, 'index'])->name('layouts-without-menu');
-Route::get('/layouts/without-navbar', [WithoutNavbar::class, 'index'])->name('layouts-without-navbar');
-Route::get('/layouts/fluid', [Fluid::class, 'index'])->name('layouts-fluid');
-Route::get('/layouts/container', [Container::class, 'index'])->name('layouts-container');
-Route::get('/layouts/blank', [Blank::class, 'index'])->name('layouts-blank');
-
-// Front Pages
-Route::get('/front-pages/landing', [Landing::class, 'index'])->name('front-pages-landing');
-Route::get('/front-pages/pricing', [Pricing::class, 'index'])->name('front-pages-pricing');
-Route::get('/front-pages/payment', [Payment::class, 'index'])->name('front-pages-payment');
-Route::get('/front-pages/checkout', [Checkout::class, 'index'])->name('front-pages-checkout');
-Route::get('/front-pages/help-center', [HelpCenter::class, 'index'])->name('front-pages-help-center');
-Route::get('/front-pages/help-center-article', [HelpCenterArticle::class, 'index'])->name('front-pages-help-center-article');
-
-// apps
-Route::get('/app/email', [Email::class, 'index'])->name('app-email');
-Route::get('/app/chat', [Chat::class, 'index'])->name('app-chat');
-Route::get('/app/calendar', [Calendar::class, 'index'])->name('app-calendar');
-Route::get('/app/kanban', [Kanban::class, 'index'])->name('app-kanban');
-Route::get('/app/ecommerce/dashboard', [EcommerceDashboard::class, 'index'])->name('app-ecommerce-dashboard');
-Route::get('/app/ecommerce/product/list', [EcommerceProductList::class, 'index'])->name('app-ecommerce-product-list');
-Route::get('/app/ecommerce/product/add', [EcommerceProductAdd::class, 'index'])->name('app-ecommerce-product-add');
-Route::get('/app/ecommerce/product/category', [EcommerceProductCategory::class, 'index'])->name('app-ecommerce-product-category');
-Route::get('/app/ecommerce/order/list', [EcommerceOrderList::class, 'index'])->name('app-ecommerce-order-list');
-Route::get('/app/ecommerce/order/details', [EcommerceOrderDetails::class, 'index'])->name('app-ecommerce-order-details');
-Route::get('/app/ecommerce/customer/all', [EcommerceCustomerAll::class, 'index'])->name('app-ecommerce-customer-all');
-Route::get('/app/ecommerce/customer/details/overview', [EcommerceCustomerDetailsOverview::class, 'index'])->name('app-ecommerce-customer-details-overview');
-Route::get('/app/ecommerce/customer/details/security', [EcommerceCustomerDetailsSecurity::class, 'index'])->name('app-ecommerce-customer-details-security');
-Route::get('/app/ecommerce/customer/details/billing', [EcommerceCustomerDetailsBilling::class, 'index'])->name('app-ecommerce-customer-details-billing');
-Route::get('/app/ecommerce/customer/details/notifications', [EcommerceCustomerDetailsNotifications::class, 'index'])->name('app-ecommerce-customer-details-notifications');
-Route::get('/app/ecommerce/manage/reviews', [EcommerceManageReviews::class, 'index'])->name('app-ecommerce-manage-reviews');
-Route::get('/app/ecommerce/referrals', [EcommerceReferrals::class, 'index'])->name('app-ecommerce-referrals');
-Route::get('/app/ecommerce/settings/details', [EcommerceSettingsDetails::class, 'index'])->name('app-ecommerce-settings-details');
-Route::get('/app/ecommerce/settings/payments', [EcommerceSettingsPayments::class, 'index'])->name('app-ecommerce-settings-payments');
-Route::get('/app/ecommerce/settings/checkout', [EcommerceSettingsCheckout::class, 'index'])->name('app-ecommerce-settings-checkout');
-Route::get('/app/ecommerce/settings/shipping', [EcommerceSettingsShipping::class, 'index'])->name('app-ecommerce-settings-shipping');
-Route::get('/app/ecommerce/settings/locations', [EcommerceSettingsLocations::class, 'index'])->name('app-ecommerce-settings-locations');
-Route::get('/app/ecommerce/settings/notifications', [EcommerceSettingsNotifications::class, 'index'])->name('app-ecommerce-settings-notifications');
-Route::get('/app/academy/dashboard', [AcademyDashboard::class, 'index'])->name('app-academy-dashboard');
-Route::get('/app/academy/course', [AcademyCourse::class, 'index'])->name('app-academy-course');
-Route::get('/app/academy/course-details', [AcademyCourseDetails::class, 'index'])->name('app-academy-course-details');
-Route::get('/app/logistics/dashboard', [LogisticsDashboard::class, 'index'])->name('app-logistics-dashboard');
-Route::get('/app/logistics/fleet', [LogisticsFleet::class, 'index'])->name('app-logistics-fleet');
-Route::get('/app/invoice/list', [InvoiceList::class, 'index'])->name('app-invoice-list');
-Route::get('/app/invoice/preview', [InvoicePreview::class, 'index'])->name('app-invoice-preview');
-Route::get('/app/invoice/print', [InvoicePrint::class, 'index'])->name('app-invoice-print');
-Route::get('/app/invoice/edit', [InvoiceEdit::class, 'index'])->name('app-invoice-edit');
-Route::get('/app/invoice/add', [InvoiceAdd::class, 'index'])->name('app-invoice-add');
-Route::get('/app/user/list', [UserList::class, 'index'])->name('app-user-list');
-Route::get('/app/user/view/account', [UserViewAccount::class, 'index'])->name('app-user-view-account');
-Route::get('/app/user/view/security', [UserViewSecurity::class, 'index'])->name('app-user-view-security');
-Route::get('/app/user/view/billing', [UserViewBilling::class, 'index'])->name('app-user-view-billing');
-Route::get('/app/user/view/notifications', [UserViewNotifications::class, 'index'])->name('app-user-view-notifications');
-Route::get('/app/user/view/connections', [UserViewConnections::class, 'index'])->name('app-user-view-connections');
-Route::get('/app/access-roles', [AccessRoles::class, 'index'])->name('app-access-roles');
-Route::get('/app/access-permission', [AccessPermission::class, 'index'])->name('app-access-permission');
-
-// pages
-Route::get('/pages/profile-user', [UserProfile::class, 'index'])->name('pages-profile-user');
-Route::get('/pages/profile-teams', [UserTeams::class, 'index'])->name('pages-profile-teams');
-Route::get('/pages/profile-projects', [UserProjects::class, 'index'])->name('pages-profile-projects');
-Route::get('/pages/profile-connections', [UserConnections::class, 'index'])->name('pages-profile-connections');
-Route::get('/pages/account-settings-account', [AccountSettingsAccount::class, 'index'])->name('pages-account-settings-account');
-Route::get('/pages/account-settings-security', [AccountSettingsSecurity::class, 'index'])->name('pages-account-settings-security');
-Route::get('/pages/account-settings-billing', [AccountSettingsBilling::class, 'index'])->name('pages-account-settings-billing');
-Route::get('/pages/account-settings-notifications', [AccountSettingsNotifications::class, 'index'])->name('pages-account-settings-notifications');
-Route::get('/pages/account-settings-connections', [AccountSettingsConnections::class, 'index'])->name('pages-account-settings-connections');
-Route::get('/pages/faq', [Faq::class, 'index'])->name('pages-faq');
-Route::get('/pages/pricing', [PagesPricing::class, 'index'])->name('pages-pricing');
-Route::get('/pages/misc-error', [MiscError::class, 'index'])->name('pages-misc-error');
-Route::get('/pages/misc-under-maintenance', [MiscUnderMaintenance::class, 'index'])->name('pages-misc-under-maintenance');
-Route::get('/pages/misc-comingsoon', [MiscComingSoon::class, 'index'])->name('pages-misc-comingsoon');
-Route::get('/pages/misc-not-authorized', [MiscNotAuthorized::class, 'index'])->name('pages-misc-not-authorized');
-Route::get('/pages/misc-server-error', [MiscServerError::class, 'index'])->name('pages-misc-server-error');
-
-// authentication
+// Authentication Views (Public Demo Pages)
 Route::get('/auth/login-basic', [LoginBasic::class, 'index'])->name('auth-login-basic');
 Route::get('/auth/login-cover', [LoginCover::class, 'index'])->name('auth-login-cover');
 Route::get('/auth/register-basic', [RegisterBasic::class, 'index'])->name('auth-register-basic');
@@ -361,101 +178,298 @@ Route::get('/auth/verify-email-basic', [VerifyEmailBasic::class, 'index'])->name
 Route::get('/auth/verify-email-cover', [VerifyEmailCover::class, 'index'])->name('auth-verify-email-cover');
 Route::get('/auth/reset-password-basic', [ResetPasswordBasic::class, 'index'])->name('auth-reset-password-basic');
 Route::get('/auth/reset-password-cover', [ResetPasswordCover::class, 'index'])->name('auth-reset-password-cover');
-Route::get('/auth/forgot-password-basic', [ForgotPasswordBasic::class, 'index'])->name('auth-reset-password-basic');
+Route::get('/auth/forgot-password-basic', [ForgotPasswordBasic::class, 'index'])->name('auth-forgot-password-basic');
 Route::get('/auth/forgot-password-cover', [ForgotPasswordCover::class, 'index'])->name('auth-forgot-password-cover');
 Route::get('/auth/two-steps-basic', [TwoStepsBasic::class, 'index'])->name('auth-two-steps-basic');
 Route::get('/auth/two-steps-cover', [TwoStepsCover::class, 'index'])->name('auth-two-steps-cover');
 
-// wizard example
-Route::get('/wizard/ex-checkout', [WizardCheckout::class, 'index'])->name('wizard-ex-checkout');
-Route::get('/wizard/ex-property-listing', [PropertyListing::class, 'index'])->name('wizard-ex-property-listing');
-Route::get('/wizard/ex-create-deal', [CreateDeal::class, 'index'])->name('wizard-ex-create-deal');
+// Protected Routes (Require Authentication)
+Route::middleware(['auth'])->group(function () {
 
-// modal
-Route::get('/modal-examples', [ModalExample::class, 'index'])->name('modal-examples');
+    // Main Page Route - Default to CRM Dashboard
+    Route::get('/', function() {
+        return redirect()->route('crm.dashboard');
+    })->name('dashboard');
 
-// cards
-Route::get('/cards/basic', [CardBasic::class, 'index'])->name('cards-basic');
-Route::get('/cards/advance', [CardAdvance::class, 'index'])->name('cards-advance');
-Route::get('/cards/statistics', [CardStatistics::class, 'index'])->name('cards-statistics');
-Route::get('/cards/analytics', [CardAnalytics::class, 'index'])->name('cards-analytics');
-Route::get('/cards/gamifications', [CardGamifications::class, 'index'])->name('cards-gamifications');
-Route::get('/cards/actions', [CardActions::class, 'index'])->name('cards-actions');
+    Route::get('/dashboard/analytics', [Analytics::class, 'index'])->name('dashboard-analytics');
 
-// User Interface
-Route::get('/ui/accordion', [Accordion::class, 'index'])->name('ui-accordion');
-Route::get('/ui/alerts', [Alerts::class, 'index'])->name('ui-alerts');
-Route::get('/ui/badges', [Badges::class, 'index'])->name('ui-badges');
-Route::get('/ui/buttons', [Buttons::class, 'index'])->name('ui-buttons');
-Route::get('/ui/carousel', [Carousel::class, 'index'])->name('ui-carousel');
-Route::get('/ui/collapse', [Collapse::class, 'index'])->name('ui-collapse');
-Route::get('/ui/dropdowns', [Dropdowns::class, 'index'])->name('ui-dropdowns');
-Route::get('/ui/footer', [Footer::class, 'index'])->name('ui-footer');
-Route::get('/ui/list-groups', [ListGroups::class, 'index'])->name('ui-list-groups');
-Route::get('/ui/modals', [Modals::class, 'index'])->name('ui-modals');
-Route::get('/ui/navbar', [Navbar::class, 'index'])->name('ui-navbar');
-Route::get('/ui/offcanvas', [Offcanvas::class, 'index'])->name('ui-offcanvas');
-Route::get('/ui/pagination-breadcrumbs', [PaginationBreadcrumbs::class, 'index'])->name('ui-pagination-breadcrumbs');
-Route::get('/ui/progress', [Progress::class, 'index'])->name('ui-progress');
-Route::get('/ui/spinners', [Spinners::class, 'index'])->name('ui-spinners');
-Route::get('/ui/tabs-pills', [TabsPills::class, 'index'])->name('ui-tabs-pills');
-Route::get('/ui/toasts', [Toasts::class, 'index'])->name('ui-toasts');
-Route::get('/ui/tooltips-popovers', [TooltipsPopovers::class, 'index'])->name('ui-tooltips-popovers');
-Route::get('/ui/typography', [Typography::class, 'index'])->name('ui-typography');
+    // Financial Services CRM Route Group
+    Route::prefix('dashboard/crm')->name('crm.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\crm\CrmDashboardController::class, 'index'])->name('dashboard');
 
-// extended ui
-Route::get('/extended/ui-avatar', [Avatar::class, 'index'])->name('extended-ui-avatar');
-Route::get('/extended/ui-blockui', [BlockUI::class, 'index'])->name('extended-ui-blockui');
-Route::get('/extended/ui-drag-and-drop', [DragAndDrop::class, 'index'])->name('extended-ui-drag-and-drop');
-Route::get('/extended/ui-media-player', [MediaPlayer::class, 'index'])->name('extended-ui-media-player');
-Route::get('/extended/ui-perfect-scrollbar', [PerfectScrollbar::class, 'index'])->name('extended-ui-perfect-scrollbar');
-Route::get('/extended/ui-star-ratings', [StarRatings::class, 'index'])->name('extended-ui-star-ratings');
-Route::get('/extended/ui-sweetalert2', [SweetAlert::class, 'index'])->name('extended-ui-sweetalert2');
-Route::get('/extended/ui-text-divider', [TextDivider::class, 'index'])->name('extended-ui-text-divider');
-Route::get('/extended/ui-timeline-basic', [TimelineBasic::class, 'index'])->name('extended-ui-timeline-basic');
-Route::get('/extended/ui-timeline-fullscreen', [TimelineFullscreen::class, 'index'])->name('extended-ui-timeline-fullscreen');
-Route::get('/extended/ui-tour', [Tour::class, 'index'])->name('extended-ui-tour');
-Route::get('/extended/ui-treeview', [Treeview::class, 'index'])->name('extended-ui-treeview');
-Route::get('/extended/ui-misc', [Misc::class, 'index'])->name('extended-ui-misc');
+        // Leads
+        Route::get('/leads', [\App\Http\Controllers\crm\CrmLeadController::class, 'index'])->name('leads.index');
+        Route::post('/leads', [\App\Http\Controllers\crm\CrmLeadController::class, 'store'])->name('leads.store');
+        Route::get('/leads/{id}', [\App\Http\Controllers\crm\CrmLeadController::class, 'show'])->name('leads.show');
+        Route::put('/leads/{id}', [\App\Http\Controllers\crm\CrmLeadController::class, 'update'])->name('leads.update');
+        Route::delete('/leads/{id}', [\App\Http\Controllers\crm\CrmLeadController::class, 'destroy'])->name('leads.destroy');
+        Route::post('/leads/bulk-assign', [\App\Http\Controllers\crm\CrmLeadController::class, 'bulkAssign'])->name('leads.bulk-assign');
+        Route::post('/leads/{id}/convert', [\App\Http\Controllers\crm\CrmLeadController::class, 'convert'])->name('leads.convert');
 
-// icons
-Route::get('/icons/icons-ri', [RiIcons::class, 'index'])->name('icons-ri');
+        // Prospects
+        Route::get('/prospects', [\App\Http\Controllers\crm\CrmProspectController::class, 'index'])->name('prospects.index');
+        Route::post('/prospects', [\App\Http\Controllers\crm\CrmProspectController::class, 'store'])->name('prospects.store');
+        Route::put('/prospects/{id}', [\App\Http\Controllers\crm\CrmProspectController::class, 'update'])->name('prospects.update');
+        Route::delete('/prospects/{id}', [\App\Http\Controllers\crm\CrmProspectController::class, 'destroy'])->name('prospects.destroy');
 
-// form elements
-Route::get('/forms/basic-inputs', [BasicInput::class, 'index'])->name('forms-basic-inputs');
-Route::get('/forms/input-groups', [InputGroups::class, 'index'])->name('forms-input-groups');
-Route::get('/forms/custom-options', [CustomOptions::class, 'index'])->name('forms-custom-options');
-Route::get('/forms/editors', [Editors::class, 'index'])->name('forms-editors');
-Route::get('/forms/file-upload', [FileUpload::class, 'index'])->name('forms-file-upload');
-Route::get('/forms/pickers', [Picker::class, 'index'])->name('forms-pickers');
-Route::get('/forms/selects', [Selects::class, 'index'])->name('forms-selects');
-Route::get('/forms/sliders', [Sliders::class, 'index'])->name('forms-sliders');
-Route::get('/forms/switches', [Switches::class, 'index'])->name('forms-switches');
-Route::get('/forms/extras', [Extras::class, 'index'])->name('forms-extras');
+        // Clients
+        Route::get('/clients', [\App\Http\Controllers\crm\CrmClientController::class, 'index'])->name('clients.index');
+        Route::post('/clients', [\App\Http\Controllers\crm\CrmClientController::class, 'store'])->name('clients.store');
+        Route::get('/clients/{id}', [\App\Http\Controllers\crm\CrmClientController::class, 'show'])->name('clients.show');
+        Route::put('/clients/{id}', [\App\Http\Controllers\crm\CrmClientController::class, 'update'])->name('clients.update');
+        Route::delete('/clients/{id}', [\App\Http\Controllers\crm\CrmClientController::class, 'destroy'])->name('clients.destroy');
 
-// form layouts
-Route::get('/form/layouts-vertical', [VerticalForm::class, 'index'])->name('form-layouts-vertical');
-Route::get('/form/layouts-horizontal', [HorizontalForm::class, 'index'])->name('form-layouts-horizontal');
-Route::get('/form/layouts-sticky', [StickyActions::class, 'index'])->name('form-layouts-sticky');
+        // Partners
+        Route::get('/partners', [\App\Http\Controllers\crm\CrmPartnerController::class, 'index'])->name('partners.index');
+        Route::post('/partners', [\App\Http\Controllers\crm\CrmPartnerController::class, 'store'])->name('partners.store');
+        Route::get('/partners/{id}', [\App\Http\Controllers\crm\CrmPartnerController::class, 'show'])->name('partners.show');
+        Route::put('/partners/{id}', [\App\Http\Controllers\crm\CrmPartnerController::class, 'update'])->name('partners.update');
+        Route::delete('/partners/{id}', [\App\Http\Controllers\crm\CrmPartnerController::class, 'destroy'])->name('partners.destroy');
 
-// form wizards
-Route::get('/form/wizard-numbered', [FormWizardNumbered::class, 'index'])->name('form-wizard-numbered');
-Route::get('/form/wizard-icons', [FormWizardIcons::class, 'index'])->name('form-wizard-icons');
-Route::get('/form/validation', [Validation::class, 'index'])->name('form-validation');
+        // Products
+        Route::get('/products', [\App\Http\Controllers\crm\CrmProductController::class, 'index'])->name('products.index');
+        Route::post('/products', [\App\Http\Controllers\crm\CrmProductController::class, 'store'])->name('products.store');
+        Route::put('/products/{id}', [\App\Http\Controllers\crm\CrmProductController::class, 'update'])->name('products.update');
+        Route::delete('/products/{id}', [\App\Http\Controllers\crm\CrmProductController::class, 'destroy'])->name('products.destroy');
 
-// tables
-Route::get('/tables/basic', [TablesBasic::class, 'index'])->name('tables-basic');
-Route::get('/tables/datatables-basic', [DatatableBasic::class, 'index'])->name('tables-datatables-basic');
-Route::get('/tables/datatables-advanced', [DatatableAdvanced::class, 'index'])->name('tables-datatables-advanced');
-Route::get('/tables/datatables-extensions', [DatatableExtensions::class, 'index'])->name('tables-datatables-extensions');
+        // Applications
+        Route::get('/applications', [\App\Http\Controllers\crm\CrmApplicationController::class, 'index'])->name('applications.index');
+        Route::post('/applications', [\App\Http\Controllers\crm\CrmApplicationController::class, 'store'])->name('applications.store');
+        Route::get('/applications/{id}', [\App\Http\Controllers\crm\CrmApplicationController::class, 'show'])->name('applications.show');
+        Route::post('/applications/{id}/status', [\App\Http\Controllers\crm\CrmApplicationController::class, 'updateStatus'])->name('applications.update-status');
 
-// charts
-Route::get('/charts/apex', [ApexCharts::class, 'index'])->name('charts-apex');
-Route::get('/charts/chartjs', [ChartJs::class, 'index'])->name('charts-chartjs');
+        // Pipeline
+        Route::get('/pipeline', [\App\Http\Controllers\crm\CrmPipelineController::class, 'index'])->name('pipeline.index');
+        Route::post('/pipeline/update-stage', [\App\Http\Controllers\crm\CrmPipelineController::class, 'updateStage'])->name('pipeline.update-stage');
 
-// maps
-Route::get('/maps/leaflet', [Leaflet::class, 'index'])->name('maps-leaflet');
+        // Activities / Follow-ups
+        Route::get('/activities', [\App\Http\Controllers\crm\CrmActivityController::class, 'index'])->name('activities.index');
+        Route::post('/activities', [\App\Http\Controllers\crm\CrmActivityController::class, 'store'])->name('activities.store');
+        Route::post('/activities/{id}/status', [\App\Http\Controllers\crm\CrmActivityController::class, 'updateStatus'])->name('activities.update-status');
 
-// laravel example
-Route::get('/laravel/user-management', [UserManagement::class, 'UserManagement'])->name('laravel-example-user-management');
-Route::resource('/user-list', UserManagement::class);
+        // Transactions
+        Route::get('/transactions', [\App\Http\Controllers\crm\CrmTransactionController::class, 'index'])->name('transactions.index');
+        Route::post('/transactions', [\App\Http\Controllers\crm\CrmTransactionController::class, 'store'])->name('transactions.store');
+
+        // Portfolio
+        Route::get('/portfolio', [\App\Http\Controllers\crm\CrmPortfolioController::class, 'index'])->name('portfolio.index');
+        Route::post('/portfolio', [\App\Http\Controllers\crm\CrmPortfolioController::class, 'store'])->name('portfolio.store');
+
+        // Revenue
+        Route::get('/revenue', [\App\Http\Controllers\crm\CrmRevenueController::class, 'index'])->name('revenue.index');
+
+        // Commissions
+        Route::get('/commissions', [\App\Http\Controllers\crm\CrmCommissionController::class, 'index'])->name('commissions.index');
+        Route::post('/commissions/{id}/status', [\App\Http\Controllers\crm\CrmCommissionController::class, 'updateStatus'])->name('commissions.update-status');
+
+        // Documents
+        Route::get('/documents', [\App\Http\Controllers\crm\CrmDocumentController::class, 'index'])->name('documents.index');
+        Route::post('/documents', [\App\Http\Controllers\crm\CrmDocumentController::class, 'store'])->name('documents.store');
+        Route::post('/documents/{id}/status', [\App\Http\Controllers\crm\CrmDocumentController::class, 'updateStatus'])->name('documents.update-status');
+        Route::get('/documents/{id}/download', [\App\Http\Controllers\crm\CrmDocumentController::class, 'download'])->name('documents.download');
+
+        // KYC & Compliance
+        Route::get('/kyc', [\App\Http\Controllers\crm\CrmKycController::class, 'index'])->name('kyc.index');
+        Route::post('/kyc/{id}/status', [\App\Http\Controllers\crm\CrmKycController::class, 'updateStatus'])->name('kyc.update-status');
+
+        // Service Requests
+        Route::get('/service-requests', [\App\Http\Controllers\crm\CrmServiceRequestController::class, 'index'])->name('service-requests.index');
+        Route::post('/service-requests', [\App\Http\Controllers\crm\CrmServiceRequestController::class, 'store'])->name('service-requests.store');
+        Route::post('/service-requests/{id}/status', [\App\Http\Controllers\crm\CrmServiceRequestController::class, 'updateStatus'])->name('service-requests.update-status');
+
+        // Campaigns
+        Route::get('/campaigns', [\App\Http\Controllers\crm\CrmCampaignController::class, 'index'])->name('campaigns.index');
+        Route::post('/campaigns', [\App\Http\Controllers\crm\CrmCampaignController::class, 'store'])->name('campaigns.store');
+
+        // Tasks
+        Route::get('/tasks', [\App\Http\Controllers\crm\CrmTaskController::class, 'index'])->name('tasks.index');
+        Route::post('/tasks', [\App\Http\Controllers\crm\CrmTaskController::class, 'store'])->name('tasks.store');
+        Route::post('/tasks/{id}/status', [\App\Http\Controllers\crm\CrmTaskController::class, 'updateStatus'])->name('tasks.update-status');
+
+        // Reports
+        Route::get('/reports', [\App\Http\Controllers\crm\CrmReportController::class, 'index'])->name('reports.index');
+
+        // Team
+        Route::get('/team', [\App\Http\Controllers\crm\CrmTeamController::class, 'index'])->name('team.index');
+        Route::post('/team', [\App\Http\Controllers\crm\CrmTeamController::class, 'store'])->name('team.store');
+
+        // Settings
+        Route::get('/settings', [\App\Http\Controllers\crm\CrmSettingController::class, 'index'])->name('settings.index');
+        Route::post('/settings', [\App\Http\Controllers\crm\CrmSettingController::class, 'update'])->name('settings.update');
+    });
+
+    // Layouts
+    Route::get('/layouts/collapsed-menu', [CollapsedMenu::class, 'index'])->name('layouts-collapsed-menu');
+    Route::get('/layouts/content-navbar', [ContentNavbar::class, 'index'])->name('layouts-content-navbar');
+    Route::get('/layouts/content-nav-sidebar', [ContentNavSidebar::class, 'index'])->name('layouts-content-nav-sidebar');
+    Route::get('/layouts/horizontal', [Horizontal::class, 'index'])->name('layouts-horizontal');
+    Route::get('/layouts/vertical', [Vertical::class, 'index'])->name('layouts-vertical');
+    Route::get('/layouts/without-menu', [WithoutMenu::class, 'index'])->name('layouts-without-menu');
+    Route::get('/layouts/without-navbar', [WithoutNavbar::class, 'index'])->name('layouts-without-navbar');
+    Route::get('/layouts/fluid', [Fluid::class, 'index'])->name('layouts-fluid');
+    Route::get('/layouts/container', [Container::class, 'index'])->name('layouts-container');
+    Route::get('/layouts/blank', [Blank::class, 'index'])->name('layouts-blank');
+
+    // Front Pages
+    Route::get('/front-pages/landing', [Landing::class, 'index'])->name('front-pages-landing');
+    Route::get('/front-pages/pricing', [Pricing::class, 'index'])->name('front-pages-pricing');
+    Route::get('/front-pages/payment', [Payment::class, 'index'])->name('front-pages-payment');
+    Route::get('/front-pages/checkout', [Checkout::class, 'index'])->name('front-pages-checkout');
+    Route::get('/front-pages/help-center', [HelpCenter::class, 'index'])->name('front-pages-help-center');
+    Route::get('/front-pages/help-center-article', [HelpCenterArticle::class, 'index'])->name('front-pages-help-center-article');
+
+    // Apps
+    Route::get('/app/email', [Email::class, 'index'])->name('app-email');
+    Route::get('/app/chat', [Chat::class, 'index'])->name('app-chat');
+    Route::get('/app/calendar', [Calendar::class, 'index'])->name('app-calendar');
+    Route::get('/app/kanban', [Kanban::class, 'index'])->name('app-kanban');
+    Route::get('/app/ecommerce/dashboard', [EcommerceDashboard::class, 'index'])->name('app-ecommerce-dashboard');
+    Route::get('/app/ecommerce/product/list', [EcommerceProductList::class, 'index'])->name('app-ecommerce-product-list');
+    Route::get('/app/ecommerce/product/add', [EcommerceProductAdd::class, 'index'])->name('app-ecommerce-product-add');
+    Route::get('/app/ecommerce/product/category', [EcommerceProductCategory::class, 'index'])->name('app-ecommerce-product-category');
+    Route::get('/app/ecommerce/order/list', [EcommerceOrderList::class, 'index'])->name('app-ecommerce-order-list');
+    Route::get('/app/ecommerce/order/details', [EcommerceOrderDetails::class, 'index'])->name('app-ecommerce-order-details');
+    Route::get('/app/ecommerce/customer/all', [EcommerceCustomerAll::class, 'index'])->name('app-ecommerce-customer-all');
+    Route::get('/app/ecommerce/customer/details/overview', [EcommerceCustomerDetailsOverview::class, 'index'])->name('app-ecommerce-customer-details-overview');
+    Route::get('/app/ecommerce/customer/details/security', [EcommerceCustomerDetailsSecurity::class, 'index'])->name('app-ecommerce-customer-details-security');
+    Route::get('/app/ecommerce/customer/details/billing', [EcommerceCustomerDetailsBilling::class, 'index'])->name('app-ecommerce-customer-details-billing');
+    Route::get('/app/ecommerce/customer/details/notifications', [EcommerceCustomerDetailsNotifications::class, 'index'])->name('app-ecommerce-customer-details-notifications');
+    Route::get('/app/ecommerce/manage/reviews', [EcommerceManageReviews::class, 'index'])->name('app-ecommerce-manage-reviews');
+    Route::get('/app/ecommerce/referrals', [EcommerceReferrals::class, 'index'])->name('app-ecommerce-referrals');
+    Route::get('/app/ecommerce/settings/details', [EcommerceSettingsDetails::class, 'index'])->name('app-ecommerce-settings-details');
+    Route::get('/app/ecommerce/settings/payments', [EcommerceSettingsPayments::class, 'index'])->name('app-ecommerce-settings-payments');
+    Route::get('/app/ecommerce/settings/checkout', [EcommerceSettingsCheckout::class, 'index'])->name('app-ecommerce-settings-checkout');
+    Route::get('/app/ecommerce/settings/shipping', [EcommerceSettingsShipping::class, 'index'])->name('app-ecommerce-settings-shipping');
+    Route::get('/app/ecommerce/settings/locations', [EcommerceSettingsLocations::class, 'index'])->name('app-ecommerce-settings-locations');
+    Route::get('/app/ecommerce/settings/notifications', [EcommerceSettingsNotifications::class, 'index'])->name('app-ecommerce-settings-notifications');
+    Route::get('/app/academy/dashboard', [AcademyDashboard::class, 'index'])->name('app-academy-dashboard');
+    Route::get('/app/academy/course', [AcademyCourse::class, 'index'])->name('app-academy-course');
+    Route::get('/app/academy/course-details', [AcademyCourseDetails::class, 'index'])->name('app-academy-course-details');
+    Route::get('/app/logistics/dashboard', [LogisticsDashboard::class, 'index'])->name('app-logistics-dashboard');
+    Route::get('/app/logistics/fleet', [LogisticsFleet::class, 'index'])->name('app-logistics-fleet');
+    Route::get('/app/invoice/list', [InvoiceList::class, 'index'])->name('app-invoice-list');
+    Route::get('/app/invoice/preview', [InvoicePreview::class, 'index'])->name('app-invoice-preview');
+    Route::get('/app/invoice/print', [InvoicePrint::class, 'index'])->name('app-invoice-print');
+    Route::get('/app/invoice/edit', [InvoiceEdit::class, 'index'])->name('app-invoice-edit');
+    Route::get('/app/invoice/add', [InvoiceAdd::class, 'index'])->name('app-invoice-add');
+    Route::get('/app/user/list', [UserList::class, 'index'])->name('app-user-list');
+    Route::get('/app/user/view/account', [UserViewAccount::class, 'index'])->name('app-user-view-account');
+    Route::get('/app/user/view/security', [UserViewSecurity::class, 'index'])->name('app-user-view-security');
+    Route::get('/app/user/view/billing', [UserViewBilling::class, 'index'])->name('app-user-view-billing');
+    Route::get('/app/user/view/notifications', [UserViewNotifications::class, 'index'])->name('app-user-view-notifications');
+    Route::get('/app/user/view/connections', [UserViewConnections::class, 'index'])->name('app-user-view-connections');
+    Route::get('/app/access-roles', [AccessRoles::class, 'index'])->name('app-access-roles');
+    Route::get('/app/access-permission', [AccessPermission::class, 'index'])->name('app-access-permission');
+
+    // Pages
+    Route::get('/pages/profile-user', [UserProfile::class, 'index'])->name('pages-profile-user');
+    Route::get('/pages/profile-teams', [UserTeams::class, 'index'])->name('pages-profile-teams');
+    Route::get('/pages/profile-projects', [UserProjects::class, 'index'])->name('pages-profile-projects');
+    Route::get('/pages/profile-connections', [UserConnections::class, 'index'])->name('pages-profile-connections');
+    Route::get('/pages/account-settings-account', [AccountSettingsAccount::class, 'index'])->name('pages-account-settings-account');
+    Route::get('/pages/account-settings-security', [AccountSettingsSecurity::class, 'index'])->name('pages-account-settings-security');
+    Route::get('/pages/account-settings-billing', [AccountSettingsBilling::class, 'index'])->name('pages-account-settings-billing');
+    Route::get('/pages/account-settings-notifications', [AccountSettingsNotifications::class, 'index'])->name('pages-account-settings-notifications');
+    Route::get('/pages/account-settings-connections', [AccountSettingsConnections::class, 'index'])->name('pages-account-settings-connections');
+    Route::get('/pages/faq', [Faq::class, 'index'])->name('pages-faq');
+    Route::get('/pages/pricing', [PagesPricing::class, 'index'])->name('pages-pricing');
+    Route::get('/pages/misc-error', [MiscError::class, 'index'])->name('pages-misc-error');
+    Route::get('/pages/misc-under-maintenance', [MiscUnderMaintenance::class, 'index'])->name('pages-misc-under-maintenance');
+    Route::get('/pages/misc-comingsoon', [MiscComingSoon::class, 'index'])->name('pages-misc-comingsoon');
+    Route::get('/pages/misc-not-authorized', [MiscNotAuthorized::class, 'index'])->name('pages-misc-not-authorized');
+    Route::get('/pages/misc-server-error', [MiscServerError::class, 'index'])->name('pages-misc-server-error');
+
+    // Wizard
+    Route::get('/wizard/ex-checkout', [WizardCheckout::class, 'index'])->name('wizard-ex-checkout');
+    Route::get('/wizard/ex-property-listing', [PropertyListing::class, 'index'])->name('wizard-ex-property-listing');
+    Route::get('/wizard/ex-create-deal', [CreateDeal::class, 'index'])->name('wizard-ex-create-deal');
+
+    // Modal
+    Route::get('/modal-examples', [ModalExample::class, 'index'])->name('modal-examples');
+
+    // Cards
+    Route::get('/cards/basic', [CardBasic::class, 'index'])->name('cards-basic');
+    Route::get('/cards/advance', [CardAdvance::class, 'index'])->name('cards-advance');
+    Route::get('/cards/statistics', [CardStatistics::class, 'index'])->name('cards-statistics');
+    Route::get('/cards/analytics', [CardAnalytics::class, 'index'])->name('cards-analytics');
+    Route::get('/cards/gamifications', [CardGamifications::class, 'index'])->name('cards-gamifications');
+    Route::get('/cards/actions', [CardActions::class, 'index'])->name('cards-actions');
+
+    // UI
+    Route::get('/ui/accordion', [Accordion::class, 'index'])->name('ui-accordion');
+    Route::get('/ui/alerts', [Alerts::class, 'index'])->name('ui-alerts');
+    Route::get('/ui/badges', [Badges::class, 'index'])->name('ui-badges');
+    Route::get('/ui/buttons', [Buttons::class, 'index'])->name('ui-buttons');
+    Route::get('/ui/carousel', [Carousel::class, 'index'])->name('ui-carousel');
+    Route::get('/ui/collapse', [Collapse::class, 'index'])->name('ui-collapse');
+    Route::get('/ui/dropdowns', [Dropdowns::class, 'index'])->name('ui-dropdowns');
+    Route::get('/ui/footer', [Footer::class, 'index'])->name('ui-footer');
+    Route::get('/ui/list-groups', [ListGroups::class, 'index'])->name('ui-list-groups');
+    Route::get('/ui/modals', [Modals::class, 'index'])->name('ui-modals');
+    Route::get('/ui/navbar', [Navbar::class, 'index'])->name('ui-navbar');
+    Route::get('/ui/offcanvas', [Offcanvas::class, 'index'])->name('ui-offcanvas');
+    Route::get('/ui/pagination-breadcrumbs', [PaginationBreadcrumbs::class, 'index'])->name('ui-pagination-breadcrumbs');
+    Route::get('/ui/progress', [Progress::class, 'index'])->name('ui-progress');
+    Route::get('/ui/spinners', [Spinners::class, 'index'])->name('ui-spinners');
+    Route::get('/ui/tabs-pills', [TabsPills::class, 'index'])->name('ui-tabs-pills');
+    Route::get('/ui/toasts', [Toasts::class, 'index'])->name('ui-toasts');
+    Route::get('/ui/tooltips-popovers', [TooltipsPopovers::class, 'index'])->name('ui-tooltips-popovers');
+    Route::get('/ui/typography', [Typography::class, 'index'])->name('ui-typography');
+
+    // Extended UI
+    Route::get('/extended/ui-avatar', [Avatar::class, 'index'])->name('extended-ui-avatar');
+    Route::get('/extended/ui-blockui', [BlockUI::class, 'index'])->name('extended-ui-blockui');
+    Route::get('/extended/ui-drag-and-drop', [DragAndDrop::class, 'index'])->name('extended-ui-drag-and-drop');
+    Route::get('/extended/ui-media-player', [MediaPlayer::class, 'index'])->name('extended-ui-media-player');
+    Route::get('/extended/ui-perfect-scrollbar', [PerfectScrollbar::class, 'index'])->name('extended-ui-perfect-scrollbar');
+    Route::get('/extended/ui-star-ratings', [StarRatings::class, 'index'])->name('extended-ui-star-ratings');
+    Route::get('/extended/ui-sweetalert2', [SweetAlert::class, 'index'])->name('extended-ui-sweetalert2');
+    Route::get('/extended/ui-text-divider', [TextDivider::class, 'index'])->name('extended-ui-text-divider');
+    Route::get('/extended/ui-timeline-basic', [TimelineBasic::class, 'index'])->name('extended-ui-timeline-basic');
+    Route::get('/extended/ui-timeline-fullscreen', [TimelineFullscreen::class, 'index'])->name('extended-ui-timeline-fullscreen');
+    Route::get('/extended/ui-tour', [Tour::class, 'index'])->name('extended-ui-tour');
+    Route::get('/extended/ui-treeview', [Treeview::class, 'index'])->name('extended-ui-treeview');
+    Route::get('/extended/ui-misc', [Misc::class, 'index'])->name('extended-ui-misc');
+
+    // Icons
+    Route::get('/icons/icons-ri', [RiIcons::class, 'index'])->name('icons-ri');
+
+    // Form Elements
+    Route::get('/forms/basic-inputs', [BasicInput::class, 'index'])->name('forms-basic-inputs');
+    Route::get('/forms/input-groups', [InputGroups::class, 'index'])->name('forms-input-groups');
+    Route::get('/forms/custom-options', [CustomOptions::class, 'index'])->name('forms-custom-options');
+    Route::get('/forms/editors', [Editors::class, 'index'])->name('forms-editors');
+    Route::get('/forms/file-upload', [FileUpload::class, 'index'])->name('forms-file-upload');
+    Route::get('/forms/pickers', [Picker::class, 'index'])->name('forms-pickers');
+    Route::get('/forms/selects', [Selects::class, 'index'])->name('forms-selects');
+    Route::get('/forms/sliders', [Sliders::class, 'index'])->name('forms-sliders');
+    Route::get('/forms/switches', [Switches::class, 'index'])->name('forms-switches');
+    Route::get('/forms/extras', [Extras::class, 'index'])->name('forms-extras');
+
+    // Form Layouts
+    Route::get('/form/layouts-vertical', [VerticalForm::class, 'index'])->name('form-layouts-vertical');
+    Route::get('/form/layouts-horizontal', [HorizontalForm::class, 'index'])->name('form-layouts-horizontal');
+    Route::get('/form/layouts-sticky', [StickyActions::class, 'index'])->name('form-layouts-sticky');
+
+    // Form Wizards
+    Route::get('/form/wizard-numbered', [FormWizardNumbered::class, 'index'])->name('form-wizard-numbered');
+    Route::get('/form/wizard-icons', [FormWizardIcons::class, 'index'])->name('form-wizard-icons');
+    Route::get('/form/validation', [Validation::class, 'index'])->name('form-validation');
+
+    // Tables
+    Route::get('/tables/basic', [TablesBasic::class, 'index'])->name('tables-basic');
+    Route::get('/tables/datatables-basic', [DatatableBasic::class, 'index'])->name('tables-datatables-basic');
+    Route::get('/tables/datatables-advanced', [DatatableAdvanced::class, 'index'])->name('tables-datatables-advanced');
+    Route::get('/tables/datatables-extensions', [DatatableExtensions::class, 'index'])->name('tables-datatables-extensions');
+
+    // Charts
+    Route::get('/charts/apex', [ApexCharts::class, 'index'])->name('charts-apex');
+    Route::get('/charts/chartjs', [ChartJs::class, 'index'])->name('charts-chartjs');
+
+    // Maps
+    Route::get('/maps/leaflet', [Leaflet::class, 'index'])->name('maps-leaflet');
+
+    // Laravel Example
+    Route::get('/laravel/user-management', [UserManagement::class, 'UserManagement'])->name('laravel-example-user-management');
+    Route::resource('/user-list', UserManagement::class);
+});
