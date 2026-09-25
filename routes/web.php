@@ -157,8 +157,8 @@ use App\Http\Controllers\charts\ApexCharts;
 use App\Http\Controllers\charts\ChartJs;
 use App\Http\Controllers\maps\Leaflet;
 
-// Main Page Route
-Route::get('/', [Analytics::class, 'index'])->name('dashboard-analytics');
+// Main Page Route - Default to CRM Dashboard
+Route::get('/', [\App\Http\Controllers\crm\CrmDashboardController::class, 'index'])->name('dashboard');
 Route::get('/dashboard/analytics', [Analytics::class, 'index'])->name('dashboard-analytics');
 
 // Financial Services CRM Route Group

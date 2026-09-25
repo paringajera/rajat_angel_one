@@ -62,7 +62,7 @@ $configData = Helper::appClasses();
         <h4 class="mb-1">Adventure starts here 🚀</h4>
         <p class="mb-5">Make your app management easy and fun!</p>
 
-        <form id="formAuthentication" class="mb-5" action="{{url('/')}}" method="GET">
+        <form id="formAuthentication" class="mb-5" action="{{url('dashboard/crm')}}" method="GET">
           <div class="form-floating form-floating-outline mb-5 form-control-validation">
             <input type="text" class="form-control" id="username" name="username" placeholder="Enter your username"
               autofocus />
