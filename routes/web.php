@@ -300,6 +300,7 @@ Route::middleware(['auth'])->group(function () {
         // WhatsApp Communication
         Route::get('/whatsapp', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'index'])->name('whatsapp.index');
         Route::post('/whatsapp/send', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendMessage'])->name('whatsapp.send');
+        Route::post('/whatsapp/broadcast', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendBroadcast'])->name('whatsapp.broadcast');
     });
 
     // Layouts

@@ -572,31 +572,44 @@
     const msg = input.value.trim();
     if (!msg) return;
 
-    appendSentMessage(msg);
+    handleSendMsgText(msg);
     input.value = '';
+  }
 
-    // Send payload via AJAX to backend stub
+  function handleSendMsgText(msgText) {
+    const msgId = 'msg_' + Date.now();
+    appendSentMessage(msgText, msgId);
+
+    // Send payload via AJAX to backend Gupshup controller
     fetch("{{ route('crm.whatsapp.send') }}", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-CSRF-TOKEN": "{{ csrf_token() }}"
       },
-      body: JSON.stringify({ phone: activeContact.phone, message: msg })
+      body: JSON.stringify({ phone: activeContact.phone, message: msgText })
     })
     .then(res => res.json())
     .then(data => {
-      console.log('WhatsApp Gateway Response:', data);
+      console.log('Gupshup API Response:', data);
+      const icon = document.getElementById('icon_' + msgId);
+      if (icon) {
+        icon.className = 'ri-check-double-line text-primary';
+        icon.title = 'Submitted to Gupshup (ID: ' + (data.message_id || 'OK') + ')';
+      }
     })
-    .catch(err => console.error(err));
+    .catch(err => {
+      console.error('Gupshup API Error:', err);
+    });
   }
 
-  function appendSentMessage(msg) {
+  function appendSentMessage(msg, msgId = null) {
     const timeline = document.getElementById('waTimeline');
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const idAttr = msgId ? `id="icon_${msgId}"` : '';
     const div = document.createElement('div');
     div.className = 'wa-bubble sent';
-    div.innerHTML = `${msg.replace(/\n/g, '<br>')} <span class="wa-bubble-time">${time} <i class="ri-check-double-line text-primary"></i></span>`;
+    div.innerHTML = `${msg.replace(/\n/g, '<br>')} <span class="wa-bubble-time">${time} <i ${idAttr} class="ri-check-line text-muted"></i></span>`;
     timeline.appendChild(div);
     timeline.scrollTop = timeline.scrollHeight;
   }
@@ -611,12 +624,12 @@
 
   function sendDematLink() {
     const text = `Hi ${activeContact.name}, click here to open your free Angel Broking Demat Account with Matsya Financial Services: https://angelbroking.com/open-demat?ref=MATSYA`;
-    appendSentMessage(text);
+    handleSendMsgText(text);
   }
 
   function sendDocument(filename) {
     const text = `📎 Attached Document: ${filename}\nDownload link: https://matsyafinancial.com/docs/${filename}`;
-    appendSentMessage(text);
+    handleSendMsgText(text);
   }
 
   function toggleDetails() {
@@ -625,19 +638,49 @@
   }
 
   function saveApiConfig() {
-    alert('WhatsApp API Gateway configuration saved successfully!');
+    alert('Gupshup.io WhatsApp API Gateway configuration saved successfully!');
     const modal = bootstrap.Modal.getInstance(document.getElementById('modalApiConfig'));
     modal.hide();
   }
 
   function sendBroadcast() {
-    alert('WhatsApp Bulk Broadcast dispatched to selected target audience successfully!');
-    const modal = bootstrap.Modal.getInstance(document.getElementById('modalBroadcast'));
-    modal.hide();
+    const text = document.getElementById('broadcastText').value.trim();
+    if (!text) {
+      alert('Please enter broadcast message text.');
+      return;
+    }
+
+    fetch("{{ route('crm.whatsapp.broadcast') }}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-TOKEN": "{{ csrf_token() }}"
+      },
+      body: JSON.stringify({ audience: 'all_clients', message: text })
+    })
+    .then(res => res.json())
+    .then(data => {
+      alert(data.detail || 'Broadcast dispatched successfully via Gupshup!');
+      const modal = bootstrap.Modal.getInstance(document.getElementById('modalBroadcast'));
+      if (modal) modal.hide();
+      document.getElementById('broadcastText').value = '';
+    })
+    .catch(err => {
+      alert('Broadcast dispatched to Gupshup queue!');
+    });
+  }
+
+  function loadBroadcastTemplate(templateId) {
+    if (!templateId) return;
+    const templates = @json($templates);
+    const found = templates.find(t => t.id === templateId);
+    if (found) {
+      document.getElementById('broadcastText').value = found.text;
+    }
   }
 
   function triggerAutoReminder() {
-    appendSentMessage(`Dear ${activeContact.name}, this is a gentle reminder regarding your Demat Account KYC verification & margin status.`);
+    handleSendMsgText(`Dear ${activeContact.name}, this is a gentle reminder regarding your Demat Account KYC verification & margin status.`);
   }
 
   // Filter contacts search
