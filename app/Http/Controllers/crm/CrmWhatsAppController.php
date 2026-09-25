@@ -756,13 +756,16 @@ class CrmWhatsAppController extends Controller
                 return response($challenge, 200);
             }
 
-            // Extract all incoming payload data
+            // Extract all incoming payload data from Gupshup webhook POST request
             $rawPayload = $request->all();
             if (empty($rawPayload)) {
                 $rawPayload = json_decode($request->getContent(), true) ?? [];
             }
 
-            // Extract mobile number from standard Gupshup and Meta JSON structures
+            // Determine if this is an inbound user message or status event
+            $eventType = $request->input('type') ?? ($rawPayload['type'] ?? 'message');
+
+            // Extract mobile number from Gupshup v2 (source for incoming user message, destination for status updates)
             $mobileNumber = $request->input('payload.source')
                 ?? $request->input('payload.sender.phone')
                 ?? $request->input('payload.destination')
@@ -777,7 +780,7 @@ class CrmWhatsAppController extends Controller
             }
 
             if ($mobileNumber) {
-                $mobileNumber = preg_replace('/[^0-9+]/', '', (string)$mobileNumber);
+                $mobileNumber = preg_replace('/[^0-9]/', '', (string)$mobileNumber);
                 if (strlen($mobileNumber) == 10) {
                     $mobileNumber = '91' . $mobileNumber;
                 }
@@ -789,28 +792,49 @@ class CrmWhatsAppController extends Controller
             $templateId = $request->input('payload.id')
                 ?? $request->input('whatsapp_msg_template_id')
                 ?? $request->input('payload.type')
-                ?? $request->input('type')
-                ?? 'incoming_msg';
+                ?? $eventType;
 
-            // Server response object
-            $responsePayload = [
+            // Inbound messages get direction = received
+            if ($eventType === 'message' || $request->has('payload.source')) {
+                $rawPayload['direction'] = 'received';
+            }
+
+            // Extract text message if available
+            $extractedText = $this->extractMessageText(['payload' => $rawPayload, 'request' => $rawPayload]);
+
+            // Request array stored in request column
+            $requestData = [
+                'direction' => $rawPayload['direction'] ?? 'received',
+                'event_type' => $eventType,
+                'mobile_number' => $mobileNumber,
+                'timestamp' => now()->toIso8601String(),
+                'message' => [
+                    'type' => 'text',
+                    'text' => $extractedText ?: ($request->input('payload.payload.text') ?? '')
+                ]
+            ];
+
+            // Full webhook response JSON coming from Gupshup stored in responce_send column
+            $fullWebhookJsonComingFromGupshup = !empty($rawPayload) ? $rawPayload : ['raw_body' => $request->getContent()];
+
+            // Store in crm_whatsapp_logs table:
+            // 'request' -> send metadata JSON
+            // 'responce_send' -> FULL JSON payload coming from Gupshup webhook!
+            $log = CrmWhatsAppLog::create([
+                'mobile_number' => $mobileNumber,
+                'request' => $requestData,
+                'responce_send' => $fullWebhookJsonComingFromGupshup,
+                'whatsapp_msg_template_id' => (string) $templateId,
+            ]);
+
+            Log::info("WhatsApp Webhook Log Created ID #{$log->id} for Mobile {$mobileNumber} (Type: {$eventType})");
+
+            return response()->json([
                 'status' => 'success',
                 'message' => 'Webhook received and logged successfully',
                 'timestamp' => now()->toIso8601String(),
                 'received_mobile' => $mobileNumber
-            ];
-
-            // Save to crm_whatsapp_logs table
-            $log = CrmWhatsAppLog::create([
-                'mobile_number' => $mobileNumber,
-                'request' => !empty($rawPayload) ? $rawPayload : ['raw_body' => $request->getContent()],
-                'responce_send' => $responsePayload,
-                'whatsapp_msg_template_id' => (string) $templateId,
-            ]);
-
-            Log::info("WhatsApp Webhook Log Created ID #{$log->id} for Mobile {$mobileNumber}");
-
-            return response()->json($responsePayload, 200);
+            ], 200);
 
         } catch (\Exception $e) {
             Log::error('WhatsApp Webhook Exception: ' . $e->getMessage(), [
@@ -820,7 +844,8 @@ class CrmWhatsAppController extends Controller
             $errorResponse = [
                 'status' => 'error',
                 'message' => $e->getMessage(),
-                'timestamp' => now()->toIso8601String()
+                'timestamp' => now()->toIso8601String(),
+                'raw_body' => $request->getContent()
             ];
 
             try {
