@@ -5,6 +5,7 @@ namespace App\Http\Controllers\authentications;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use App\Models\User;
 
 class LoginBasic extends Controller
@@ -20,28 +21,36 @@ class LoginBasic extends Controller
 
     public function login(Request $request)
     {
-        $loginInput = $request->input('email-username') ?? $request->input('email');
-        $password = $request->input('password', 'password');
+        $request->validate([
+            'email-username' => 'required|string',
+            'password' => 'required|string',
+        ]);
 
-        $user = null;
-        if (!empty($loginInput)) {
-            $user = User::where('email', $loginInput)->first();
-            if (!$user) {
-                $user = User::where('name', 'like', '%' . $loginInput . '%')->first();
-            }
+        $loginInput = trim($request->input('email-username'));
+        $password = $request->input('password');
+        $remember = $request->boolean('remember');
+
+        // Check by email
+        if (Auth::attempt(['email' => $loginInput, 'password' => $password], $remember)) {
+            $request->session()->regenerate();
+            return redirect()->intended(route('crm.dashboard'))->with('success', 'Welcome back, ' . Auth::user()->name . '!');
         }
 
-        if (!$user) {
-            $user = User::first();
+        // Check by name
+        if (Auth::attempt(['name' => $loginInput, 'password' => $password], $remember)) {
+            $request->session()->regenerate();
+            return redirect()->intended(route('crm.dashboard'))->with('success', 'Welcome back, ' . Auth::user()->name . '!');
         }
 
-        if ($user) {
-            Auth::login($user, true);
+        // Search for user by email or name to verify hash explicitly if needed
+        $user = User::where('email', $loginInput)->orWhere('name', $loginInput)->first();
+        if ($user && Hash::check($password, $user->password)) {
+            Auth::login($user, $remember);
             $request->session()->regenerate();
             return redirect()->intended(route('crm.dashboard'))->with('success', 'Welcome back, ' . $user->name . '!');
         }
 
-        return back()->with('error', 'Invalid login credentials.');
+        return back()->withInput($request->only('email-username'))->with('error', 'Invalid email/username or password.');
     }
 
     public function logout(Request $request)
