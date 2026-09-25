@@ -37,8 +37,8 @@ return [
 
     'gupshup' => [
         'api_key' => env('GUPSHUP_API_KEY', 'sk_2481c74218e347b8ac4a2a48552574f3'),
-        'source_phone' => env('GUPSHUP_SOURCE_PHONE', '919820011223'),
-        'app_name' => env('GUPSHUP_APP_NAME', 'matsyafinancial'),
+        'source_phone' => env('GUPSHUP_SOURCE_PHONE', '919328282633'),
+        'app_name' => env('GUPSHUP_APP_NAME', 'matsyaService'),
     ],
 
 ];

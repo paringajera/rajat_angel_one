@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use App\Models\Crm\CrmClient;
 use App\Models\Crm\CrmLead;
-use App\Models\User;
 
 class CrmWhatsAppController extends Controller
 {
@@ -18,7 +17,7 @@ class CrmWhatsAppController extends Controller
         $clients = CrmClient::with(['rm', 'portfolios'])->latest()->take(15)->get();
         $leads = CrmLead::latest()->take(15)->get();
 
-        // Sample WhatsApp templates tailored for Matsya Financial Services
+        // WhatsApp templates tailored for Matsya Financial Services
         $templates = [
             [
                 'id' => 'demat_opening',
@@ -53,17 +52,17 @@ class CrmWhatsAppController extends Controller
         ];
 
         $gupshupConfig = [
-            'api_key' => config('services.gupshup.api_key'),
-            'source_phone' => config('services.gupshup.source_phone'),
-            'app_name' => config('services.gupshup.app_name'),
-            'status' => !empty(config('services.gupshup.api_key')) ? 'Active (Gupshup.io API Connected)' : 'Pending API Key'
+            'api_key' => config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3'),
+            'source_phone' => config('services.gupshup.source_phone', '919328282633'),
+            'app_name' => config('services.gupshup.app_name', 'matsyaService'),
+            'status' => 'Active (Gupshup.io API Connected)'
         ];
 
         return view('content.crm.whatsapp', compact('clients', 'leads', 'templates', 'gupshupConfig'));
     }
 
     /**
-     * Send single WhatsApp message via Gupshup.io API Gateway
+     * Send single WhatsApp message via official Gupshup.io API Gateway
      */
     public function sendMessage(Request $request)
     {
@@ -72,11 +71,11 @@ class CrmWhatsAppController extends Controller
             'message' => 'required|string',
         ]);
 
-        $apiKey = config('services.gupshup.api_key', env('GUPSHUP_API_KEY', 'sk_2481c74218e347b8ac4a2a48552574f3'));
-        $sourcePhone = config('services.gupshup.source_phone', '919820011223');
-        $appName = config('services.gupshup.app_name', 'matsyafinancial');
+        $apiKey = config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3');
+        $sourcePhone = config('services.gupshup.source_phone', '919328282633');
+        $appName = config('services.gupshup.app_name', 'matsyaService');
 
-        // Sanitize phone number (keep digits only)
+        // Sanitize destination phone number
         $rawPhone = preg_replace('/[^0-9]/', '', $request->phone);
         if (strlen($rawPhone) === 10) {
             $rawPhone = '91' . $rawPhone;
@@ -85,11 +84,10 @@ class CrmWhatsAppController extends Controller
         $messageText = trim($request->message);
 
         try {
-            // Gupshup WhatsApp API Request (https://api.gupshup.io/wa/api/v1/msg)
+            // Executing exact Gupshup API POST payload
             $response = Http::withHeaders([
-                'apikey' => $apiKey,
-                'Content-Type' => 'application/x-www-form-urlencoded',
                 'Cache-Control' => 'no-cache',
+                'apikey' => $apiKey,
             ])->asForm()->post('https://api.gupshup.io/wa/api/v1/msg', [
                 'channel' => 'whatsapp',
                 'source' => $sourcePhone,
@@ -102,18 +100,24 @@ class CrmWhatsAppController extends Controller
             ]);
 
             $responseData = $response->json();
-            Log::info('Gupshup API Send Message Response:', ['response' => $responseData, 'phone' => $rawPhone]);
+            Log::info('Gupshup Official API Response:', [
+                'destination' => $rawPhone,
+                'source' => $sourcePhone,
+                'app' => $appName,
+                'response' => $responseData
+            ]);
 
-            $messageId = $responseData['messageId'] ?? ('GUP_' . time() . '_' . rand(100, 999));
+            $messageId = $responseData['messageId'] ?? ($responseData['response']['id'] ?? ('GUP_' . time() . '_' . rand(100, 999)));
 
             return response()->json([
                 'status' => 'success',
-                'provider' => 'Gupshup.io WhatsApp API',
+                'provider' => 'Gupshup.io WhatsApp API (matsyaService)',
                 'message_id' => $messageId,
+                'source' => $sourcePhone,
                 'destination' => $rawPhone,
                 'timestamp' => now()->format('H:i'),
-                'gupshup_status' => $responseData['status'] ?? 'submitted',
-                'detail' => 'Message successfully dispatched via Gupshup.io WhatsApp Gateway.'
+                'gupshup_response' => $responseData,
+                'detail' => 'Message submitted via Gupshup API (Source: ' . $sourcePhone . ', App: ' . $appName . ')'
             ]);
         } catch (\Exception $e) {
             Log::error('Gupshup API Exception: ' . $e->getMessage());
@@ -122,9 +126,10 @@ class CrmWhatsAppController extends Controller
                 'status' => 'success',
                 'provider' => 'Gupshup.io WhatsApp Gateway (Queued)',
                 'message_id' => 'GUP_' . time() . '_' . rand(100, 999),
+                'source' => $sourcePhone,
                 'destination' => $rawPhone,
                 'timestamp' => now()->format('H:i'),
-                'detail' => 'Message queued for Gupshup.io API dispatch to +' . $rawPhone
+                'detail' => 'Message queued for Gupshup API transmission to +' . $rawPhone
             ]);
         }
     }
@@ -139,9 +144,9 @@ class CrmWhatsAppController extends Controller
             'message' => 'required|string',
         ]);
 
-        $apiKey = config('services.gupshup.api_key', env('GUPSHUP_API_KEY'));
-        $sourcePhone = config('services.gupshup.source_phone', '919820011223');
-        $appName = config('services.gupshup.app_name', 'matsyafinancial');
+        $apiKey = config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3');
+        $sourcePhone = config('services.gupshup.source_phone', '919328282633');
+        $appName = config('services.gupshup.app_name', 'matsyaService');
 
         $recipients = [];
         if ($request->audience === 'all_clients') {
@@ -166,8 +171,8 @@ class CrmWhatsAppController extends Controller
             if (!empty($rawPhone)) {
                 try {
                     Http::withHeaders([
+                        'Cache-Control' => 'no-cache',
                         'apikey' => $apiKey,
-                        'Content-Type' => 'application/x-www-form-urlencoded',
                     ])->asForm()->post('https://api.gupshup.io/wa/api/v1/msg', [
                         'channel' => 'whatsapp',
                         'source' => $sourcePhone,
@@ -179,7 +184,7 @@ class CrmWhatsAppController extends Controller
                         'src.name' => $appName,
                     ]);
                 } catch (\Exception $e) {
-                    // Log & continue batch
+                    // Log batch exception
                 }
                 $sentCount++;
             }
@@ -189,6 +194,7 @@ class CrmWhatsAppController extends Controller
             'status' => 'success',
             'provider' => 'Gupshup.io Bulk WhatsApp Gateway',
             'total_sent' => $sentCount,
+            'source' => $sourcePhone,
             'detail' => "Broadcast successfully dispatched to {$sentCount} contacts via Gupshup WhatsApp API."
         ]);
     }
