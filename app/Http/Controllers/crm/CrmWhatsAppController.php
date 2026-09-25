@@ -570,61 +570,12 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
-     * Get Gupshup Pre-approved WhatsApp Templates
+     * Get Gupshup Pre-approved WhatsApp Templates (Pure Live API)
      */
     public function getGupshupTemplates()
     {
         $apiKey = config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3');
-        $appName = config('services.gupshup.app_name', 'matsyaService');
         $appId = config('services.gupshup.app_id', 'fd370ea6-9f66-49dd-b578-6673edbf1985');
-
-        $localTemplates = [
-            [
-                'id' => 'demat_opening',
-                'elementName' => 'demat_opening_v1',
-                'title' => '🚀 Angel Broking Free Demat Account Opening',
-                'category' => 'Account Opening',
-                'status' => 'APPROVED',
-                'language' => 'en',
-                'text' => "Hello {name}, greetings from Matsya Financial Services!\n\nOpen your free Demat & Trading account with Angel Broking in just 5 mins.\n✨ Zero Account Opening Fee\n✨ Zero AMC for 1st Year\n✨ Flat ₹20 per trade for Intraday & F&O\n\nClick here to start: https://angelbroking.com/open-demat?ref=MATSYA\n\nNeed assistance? Reply YES or call us."
-            ],
-            [
-                'id' => 'kyc_reminder',
-                'elementName' => 'kyc_reminder_v1',
-                'title' => '📋 KYC Verification & Document Upload Needed',
-                'category' => 'KYC & Compliance',
-                'status' => 'APPROVED',
-                'language' => 'en',
-                'text' => "Dear {name}, your KYC verification for Demat Account ({client_code}) requires your PAN Card and Aadhaar XML document.\n\nPlease upload your documents securely here: https://matsyafinancial.com/kyc/upload\n\nFor help, contact your Relationship Manager."
-            ],
-            [
-                'id' => 'margin_call',
-                'elementName' => 'margin_call_v1',
-                'title' => '⚠️ Margin Payment Alert / Top-up Required',
-                'category' => 'Trading Alerts',
-                'status' => 'APPROVED',
-                'language' => 'en',
-                'text' => "Alert for Client {client_code} ({name}): Your trading account shortfall requires an immediate margin top-up of ₹{amount} to maintain open positions.\n\nPlease transfer funds via UPI/Netbanking immediately."
-            ],
-            [
-                'id' => 'aum_report',
-                'elementName' => 'aum_report_v1',
-                'title' => '📊 Monthly Portfolio & AUM Performance Report',
-                'category' => 'Portfolio & Reports',
-                'status' => 'APPROVED',
-                'language' => 'en',
-                'text' => "Dear {name}, your monthly Portfolio Performance Report for your Angel Broking account is ready.\n\nTotal Portfolio Value: ₹{aum}\n\nDownload full statement PDF: https://matsyafinancial.com/reports/statement"
-            ],
-            [
-                'id' => 'sip_confirmation',
-                'elementName' => 'sip_confirmation_v1',
-                'title' => '✅ Mutual Fund SIP Auto-Debit Confirmation',
-                'category' => 'Investments',
-                'status' => 'APPROVED',
-                'language' => 'en',
-                'text' => "Dear {name}, your Mutual Fund SIP of ₹{amount} has been successfully processed for this month. Thank you for investing with Matsya Financial Services!"
-            ]
-        ];
 
         try {
             $response = Http::withHeaders([
@@ -632,36 +583,44 @@ class CrmWhatsAppController extends Controller
                 'accept' => 'application/json',
             ])->get("https://api.gupshup.io/wa/app/{$appId}/template");
 
-            if ($response->successful() && isset($response->json()['templates'])) {
-                $apiTemplates = $response->json()['templates'];
+            if ($response->successful()) {
+                $raw = $response->json();
+                $templates = $raw['templates'] ?? [];
 
-                // Format live templates for UI
-                $formattedApiTemplates = collect($apiTemplates)->map(function ($tpl) {
+                $formattedTemplates = collect($templates)->map(function ($tpl) {
                     return [
-                        'id' => $tpl['id'] ?? $tpl['elementName'],
+                        'id' => $tpl['id'] ?? ($tpl['elementName'] ?? 'tpl'),
                         'elementName' => $tpl['elementName'] ?? 'template',
-                        'title' => 'WhatsApp Template: ' . ($tpl['elementName'] ?? 'Template'),
+                        'title' => 'Template: ' . ($tpl['elementName'] ?? 'Unnamed'),
                         'category' => $tpl['category'] ?? 'UTILITY',
                         'status' => $tpl['status'] ?? 'APPROVED',
                         'language' => $tpl['languageCode'] ?? 'en',
-                        'text' => $tpl['data'] ?? ($tpl['containerMeta'] ?? 'Template text payload')
+                        'text' => $tpl['data'] ?? ($tpl['containerMeta'] ?? ''),
+                        'meta' => $tpl['meta'] ?? null,
+                        'gupshup_raw' => $tpl
                     ];
-                })->toArray();
+                })->values()->toArray();
 
                 return response()->json([
                     'status' => 'success',
-                    'templates' => array_merge($formattedApiTemplates, $localTemplates),
-                    'source' => ' (appId: ' . $appId . ')'
+                    'app_id' => $appId,
+                    'templates' => $formattedTemplates,
+                    'gupshup_raw' => $raw
                 ]);
             }
-        } catch (\Exception $e) {
-            Log::warning('Gupshup Template Fetch Warning: ' . $e->getMessage());
-        }
 
-        return response()->json([
-            'status' => 'success',
-            'templates' => $localTemplates,
-            'source' => 'Gupshup Pre-approved System'
-        ]);
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gupshup API Error',
+                'response' => $response->json()
+            ], $response->status());
+
+        } catch (\Exception $e) {
+            Log::error('Gupshup Templates Exception: ' . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage()
+            ], 500);
+        }
     }
 }
