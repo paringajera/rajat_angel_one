@@ -171,9 +171,9 @@ Route::get('/lang/{locale}', [LanguageController::class, 'swap']);
 // Authentication Views (Public Demo Pages)
 Route::get('/auth/login-basic', [LoginBasic::class, 'index'])->name('auth-login-basic');
 Route::get('/auth/login-cover', [LoginCover::class, 'index'])->name('auth-login-cover');
-Route::get('/auth/register-basic', [RegisterBasic::class, 'index'])->name('auth-register-basic');
-Route::get('/auth/register-cover', [RegisterCover::class, 'index'])->name('auth-register-cover');
-Route::get('/auth/register-multisteps', [RegisterMultiSteps::class, 'index'])->name('auth-register-multisteps');
+Route::get('/auth/register-basic', function() { return redirect()->route('login'); })->name('auth-register-basic');
+Route::get('/auth/register-cover', function() { return redirect()->route('login'); })->name('auth-register-cover');
+Route::get('/auth/register-multisteps', function() { return redirect()->route('login'); })->name('auth-register-multisteps');
 Route::get('/auth/verify-email-basic', [VerifyEmailBasic::class, 'index'])->name('auth-verify-email-basic');
 Route::get('/auth/verify-email-cover', [VerifyEmailCover::class, 'index'])->name('auth-verify-email-cover');
 Route::get('/auth/reset-password-basic', [ResetPasswordBasic::class, 'index'])->name('auth-reset-password-basic');

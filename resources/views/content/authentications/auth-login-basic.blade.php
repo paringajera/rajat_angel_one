@@ -101,15 +101,8 @@ $customizerHidden = 'customizer-hide';
             </div>
           </form>
 
-          <p class="text-center mb-5">
-            <span>New on our platform?</span>
-            <a href="{{url('auth/register-basic')}}">
-              <span>Create an account</span>
-            </a>
-          </p>
-
           <div class="divider my-5">
-            <div class="divider-text">or</div>
+            <div class="divider-text">Matsya Financial Services</div>
           </div>
 
           <div class="d-flex justify-content-center gap-2">

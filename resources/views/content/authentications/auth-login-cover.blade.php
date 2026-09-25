@@ -96,15 +96,8 @@ $configData = Helper::appClasses();
           <button class="btn btn-primary d-grid w-100">Sign in</button>
         </form>
 
-        <p class="text-center">
-          <span>New on our platform?</span>
-          <a href="{{url('auth/register-cover')}}">
-            <span>Create an account</span>
-          </a>
-        </p>
-
         <div class="divider my-5">
-          <div class="divider-text">or</div>
+          <div class="divider-text">Matsya Financial Services</div>
         </div>
 
         <div class="d-flex justify-content-center gap-2">
