@@ -157,78 +157,48 @@
         </div>
         <div class="card-body pt-5">
           <ul class="timeline card-timeline mb-0">
-            <li class="timeline-item timeline-item-transparent">
-              <span class="timeline-point timeline-point-primary"></span>
-              <div class="timeline-event">
-                <div class="timeline-header mb-3">
-                  <h6 class="mb-0">12 Invoices have been paid</h6>
-                  <small class="text-body-secondary">12 min ago</small>
-                </div>
-                <p class="mb-2">Invoices have been paid to the company</p>
-                <div class="d-flex align-items-center">
-                  <div class="badge bg-lighter rounded-3">
-                    <img src="{{ asset('assets/img/icons/misc/pdf.png') }}" alt="img" width="20"
-                      class="me-2" />
-                    <span class="h6 mb-0 text-body">invoices.pdf</span>
+            @forelse($recentActivities as $index => $act)
+              @php
+                $pointClasses = ['timeline-point-primary', 'timeline-point-success', 'timeline-point-info', 'timeline-point-warning', 'timeline-point-danger'];
+                $pointClass = $pointClasses[$index % count($pointClasses)];
+              @endphp
+              <li class="timeline-item timeline-item-transparent">
+                <span class="timeline-point {{ $pointClass }}"></span>
+                <div class="timeline-event">
+                  <div class="timeline-header mb-3">
+                    <h6 class="mb-0">{{ $act->subject ?? $act->activity_type ?? 'CRM Activity' }}</h6>
+                    <small class="text-body-secondary">{{ isset($act->created_at) ? $act->created_at->diffForHumans() : 'Recently' }}</small>
                   </div>
-                </div>
-              </div>
-            </li>
-            <li class="timeline-item timeline-item-transparent">
-              <span class="timeline-point timeline-point-success"></span>
-              <div class="timeline-event">
-                <div class="timeline-header mb-3">
-                  <h6 class="mb-0">Client Meeting</h6>
-                  <small class="text-body-secondary">45 min ago</small>
-                </div>
-                <p class="mb-2">Project meeting with john @10:15am</p>
-                <div class="d-flex justify-content-between flex-wrap gap-2">
-                  <div class="d-flex flex-wrap align-items-center">
-                    <div class="avatar avatar-sm me-2">
-                      <img src="{{ asset('assets/img/avatars/1.png') }}" alt="Avatar" class="rounded-circle" />
+                  <p class="mb-2">{{ $act->description ?? 'Activity recorded in Angel One CRM system.' }}</p>
+                  @if($act->client)
+                    <div class="d-flex align-items-center">
+                      <div class="badge bg-lighter rounded-3 p-2">
+                        <i class="icon-base ri ri-user-line me-2 text-primary"></i>
+                        <span class="h6 mb-0 text-body">{{ $act->client->name }} ({{ $act->client->client_code ?? 'Client' }})</span>
+                      </div>
                     </div>
-                    <div>
-                      <p class="mb-0 small fw-medium">Lester McCarthy (Client)</p>
-                      <small>CEO of {{ config('variables.creatorName') }}</small>
+                  @elseif($act->lead)
+                    <div class="d-flex align-items-center">
+                      <div class="badge bg-lighter rounded-3 p-2">
+                        <i class="icon-base ri ri-user-follow-line me-2 text-warning"></i>
+                        <span class="h6 mb-0 text-body">{{ $act->lead->name }} (Lead)</span>
+                      </div>
                     </div>
+                  @endif
+                </div>
+              </li>
+            @empty
+              <li class="timeline-item timeline-item-transparent">
+                <span class="timeline-point timeline-point-primary"></span>
+                <div class="timeline-event">
+                  <div class="timeline-header mb-1">
+                    <h6 class="mb-0">System Ready & Synchronized</h6>
+                    <small class="text-body-secondary">Just now</small>
                   </div>
+                  <p class="mb-0">All Gupshup WhatsApp logs and Angel One client activities are synced.</p>
                 </div>
-              </div>
-            </li>
-            <li class="timeline-item timeline-item-transparent">
-              <span class="timeline-point timeline-point-info"></span>
-              <div class="timeline-event">
-                <div class="timeline-header mb-3">
-                  <h6 class="mb-0">Create a new project for client</h6>
-                  <small class="text-body-secondary">2 Day Ago</small>
-                </div>
-                <p class="mb-2">6 team members in a project</p>
-                <ul class="list-group list-group-flush">
-                  <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap p-0">
-                    <div class="d-flex flex-wrap align-items-center">
-                      <ul class="list-unstyled users-list d-flex align-items-center avatar-group m-0 me-2">
-                        <li data-bs-toggle="tooltip" data-popup="tooltip-custom" data-bs-placement="top"
-                          title="Vinnie Mostowy" class="avatar pull-up">
-                          <img class="rounded-circle" src="{{ asset('assets/img/avatars/5.png') }}" alt="Avatar" />
-                        </li>
-                        <li data-bs-toggle="tooltip" data-popup="tooltip-custom" data-bs-placement="top"
-                          title="Allen Rieske" class="avatar pull-up">
-                          <img class="rounded-circle" src="{{ asset('assets/img/avatars/12.png') }}" alt="Avatar" />
-                        </li>
-                        <li data-bs-toggle="tooltip" data-popup="tooltip-custom" data-bs-placement="top"
-                          title="Julee Rossignol" class="avatar pull-up">
-                          <img class="rounded-circle" src="{{ asset('assets/img/avatars/6.png') }}" alt="Avatar" />
-                        </li>
-                        <li class="avatar">
-                          <span class="avatar-initial rounded-circle pull-up text-heading" data-bs-toggle="tooltip"
-                            data-bs-placement="bottom" title="3 more">+3</span>
-                        </li>
-                      </ul>
-                    </div>
-                  </li>
-                </ul>
-              </div>
-            </li>
+              </li>
+            @endforelse
           </ul>
         </div>
       </div>
@@ -257,94 +227,31 @@
             </div>
             <div class="card-body">
               <ul class="list-unstyled mb-0">
-                <li class="mb-4">
-                  <div class="d-flex align-items-center">
+                @forelse($connections as $index => $conn)
+                  @php
+                    $avatarNum = ($index % 12) + 1;
+                  @endphp
+                  <li class="mb-4">
                     <div class="d-flex align-items-center">
-                      <div class="avatar me-2">
-                        <img src="{{ asset('assets/img/avatars/2.png') }}" alt="Avatar" class="rounded-circle" />
+                      <div class="d-flex align-items-center">
+                        <div class="avatar me-2">
+                          <img src="{{ asset('assets/img/avatars/' . $avatarNum . '.png') }}" alt="Avatar" class="rounded-circle" />
+                        </div>
+                        <div class="me-2">
+                          <h6 class="mb-1">{{ $conn->name }}</h6>
+                          <small>{{ $conn->client_code ?? 'Client Code' }} • {{ $conn->city ?? 'India' }}</small>
+                        </div>
                       </div>
-                      <div class="me-2">
-                        <h6 class="mb-1">Cecilia Payne</h6>
-                        <small>45 Connections</small>
-                      </div>
-                    </div>
-                    <div class="ms-auto">
-                      <button class="btn btn-outline-primary btn-icon"><i
-                          class="icon-base ri ri-user-add-line icon-22px"></i></button>
-                    </div>
-                  </div>
-                </li>
-                <li class="mb-4">
-                  <div class="d-flex align-items-center">
-                    <div class="d-flex align-items-center">
-                      <div class="avatar me-2">
-                        <img src="{{ asset('assets/img/avatars/3.png') }}" alt="Avatar" class="rounded-circle" />
-                      </div>
-                      <div class="me-2">
-                        <h6 class="mb-1">Curtis Fletcher</h6>
-                        <small>1.32k Connections</small>
+                      <div class="ms-auto">
+                        <button class="btn btn-outline-primary btn-icon"><i class="icon-base ri ri-user-3-line icon-22px"></i></button>
                       </div>
                     </div>
-                    <div class="ms-auto">
-                      <button class="btn btn-primary btn-icon"><i
-                          class="icon-base ri ri-user-3-line icon-22px"></i></button>
-                    </div>
-                  </div>
-                </li>
-                <li class="mb-4">
-                  <div class="d-flex align-items-center">
-                    <div class="d-flex align-items-center">
-                      <div class="avatar me-2">
-                        <img src="{{ asset('assets/img/avatars/8.png') }}" alt="Avatar" class="rounded-circle" />
-                      </div>
-                      <div class="me-2">
-                        <h6 class="mb-1">Alice Stone</h6>
-                        <small>125 Connections</small>
-                      </div>
-                    </div>
-                    <div class="ms-auto">
-                      <button class="btn btn-primary btn-icon"><i
-                          class="icon-base ri ri-user-3-line icon-22px"></i></button>
-                    </div>
-                  </div>
-                </li>
-                <li class="mb-4">
-                  <div class="d-flex align-items-center">
-                    <div class="d-flex align-items-center">
-                      <div class="avatar me-2">
-                        <img src="{{ asset('assets/img/avatars/7.png') }}" alt="Avatar" class="rounded-circle" />
-                      </div>
-                      <div class="me-2">
-                        <h6 class="mb-1">Darrell Barnes</h6>
-                        <small>456 Connections</small>
-                      </div>
-                    </div>
-                    <div class="ms-auto">
-                      <button class="btn btn-outline-primary btn-icon"><i
-                          class="icon-base ri ri-user-add-line icon-22px"></i></button>
-                    </div>
-                  </div>
-                </li>
-
-                <li class="mb-5">
-                  <div class="d-flex align-items-center">
-                    <div class="d-flex align-items-center">
-                      <div class="avatar me-2">
-                        <img src="{{ asset('assets/img/avatars/12.png') }}" alt="Avatar" class="rounded-circle" />
-                      </div>
-                      <div class="me-2">
-                        <h6 class="mb-1">Eugenia Moore</h6>
-                        <small>1.2k Connections</small>
-                      </div>
-                    </div>
-                    <div class="ms-auto">
-                      <button class="btn btn-outline-primary btn-icon"><i
-                          class="icon-base ri ri-user-add-line icon-22px"></i></button>
-                    </div>
-                  </div>
-                </li>
+                  </li>
+                @empty
+                  <li class="mb-4 text-center text-muted">No client connections found</li>
+                @endforelse
                 <li class="text-center">
-                  <a href="javascript:;">View all connections</a>
+                  <a href="{{ url('pages/profile-connections') }}">View all connections</a>
                 </li>
               </ul>
             </div>
@@ -374,93 +281,32 @@
             </div>
             <div class="card-body">
               <ul class="list-unstyled mb-0">
-                <li class="mb-4">
-                  <div class="d-flex align-items-center">
+                @forelse($partners as $index => $partner)
+                  @php
+                    $brandIcons = ['react-label.png', 'support-label.png', 'figma-label.png', 'vue-label.png', 'twitter-label.png'];
+                    $icon = $brandIcons[$index % count($brandIcons)];
+                  @endphp
+                  <li class="mb-4">
                     <div class="d-flex align-items-center">
-                      <div class="avatar me-2">
-                        <img src="{{ asset('assets/img/icons/brands/react-label.png') }}" alt="Avatar"
-                          class="rounded-circle" />
+                      <div class="d-flex align-items-center">
+                        <div class="avatar me-2">
+                          <img src="{{ asset('assets/img/icons/brands/' . $icon) }}" alt="Avatar" class="rounded-circle" />
+                        </div>
+                        <div class="me-2">
+                          <h6 class="mb-1">{{ $partner->name }}</h6>
+                          <small>{{ $partner->partner_code ?? 'Partner' }} • {{ $partner->city ?? 'India' }}</small>
+                        </div>
                       </div>
-                      <div class="me-2">
-                        <h6 class="mb-1">React Developers</h6>
-                        <small>72 Members</small>
-                      </div>
-                    </div>
-                    <div class="ms-auto">
-                      <a href="javascript:;"><span class="badge bg-label-danger rounded-pill">Developer</span></a>
-                    </div>
-                  </div>
-                </li>
-                <li class="mb-4">
-                  <div class="d-flex align-items-center">
-                    <div class="d-flex align-items-center">
-                      <div class="avatar me-2">
-                        <img src="{{ asset('assets/img/icons/brands/support-label.png') }}" alt="Avatar"
-                          class="rounded-circle" />
-                      </div>
-                      <div class="me-2">
-                        <h6 class="mb-1">Support Team</h6>
-                        <small>122 Members</small>
+                      <div class="ms-auto">
+                        <a href="javascript:;"><span class="badge bg-label-primary rounded-pill">{{ ucfirst($partner->status ?? 'Active') }}</span></a>
                       </div>
                     </div>
-                    <div class="ms-auto">
-                      <a href="javascript:;"><span class="badge bg-label-primary rounded-pill">Support</span></a>
-                    </div>
-                  </div>
-                </li>
-                <li class="mb-4">
-                  <div class="d-flex align-items-center">
-                    <div class="d-flex align-items-center">
-                      <div class="avatar me-2">
-                        <img src="{{ asset('assets/img/icons/brands/figma-label.png') }}" alt="Avatar"
-                          class="rounded-circle" />
-                      </div>
-                      <div class="me-2">
-                        <h6 class="mb-1">UI Designers</h6>
-                        <small>7 Members</small>
-                      </div>
-                    </div>
-                    <div class="ms-auto">
-                      <a href="javascript:;"><span class="badge bg-label-info rounded-pill">Designer</span></a>
-                    </div>
-                  </div>
-                </li>
-                <li class="mb-4">
-                  <div class="d-flex align-items-center">
-                    <div class="d-flex align-items-center">
-                      <div class="avatar me-2">
-                        <img src="{{ asset('assets/img/icons/brands/vue-label.png') }}" alt="Avatar"
-                          class="rounded-circle" />
-                      </div>
-                      <div class="me-2">
-                        <h6 class="mb-1">Vue.js Developers</h6>
-                        <small>289 Members</small>
-                      </div>
-                    </div>
-                    <div class="ms-auto">
-                      <a href="javascript:;"><span class="badge bg-label-danger rounded-pill">Developer</span></a>
-                    </div>
-                  </div>
-                </li>
-                <li class="mb-5">
-                  <div class="d-flex align-items-center">
-                    <div class="d-flex align-items-center">
-                      <div class="avatar me-2">
-                        <img src="{{ asset('assets/img/icons/brands/twitter-label.png') }}" alt="Avatar"
-                          class="rounded-circle" />
-                      </div>
-                      <div class="me-w">
-                        <h6 class="mb-1">Digital Marketing</h6>
-                        <small>24 Members</small>
-                      </div>
-                    </div>
-                    <div class="ms-auto">
-                      <a href="javascript:;"><span class="badge bg-label-secondary rounded-pill">Marketing</span></a>
-                    </div>
-                  </div>
-                </li>
+                  </li>
+                @empty
+                  <li class="mb-4 text-center text-muted">No partner teams found</li>
+                @endforelse
                 <li class="text-center">
-                  <a href="javascript:;">View all teams</a>
+                  <a href="{{ url('pages/profile-teams') }}">View all teams</a>
                 </li>
               </ul>
             </div>
