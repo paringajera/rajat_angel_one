@@ -166,10 +166,13 @@
   </div>
   <div class="d-flex gap-2">
     <button class="btn btn-success d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalDirectMsg">
-      <i class="icon-base ri ri-send-plane-fill icon-18px"></i> Direct Single Number Message
+      <i class="icon-base ri ri-send-plane-fill icon-18px"></i> Direct Single Message
+    </button>
+    <button class="btn btn-outline-info d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalLogs">
+      <i class="icon-base ri ri-code-s-slash-line icon-18px"></i> View JSON Logs
     </button>
     <button class="btn btn-outline-success d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalBroadcast">
-      <i class="icon-base ri ri-broadcast-line icon-18px"></i> Send Broadcast
+      <i class="icon-base ri ri-broadcast-line icon-18px"></i> Broadcast
     </button>
     <button class="btn btn-primary d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalApiConfig">
       <i class="icon-base ri ri-key-2-line icon-18px"></i> API Settings
@@ -534,6 +537,63 @@
           <button type="submit" class="btn btn-success"><i class="ri-send-plane-fill me-1"></i> Send via Gupshup API</button>
         </div>
       </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: WhatsApp JSON Logs -->
+<div class="modal fade" id="modalLogs" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="ri-database-2-line text-info me-2"></i> WhatsApp API Request & Response JSON Logs (crm_whatsapp_logs)</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="table-responsive text-nowrap">
+          <table class="table table-hover table-striped">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Mobile Number</th>
+                <th>Request (JSON)</th>
+                <th>Response Send (JSON)</th>
+                <th>Template ID</th>
+                <th>Created At</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse($logs as $log)
+              <tr>
+                <td><strong>#{{ $log->id }}</strong></td>
+                <td><span class="badge bg-label-primary">+{{ $log->mobile_number }}</span></td>
+                <td>
+                  <details>
+                    <summary class="btn btn-xs btn-outline-secondary">View Request JSON</summary>
+                    <pre class="bg-dark text-light p-2 rounded mt-2" style="font-size:0.75rem; max-width:350px; white-space:pre-wrap;">{{ json_encode($log->request, JSON_PRETTY_PRINT) }}</pre>
+                  </details>
+                </td>
+                <td>
+                  <details>
+                    <summary class="btn btn-xs btn-outline-success">View Response JSON</summary>
+                    <pre class="bg-dark text-light p-2 rounded mt-2" style="font-size:0.75rem; max-width:350px; white-space:pre-wrap;">{{ json_encode($log->responce_send, JSON_PRETTY_PRINT) }}</pre>
+                  </details>
+                </td>
+                <td>{{ $log->whatsapp_msg_template_id ?? 'N/A' }}</td>
+                <td><small class="text-muted">{{ $log->created_at->format('Y-m-d H:i:s') }}</small></td>
+              </tr>
+              @empty
+              <tr>
+                <td colspan="6" class="text-center py-4 text-muted">No WhatsApp JSON log entries recorded yet. Send a message to populate logs.</td>
+              </tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
     </div>
   </div>
 </div>
