@@ -142,65 +142,65 @@
           <div class="row row-bordered overflow-visible g-0">
             <div class="dropdown-shortcuts-item col">
               <span class="dropdown-shortcuts-icon rounded-circle mb-3">
-                <i class="icon-base ri ri-calendar-line icon-26px text-heading"></i>
-              </span>
-              <a href="{{ url('app/calendar') }}" class="stretched-link">Calendar</a>
-              <small>Appointments</small>
-            </div>
-            <div class="dropdown-shortcuts-item col">
-              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
-                <i class="icon-base ri ri-file-text-line icon-26px text-heading"></i>
-              </span>
-              <a href="{{ url('app/invoice/list') }}" class="stretched-link">Invoice App</a>
-              <small>Manage Accounts</small>
-            </div>
-          </div>
-          <div class="row row-bordered overflow-visible g-0">
-            <div class="dropdown-shortcuts-item col">
-              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
-                <i class="icon-base ri ri-user-line icon-26px text-heading"></i>
-              </span>
-              <a href="{{ url('app/user/list') }}" class="stretched-link">User App</a>
-              <small>Manage Users</small>
-            </div>
-            <div class="dropdown-shortcuts-item col">
-              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
-                <i class="icon-base ri ri-computer-line icon-26px text-heading"></i>
-              </span>
-              <a href="{{ url('app/access-roles') }}" class="stretched-link">Role Management</a>
-              <small>Permission</small>
-            </div>
-          </div>
-          <div class="row row-bordered overflow-visible g-0">
-            <div class="dropdown-shortcuts-item col">
-              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
                 <i class="icon-base ri ri-pie-chart-2-line icon-26px text-heading"></i>
               </span>
-              <a href="{{ url('/') }}" class="stretched-link">Dashboard</a>
-              <small>User Dashboard</small>
+              <a href="{{ route('crm.dashboard') }}" class="stretched-link">CRM Dashboard</a>
+              <small>Overview & Metrics</small>
+            </div>
+            <div class="dropdown-shortcuts-item col">
+              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
+                <i class="icon-base ri ri-whatsapp-line icon-26px text-success"></i>
+              </span>
+              <a href="{{ route('crm.whatsapp.index') }}" class="stretched-link">Matsya WhatsApp</a>
+              <small>Gupshup Gateway</small>
+            </div>
+          </div>
+          <div class="row row-bordered overflow-visible g-0">
+            <div class="dropdown-shortcuts-item col">
+              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
+                <i class="icon-base ri ri-user-star-line icon-26px text-heading"></i>
+              </span>
+              <a href="{{ route('crm.clients.index') }}" class="stretched-link">Clients (360°)</a>
+              <small>Demat & Portfolios</small>
+            </div>
+            <div class="dropdown-shortcuts-item col">
+              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
+                <i class="icon-base ri ri-user-follow-line icon-26px text-heading"></i>
+              </span>
+              <a href="{{ route('crm.leads.index') }}" class="stretched-link">Leads & Pipeline</a>
+              <small>Sales Prospecting</small>
+            </div>
+          </div>
+          <div class="row row-bordered overflow-visible g-0">
+            <div class="dropdown-shortcuts-item col">
+              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
+                <i class="icon-base ri ri-exchange-dollar-line icon-26px text-heading"></i>
+              </span>
+              <a href="{{ route('crm.transactions.index') }}" class="stretched-link">Transactions</a>
+              <small>Trade Logs & AUM</small>
+            </div>
+            <div class="dropdown-shortcuts-item col">
+              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
+                <i class="icon-base ri ri-task-line icon-26px text-heading"></i>
+              </span>
+              <a href="{{ route('crm.activities.index') }}" class="stretched-link">Activities</a>
+              <small>Tasks & Follow-ups</small>
+            </div>
+          </div>
+          <div class="row row-bordered overflow-visible g-0">
+            <div class="dropdown-shortcuts-item col">
+              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
+                <i class="icon-base ri ri-user-3-line icon-26px text-heading"></i>
+              </span>
+              <a href="{{ url('pages/profile-user') }}" class="stretched-link">User Profile</a>
+              <small>Account Details</small>
             </div>
             <div class="dropdown-shortcuts-item col">
               <span class="dropdown-shortcuts-icon rounded-circle mb-3">
                 <i class="icon-base ri ri-settings-4-line icon-26px text-heading"></i>
               </span>
-              <a href="{{ url('pages/account-settings-account') }}" class="stretched-link">Setting</a>
-              <small>Account Settings</small>
-            </div>
-          </div>
-          <div class="row row-bordered overflow-visible g-0">
-            <div class="dropdown-shortcuts-item col">
-              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
-                <i class="icon-base ri ri-question-line icon-26px text-heading"></i>
-              </span>
-              <a href="{{ url('pages/faq') }}" class="stretched-link">FAQs</a>
-              <small>FAQs & Articles</small>
-            </div>
-            <div class="dropdown-shortcuts-item col">
-              <span class="dropdown-shortcuts-icon rounded-circle mb-3">
-                <i class="icon-base ri ri-tv-2-line icon-26px text-heading"></i>
-              </span>
-              <a href="{{ url('modal-examples') }}" class="stretched-link">Modals</a>
-              <small>Useful Popups</small>
+              <a href="{{ route('crm.settings.index') }}" class="stretched-link">CRM Settings</a>
+              <small>System Configuration</small>
             </div>
           </div>
         </div>
