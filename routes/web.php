@@ -181,7 +181,10 @@ Route::get('/auth/reset-password-cover', [ResetPasswordCover::class, 'index'])->
 Route::get('/auth/forgot-password-basic', [ForgotPasswordBasic::class, 'index'])->name('auth-forgot-password-basic');
 Route::get('/auth/forgot-password-cover', [ForgotPasswordCover::class, 'index'])->name('auth-forgot-password-cover');
 Route::get('/auth/two-steps-basic', [TwoStepsBasic::class, 'index'])->name('auth-two-steps-basic');
-Route::get('/auth/two-steps-cover', [TwoStepsCover::class, 'index'])->name('auth-two-steps-cover');
+// Gupshup WhatsApp Public Webhook Routes (No Auth required)
+Route::match(['get', 'post'], '/api/gupshup/webhook', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
+Route::match(['get', 'post'], '/api/v1/whatsapp/webhook', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
+Route::match(['get', 'post'], '/gupshup/webhook', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
 
 // Protected Routes (Require Authentication)
 Route::middleware(['auth'])->group(function () {

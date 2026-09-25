@@ -623,4 +623,99 @@ class CrmWhatsAppController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Handle Incoming WhatsApp Messages & Webhook Events (Gupshup / Meta API)
+     * Stores all raw incoming data & response into crm_whatsapp_logs table
+     */
+    public function handleWebhook(Request $request)
+    {
+        try {
+            // Support Gupshup / Meta GET challenge verification if requested
+            if ($request->isMethod('get')) {
+                $challenge = $request->input('hub_challenge') ?? $request->input('challenge') ?? 'SUCCESS';
+                return response($challenge, 200);
+            }
+
+            // Extract all incoming payload data
+            $rawPayload = $request->all();
+            if (empty($rawPayload)) {
+                $rawPayload = json_decode($request->getContent(), true) ?? [];
+            }
+
+            // Extract mobile number from standard Gupshup and Meta JSON structures
+            $mobileNumber = $request->input('payload.source')
+                ?? $request->input('payload.sender.phone')
+                ?? $request->input('payload.destination')
+                ?? $request->input('mobile_number')
+                ?? $request->input('mobile')
+                ?? $request->input('phone')
+                ?? $request->input('from')
+                ?? $request->input('sender');
+
+            if (is_array($mobileNumber)) {
+                $mobileNumber = $mobileNumber['phone'] ?? ($mobileNumber['number'] ?? json_encode($mobileNumber));
+            }
+
+            if ($mobileNumber) {
+                $mobileNumber = preg_replace('/[^0-9+]/', '', (string)$mobileNumber);
+                if (strlen($mobileNumber) == 10) {
+                    $mobileNumber = '91' . $mobileNumber;
+                }
+            } else {
+                $mobileNumber = 'UNKNOWN';
+            }
+
+            // Extract template ID / message ID / payload event type
+            $templateId = $request->input('payload.id')
+                ?? $request->input('whatsapp_msg_template_id')
+                ?? $request->input('payload.type')
+                ?? $request->input('type')
+                ?? 'incoming_msg';
+
+            // Server response object
+            $responsePayload = [
+                'status' => 'success',
+                'message' => 'Webhook received and logged successfully',
+                'timestamp' => now()->toIso8601String(),
+                'received_mobile' => $mobileNumber
+            ];
+
+            // Save to crm_whatsapp_logs table
+            $log = CrmWhatsAppLog::create([
+                'mobile_number' => $mobileNumber,
+                'request' => !empty($rawPayload) ? $rawPayload : ['raw_body' => $request->getContent()],
+                'responce_send' => $responsePayload,
+                'whatsapp_msg_template_id' => (string) $templateId,
+            ]);
+
+            Log::info("WhatsApp Webhook Log Created ID #{$log->id} for Mobile {$mobileNumber}");
+
+            return response()->json($responsePayload, 200);
+
+        } catch (\Exception $e) {
+            Log::error('WhatsApp Webhook Exception: ' . $e->getMessage(), [
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            $errorResponse = [
+                'status' => 'error',
+                'message' => $e->getMessage(),
+                'timestamp' => now()->toIso8601String()
+            ];
+
+            try {
+                CrmWhatsAppLog::create([
+                    'mobile_number' => 'ERROR',
+                    'request' => ['raw_body' => $request->getContent(), 'error' => $e->getMessage()],
+                    'responce_send' => $errorResponse,
+                    'whatsapp_msg_template_id' => 'error_log',
+                ]);
+            } catch (\Exception $dbEx) {
+                Log::error('WhatsApp Webhook DB Fallback Exception: ' . $dbEx->getMessage());
+            }
+
+            return response()->json($errorResponse, 500);
+        }
+    }
 }
