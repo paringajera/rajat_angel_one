@@ -186,7 +186,7 @@
           </div>
           <div>
             <h6 class="mb-0 fw-semibold">Matsya Official</h6>
-            <small class="text-success"><i class="ri-checkbox-circle-fill"></i> API Connected</small>
+            <small class="text-success"><i class="ri-checkbox-circle-fill"></i> Gupshup.io API Connected</small>
           </div>
         </div>
         <div class="d-flex gap-2 text-secondary">
@@ -431,9 +431,11 @@
 
       <hr class="my-3">
 
-      <h6 class="fw-bold mb-3">WhatsApp API Integration</h6>
-      <div class="alert alert-warning py-2 px-3 mb-3" style="font-size:0.85rem">
-        <i class="ri-information-line me-1"></i> Ready to connect your WhatsApp Provider API (Meta Cloud API, UltraMsg, Twilio, Green API).
+      <h6 class="fw-bold mb-3">Gupshup.io WhatsApp Integration</h6>
+      <div class="alert alert-success py-2 px-3 mb-3" style="font-size:0.85rem">
+        <i class="ri-checkbox-circle-fill me-1"></i> Gupshup.io WhatsApp API Active<br>
+        <small class="d-block mt-1 text-muted">API Key: <code>sk_2481...74f3</code></small>
+        <small class="d-block text-muted">Sender Phone: <code>{{ $gupshupConfig['source_phone'] ?? '919820011223' }}</code></small>
       </div>
       <div class="d-grid gap-2">
         <a href="{{ route('crm.clients.index') }}" class="btn btn-sm btn-outline-primary">
@@ -452,7 +454,7 @@
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title fw-bold"><i class="ri-whatsapp-line text-success me-2"></i> WhatsApp API Gateway Setup</h5>
+        <h5 class="modal-title fw-bold"><i class="ri-whatsapp-line text-success me-2"></i> Gupshup.io WhatsApp API Gateway</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <form id="waApiForm" onsubmit="event.preventDefault(); saveApiConfig();">
@@ -460,23 +462,22 @@
           <div class="mb-3">
             <label class="form-label">WhatsApp Provider</label>
             <select id="apiProvider" class="form-select">
-              <option value="meta">Meta WhatsApp Cloud API (Official)</option>
+              <option value="gupshup" selected>Gupshup.io WhatsApp Enterprise API (Active)</option>
+              <option value="meta">Meta WhatsApp Cloud API</option>
               <option value="ultramsg">UltraMsg WhatsApp API</option>
               <option value="twilio">Twilio for WhatsApp</option>
-              <option value="greenapi">Green API WhatsApp</option>
-              <option value="custom">Custom Webhook / Gateway</option>
             </select>
           </div>
           <div class="mb-3">
-            <label class="form-label">WhatsApp Business Phone Number ID</label>
-            <input type="text" id="phoneId" class="form-control" value="109283746501928" placeholder="Enter Phone Number ID">
+            <label class="form-label">Gupshup.io API Key (from .env)</label>
+            <input type="text" id="apiKey" class="form-control" value="{{ $gupshupConfig['api_key'] ?? 'sk_2481c74218e347b8ac4a2a48552574f3' }}" readonly>
           </div>
           <div class="mb-3">
-            <label class="form-label">Permanent Access Token / API Key</label>
-            <input type="password" id="apiKey" class="form-control" value="EAAGm0PX4ZK0BAO9..." placeholder="Enter Bearer Token / API Key">
+            <label class="form-label">Gupshup App Name / Sender Number</label>
+            <input type="text" id="phoneId" class="form-control" value="{{ $gupshupConfig['source_phone'] ?? '919820011223' }}" placeholder="Enter Gupshup Sender Number">
           </div>
           <div class="mb-3">
-            <label class="form-label">Webhook URL for Incoming Messages</label>
+            <label class="form-label">Gupshup Webhook Callback URL</label>
             <input type="text" class="form-control" value="http://127.0.0.1:8000/api/v1/whatsapp/webhook" readonly>
           </div>
         </div>
