@@ -228,7 +228,30 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
-     * Helper to extract real message text from any payload structure (Gupshup v2, Meta v3, Outgoing sent logs)
+     * Check if a payload array represents an incoming message from a mobile user
+     */
+    private function isIncomingPayload($req)
+    {
+        if (empty($req) || !is_array($req)) {
+            return false;
+        }
+        if (isset($req['direction']) && $req['direction'] === 'received') {
+            return true;
+        }
+        if (isset($req['direction']) && $req['direction'] === 'sent') {
+            return false;
+        }
+        if (isset($req['type']) && in_array($req['type'], ['message', 'quick_reply', 'button_reply'])) {
+            return true;
+        }
+        if (isset($req['payload']['source']) || isset($req['payload']['sender']) || isset($req['app'])) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Helper to extract real message text from any payload structure (Gupshup v2, Meta v3, Outgoing sent logs, Response JSONs)
      */
     private function extractMessageText($req)
     {
@@ -236,25 +259,33 @@ class CrmWhatsAppController extends Controller
             return '';
         }
 
-        // 1. Gupshup v2 Inbound structure: $req['payload']['payload']['text'] or caption
+        // 1. Gupshup v2 Inbound structure: $req['payload']['payload']['text'] / postbackText / title / caption / url
         if (isset($req['payload']) && is_array($req['payload'])) {
-            if (isset($req['payload']['payload']) && is_array($req['payload']['payload'])) {
-                if (!empty($req['payload']['payload']['text']) && is_string($req['payload']['payload']['text'])) {
-                    return $req['payload']['payload']['text'];
+            $p = $req['payload'];
+            if (isset($p['payload']) && is_array($p['payload'])) {
+                $inner = $p['payload'];
+                if (!empty($inner['text']) && is_string($inner['text'])) {
+                    return $inner['text'];
                 }
-                if (!empty($req['payload']['payload']['caption']) && is_string($req['payload']['payload']['caption'])) {
-                    return $req['payload']['payload']['caption'];
+                if (!empty($inner['postbackText']) && is_string($inner['postbackText'])) {
+                    return $inner['postbackText'];
                 }
-                if (!empty($req['payload']['payload']['url']) && is_string($req['payload']['payload']['url'])) {
-                    return '[Media/Document]: ' . $req['payload']['payload']['url'];
+                if (!empty($inner['title']) && is_string($inner['title'])) {
+                    return $inner['title'];
+                }
+                if (!empty($inner['caption']) && is_string($inner['caption'])) {
+                    return $inner['caption'];
+                }
+                if (!empty($inner['url']) && is_string($inner['url'])) {
+                    return '[Media/Document]: ' . $inner['url'];
                 }
             }
 
-            if (!empty($req['payload']['text']) && is_string($req['payload']['text'])) {
-                return $req['payload']['text'];
+            if (!empty($p['text']) && is_string($p['text'])) {
+                return $p['text'];
             }
-            if (!empty($req['payload']['caption']) && is_string($req['payload']['caption'])) {
-                return $req['payload']['caption'];
+            if (!empty($p['caption']) && is_string($p['caption'])) {
+                return $p['caption'];
             }
         }
 
@@ -268,7 +299,7 @@ class CrmWhatsAppController extends Controller
             }
         }
 
-        // 3. Direct text key
+        // 3. Direct text key: {"text": "...", "type": "text"}
         if (!empty($req['text']) && is_string($req['text'])) {
             return $req['text'];
         }
@@ -361,12 +392,25 @@ class CrmWhatsAppController extends Controller
 
                 foreach ($logsForMobile as $log) {
                     $req = is_array($log->request) ? $log->request : json_decode($log->request, true);
-                    $snippetText = $this->extractMessageText($req);
-                    if (!empty($snippetText)) {
-                        $lastSnippet = $snippetText;
-                        $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
-                        $isUnread = (isset($req['direction']) && $req['direction'] === 'received');
-                        break;
+                    $resp = is_array($log->responce_send) ? $log->responce_send : json_decode($log->responce_send, true);
+
+                    $isInc = $this->isIncomingPayload($req);
+                    $reqText = $this->extractMessageText($req);
+
+                    if ($isInc) {
+                        if (!empty($reqText)) {
+                            $lastSnippet = $reqText;
+                            $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
+                            $isUnread = true;
+                            break;
+                        }
+                    } else {
+                        if (!empty($reqText)) {
+                            $lastSnippet = $reqText;
+                            $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
+                            $isUnread = false;
+                            break;
+                        }
                     }
                 }
 
@@ -406,42 +450,65 @@ class CrmWhatsAppController extends Controller
 
         $logs = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
             ->orderBy('created_at', 'asc')
-            ->get()
-            ->map(function ($log) {
-                $req = is_array($log->request) ? $log->request : json_decode($log->request, true);
-                $resp = is_array($log->responce_send) ? $log->responce_send : json_decode($log->responce_send, true);
+            ->get();
 
-                $text = $this->extractMessageText($req);
+        $messages = [];
 
-                // Skip status receipts / empty logs so no dummy "Message payload" bubbles are shown
-                if (empty($text)) {
-                    return null;
+        foreach ($logs as $log) {
+            $req = is_array($log->request) ? $log->request : json_decode($log->request, true);
+            $resp = is_array($log->responce_send) ? $log->responce_send : json_decode($log->responce_send, true);
+
+            $time = $log->created_at ? $log->created_at->format('h:i A') : '';
+            $date = $log->created_at ? $log->created_at->format('d M Y') : '';
+
+            $reqText = $this->extractMessageText($req);
+            $respText = $this->extractMessageText($resp);
+
+            if ($this->isIncomingPayload($req)) {
+                // Inbound webhook record: $req is received from mobile
+                if (!empty($reqText)) {
+                    $messages[] = [
+                        'id' => $log->id . '_req',
+                        'direction' => 'received',
+                        'text' => $reqText,
+                        'time' => $time,
+                        'date' => $date,
+                        'status' => 'received',
+                        'gupshup_id' => $req['payload']['id'] ?? null
+                    ];
                 }
-
-                $direction = 'sent';
-                if (isset($req['direction']) && $req['direction'] === 'received') {
-                    $direction = 'received';
-                } elseif (isset($req['payload']['source']) || (isset($req['type']) && $req['type'] === 'message')) {
-                    $direction = 'received';
+                // If responce_send contains auto-reply text
+                if (!empty($respText) && !isset($resp['status']) && !isset($resp['raw_body'])) {
+                    $messages[] = [
+                        'id' => $log->id . '_resp',
+                        'direction' => 'sent',
+                        'text' => $respText,
+                        'time' => $time,
+                        'date' => $date,
+                        'status' => 'sent',
+                        'gupshup_id' => null
+                    ];
                 }
-
-                return [
-                    'id' => $log->id,
-                    'direction' => $direction,
-                    'text' => $text,
-                    'time' => $log->created_at ? $log->created_at->format('h:i A') : '',
-                    'date' => $log->created_at ? $log->created_at->format('d M Y') : '',
-                    'status' => $resp['status'] ?? 'submitted',
-                    'gupshup_id' => $resp['messageId'] ?? null
-                ];
-            })
-            ->filter()
-            ->values();
+            } else {
+                // Outbound web send record: $req is sent from web to mobile
+                if (!empty($reqText)) {
+                    $messages[] = [
+                        'id' => $log->id,
+                        'direction' => 'sent',
+                        'text' => $reqText,
+                        'time' => $time,
+                        'date' => $date,
+                        'status' => $resp['status'] ?? 'submitted',
+                        'gupshup_id' => $resp['messageId'] ?? null
+                    ];
+                }
+            }
+        }
 
         return response()->json([
             'status' => 'success',
             'mobile' => $rawPhone,
-            'messages' => $logs
+            'messages' => array_values($messages)
         ]);
     }
 
@@ -745,7 +812,7 @@ class CrmWhatsAppController extends Controller
 
     /**
      * Handle Incoming WhatsApp Messages & Webhook Events (Gupshup / Meta API)
-     * Stores all raw incoming data & response into crm_whatsapp_logs table
+     * Stores full raw incoming payload JSON in request column & response JSON in responce_send column
      */
     public function handleWebhook(Request $request)
     {
@@ -756,7 +823,7 @@ class CrmWhatsAppController extends Controller
                 return response($challenge, 200);
             }
 
-            // Extract all incoming payload data from Gupshup webhook POST request
+            // Extract exact incoming payload JSON data from Gupshup webhook POST request
             $rawPayload = $request->all();
             if (empty($rawPayload)) {
                 $rawPayload = json_decode($request->getContent(), true) ?? [];
@@ -765,7 +832,7 @@ class CrmWhatsAppController extends Controller
             // Determine if this is an inbound user message or status event
             $eventType = $request->input('type') ?? ($rawPayload['type'] ?? 'message');
 
-            // Extract mobile number from Gupshup v2 (source for incoming user message, destination for status updates)
+            // Extract mobile number from Gupshup v2 payload
             $mobileNumber = $request->input('payload.source')
                 ?? $request->input('payload.sender.phone')
                 ?? $request->input('payload.destination')
@@ -792,49 +859,51 @@ class CrmWhatsAppController extends Controller
             $templateId = $request->input('payload.id')
                 ?? $request->input('whatsapp_msg_template_id')
                 ?? $request->input('payload.type')
-                ?? $eventType;
+                ?? ($rawPayload['type'] ?? 'webhook');
 
-            // Inbound messages get direction = received
-            if ($eventType === 'message' || $request->has('payload.source')) {
-                $rawPayload['direction'] = 'received';
+            // Extract user text message if available
+            $userText = $this->extractMessageText($rawPayload);
+
+            // Construct response JSON structure stored in responce_send column
+            if (!empty($userText)) {
+                $responseText = "Hello! How can I assist you today with your logistics needs?\n\nYou can tell me if you'd like to:\n*   `pickup` an item\n*   `track <docket-number>` a shipment\n*   `pincode <6-digit-code>` to check serviceability\n*   View `my profile`";
+
+                $lowerText = strtolower(trim($userText));
+                if ($lowerText === 'yes') {
+                    $responseText = "Thank you for confirming! How can I assist you today with your logistics needs?\n\nYou can tell me if you'd like to:\n*   `pickup` an item\n*   `track <docket-number>` a shipment\n*   `pincode <6-digit-code>` to check serviceability\n*   View `my profile`";
+                } elseif (str_starts_with($lowerText, 'pickup')) {
+                    $responseText = "Package pickup request received. Please provide pickup address, recipient details, and package weight.";
+                } elseif (str_starts_with($lowerText, 'track')) {
+                    $responseText = "To track your shipment, please share your docket number or consignment ID.";
+                } elseif (str_starts_with($lowerText, 'pincode')) {
+                    $responseText = "Serviceability check: Please share the 6-digit origin and destination pincodes.";
+                }
+
+                $responceSend = [
+                    'text' => $responseText,
+                    'type' => 'text'
+                ];
+            } else {
+                $responceSend = [
+                    'status' => 'success',
+                    'message' => 'Webhook received successfully',
+                    'timestamp' => now()->toIso8601String()
+                ];
             }
 
-            // Extract text message if available
-            $extractedText = $this->extractMessageText(['payload' => $rawPayload, 'request' => $rawPayload]);
-
-            // Request array stored in request column
-            $requestData = [
-                'direction' => $rawPayload['direction'] ?? 'received',
-                'event_type' => $eventType,
-                'mobile_number' => $mobileNumber,
-                'timestamp' => now()->toIso8601String(),
-                'message' => [
-                    'type' => 'text',
-                    'text' => $extractedText ?: ($request->input('payload.payload.text') ?? '')
-                ]
-            ];
-
-            // Full webhook response JSON coming from Gupshup stored in responce_send column
-            $fullWebhookJsonComingFromGupshup = !empty($rawPayload) ? $rawPayload : ['raw_body' => $request->getContent()];
-
-            // Store in crm_whatsapp_logs table:
-            // 'request' -> send metadata JSON
-            // 'responce_send' -> FULL JSON payload coming from Gupshup webhook!
+            // Store 1 row in crm_whatsapp_logs table:
+            // 'request'       -> EXACT full incoming Gupshup webhook JSON payload
+            // 'responce_send' -> Response JSON payload
             $log = CrmWhatsAppLog::create([
                 'mobile_number' => $mobileNumber,
-                'request' => $requestData,
-                'responce_send' => $fullWebhookJsonComingFromGupshup,
+                'request' => $rawPayload,
+                'responce_send' => $responceSend,
                 'whatsapp_msg_template_id' => (string) $templateId,
             ]);
 
             Log::info("WhatsApp Webhook Log Created ID #{$log->id} for Mobile {$mobileNumber} (Type: {$eventType})");
 
-            return response()->json([
-                'status' => 'success',
-                'message' => 'Webhook received and logged successfully',
-                'timestamp' => now()->toIso8601String(),
-                'received_mobile' => $mobileNumber
-            ], 200);
+            return response()->json($responceSend, 200);
 
         } catch (\Exception $e) {
             Log::error('WhatsApp Webhook Exception: ' . $e->getMessage(), [
@@ -863,3 +932,4 @@ class CrmWhatsAppController extends Controller
         }
     }
 }
+
