@@ -299,6 +299,10 @@ Route::middleware(['auth'])->group(function () {
 
         // WhatsApp Communication
         Route::get('/whatsapp', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'index'])->name('whatsapp.index');
+        Route::get('/whatsapp/search', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'search'])->name('whatsapp.search');
+        Route::get('/whatsapp/profile', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getGupshupProfile'])->name('whatsapp.profile');
+        Route::get('/whatsapp/templates', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getGupshupTemplates'])->name('whatsapp.templates');
+        Route::get('/whatsapp/messages/{mobile}', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getMessages'])->name('whatsapp.messages');
         Route::post('/whatsapp/send', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendMessage'])->name('whatsapp.send');
         Route::post('/whatsapp/broadcast', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendBroadcast'])->name('whatsapp.broadcast');
     });

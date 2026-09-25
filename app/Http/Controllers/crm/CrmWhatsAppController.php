@@ -14,12 +14,8 @@ class CrmWhatsAppController extends Controller
 {
     public function index(Request $request)
     {
-        // Retrieve real clients & leads for WhatsApp messaging list
-        $clients = CrmClient::with(['rm', 'portfolios'])->latest()->take(15)->get();
-        $leads = CrmLead::latest()->take(15)->get();
-
-        // Retrieve latest WhatsApp sent & received JSON logs from crm_whatsapp_logs table
-        $logs = CrmWhatsAppLog::latest()->take(30)->get();
+        $conversations = $this->getConversationsList();
+        $unreadTotal = $conversations->where('is_unread', true)->count();
 
         // WhatsApp templates tailored for Matsya Financial Services
         $templates = [
@@ -62,11 +58,276 @@ class CrmWhatsAppController extends Controller
             'status' => 'Active (Gupshup.io API Connected)'
         ];
 
-        return view('content.crm.whatsapp', compact('clients', 'leads', 'templates', 'logs', 'gupshupConfig'));
+        return view('content.crm.whatsapp', compact('conversations', 'templates', 'gupshupConfig', 'unreadTotal'));
     }
 
     /**
-     * Send single WhatsApp message via official Gupshup.io API Gateway & log request/response in JSON
+     * Search database across crm_whatsapp_logs, crm_clients, and crm_leads
+     */
+    public function search(Request $request)
+    {
+        $q = trim($request->input('q', ''));
+        if (empty($q)) {
+            return response()->json([
+                'status' => 'success',
+                'conversations' => $this->getConversationsList()
+            ]);
+        }
+
+        $cleanQuery = preg_replace('/[^a-zA-Z0-9]/', '', $q);
+        $digitsOnly = preg_replace('/[^0-9]/', '', $q);
+
+        $namePattern = (strlen($q) < 2) ? ($q . '%') : ('%' . $q . '%');
+
+        $logMobiles = [];
+        $clientMobiles = [];
+        $leadMobiles = [];
+
+        // If query contains digits, search by phone number
+        if (!empty($digitsOnly)) {
+            $logMobiles = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $digitsOnly . '%')
+                ->pluck('mobile_number')
+                ->toArray();
+
+            $clientMobiles = CrmClient::where('mobile', 'like', '%' . $digitsOnly . '%')
+                ->pluck('mobile')
+                ->toArray();
+
+            $leadMobiles = CrmLead::where('mobile', 'like', '%' . $digitsOnly . '%')
+                ->pluck('mobile')
+                ->toArray();
+        }
+
+        // If query contains letters, search by name, code, pan, or message body text
+        if (preg_match('/[a-zA-Z]/', $q)) {
+            $logTextMobiles = CrmWhatsAppLog::where('request', 'like', '%' . $q . '%')
+                ->pluck('mobile_number')
+                ->toArray();
+
+            $clientNameMobiles = CrmClient::where('name', 'like', $namePattern)
+                ->orWhere('client_code', 'like', '%' . $q . '%')
+                ->orWhere('pan', 'like', '%' . $q . '%')
+                ->pluck('mobile')
+                ->toArray();
+
+            $leadNameMobiles = CrmLead::where('name', 'like', $namePattern)
+                ->orWhere('lead_number', 'like', '%' . $q . '%')
+                ->pluck('mobile')
+                ->toArray();
+
+            $logMobiles = array_merge($logMobiles, $logTextMobiles);
+            $clientMobiles = array_merge($clientMobiles, $clientNameMobiles);
+            $leadMobiles = array_merge($leadMobiles, $leadNameMobiles);
+        }
+
+        $allMatchedPhones = array_unique(array_filter(array_merge($logMobiles, $clientMobiles, $leadMobiles)));
+
+        $results = collect($allMatchedPhones)->map(function ($phone) {
+            $rawPhone = preg_replace('/[^0-9]/', '', $phone);
+            if (empty($rawPhone))
+                return null;
+
+            $searchPattern = strlen($rawPhone) >= 10 ? substr($rawPhone, -10) : $rawPhone;
+
+            $latestLog = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
+                ->latest()
+                ->first();
+
+            $client = CrmClient::where('mobile', 'like', '%' . $searchPattern)->first();
+            $lead = CrmLead::where('mobile', 'like', '%' . $searchPattern)->first();
+
+            if (strlen($rawPhone) == 12 && str_starts_with($rawPhone, '91')) {
+                $formattedPhone = '+91 ' . substr($rawPhone, 2, 5) . ' ' . substr($rawPhone, 7);
+            } elseif (strlen($rawPhone) == 10) {
+                $formattedPhone = '+91 ' . substr($rawPhone, 0, 5) . ' ' . substr($rawPhone, 5);
+            } else {
+                $formattedPhone = '+' . $rawPhone;
+            }
+
+            if ($client) {
+                $name = $client->name ?? 'Client';
+                $type = 'Client';
+                $typeFilter = 'client';
+                $badgeClass = 'bg-label-primary';
+                $code = $client->client_code ?? ('ANG-' . $client->id);
+                $initials = strtoupper(substr($name, 0, 2));
+                $isCustomName = true;
+            } elseif ($lead) {
+                $name = $lead->name ?? 'Lead';
+                $type = 'Lead';
+                $typeFilter = 'lead';
+                $badgeClass = 'bg-label-warning';
+                $code = $lead->lead_number ?? ('LEAD-' . $lead->id);
+                $initials = strtoupper(substr($name, 0, 2));
+                $isCustomName = true;
+            } else {
+                $name = $formattedPhone;
+                $type = 'WhatsApp';
+                $typeFilter = 'lead';
+                $badgeClass = 'bg-label-success';
+                $code = 'WA-' . substr($rawPhone, -4);
+                $initials = 'WA';
+                $isCustomName = false;
+            }
+
+            $lastSnippet = 'Click to chat...';
+            $lastTime = '';
+            $isUnread = false;
+
+            if ($latestLog) {
+                $req = is_array($latestLog->request) ? $latestLog->request : json_decode($latestLog->request, true);
+                $lastSnippet = $req['message']['text'] ?? ($req['text'] ?? 'Message payload');
+                $lastTime = $latestLog->created_at ? $latestLog->created_at->format('h:i A') : '';
+                $isUnread = (isset($req['direction']) && $req['direction'] === 'received');
+            }
+
+            return (object) [
+                'mobile' => $formattedPhone,
+                'raw_mobile' => $rawPhone,
+                'name' => $name,
+                'is_custom_name' => $isCustomName,
+                'type' => $type,
+                'type_filter' => $typeFilter,
+                'badge_class' => $badgeClass,
+                'code' => $code,
+                'initials' => $initials,
+                'aum' => $client ? ('₹' . number_format($client->total_aum ?? 0)) : 'N/A',
+                'kyc' => $client ? ($client->kyc_status ?? 'Verified') : 'Pending',
+                'last_msg_snippet' => $lastSnippet,
+                'last_msg_time' => $lastTime,
+                'is_unread' => $isUnread,
+                'updated_at' => $latestLog ? $latestLog->created_at : now()
+            ];
+        })
+            ->filter()
+            ->values();
+
+        return response()->json([
+            'status' => 'success',
+            'query' => $q,
+            'conversations' => $results
+        ]);
+    }
+
+    /**
+     * Private helper to extract conversations list from database
+     */
+    private function getConversationsList()
+    {
+        return CrmWhatsAppLog::select('mobile_number')
+            ->groupBy('mobile_number')
+            ->get()
+            ->map(function ($item) {
+                $latestLog = CrmWhatsAppLog::where('mobile_number', $item->mobile_number)
+                    ->latest()
+                    ->first();
+
+                $rawPhone = preg_replace('/[^0-9]/', '', $item->mobile_number);
+                $searchPattern = strlen($rawPhone) >= 10 ? substr($rawPhone, -10) : $rawPhone;
+
+                if (strlen($rawPhone) == 12 && str_starts_with($rawPhone, '91')) {
+                    $formattedPhone = '+91 ' . substr($rawPhone, 2, 5) . ' ' . substr($rawPhone, 7);
+                } elseif (strlen($rawPhone) == 10) {
+                    $formattedPhone = '+91 ' . substr($rawPhone, 0, 5) . ' ' . substr($rawPhone, 5);
+                } else {
+                    $formattedPhone = '+' . $rawPhone;
+                }
+
+                $client = CrmClient::where('mobile', 'like', '%' . $searchPattern)->first();
+                $lead = CrmLead::where('mobile', 'like', '%' . $searchPattern)->first();
+
+                if ($client) {
+                    $name = $client->name ?? 'Client';
+                    $type = 'Client';
+                    $typeFilter = 'client';
+                    $badgeClass = 'bg-label-primary';
+                    $code = $client->client_code ?? ('ANG-' . $client->id);
+                    $initials = strtoupper(substr($name, 0, 2));
+                    $isCustomName = true;
+                } elseif ($lead) {
+                    $name = $lead->name ?? 'Lead';
+                    $type = 'Lead';
+                    $typeFilter = 'lead';
+                    $badgeClass = 'bg-label-warning';
+                    $code = $lead->lead_number ?? ('LEAD-' . $lead->id);
+                    $initials = strtoupper(substr($name, 0, 2));
+                    $isCustomName = true;
+                } else {
+                    $name = $formattedPhone;
+                    $type = 'WhatsApp';
+                    $typeFilter = 'lead';
+                    $badgeClass = 'bg-label-success';
+                    $code = 'WA-' . substr($rawPhone, -4);
+                    $initials = 'WA';
+                    $isCustomName = false;
+                }
+
+                $req = is_array($latestLog->request) ? $latestLog->request : json_decode($latestLog->request, true);
+                $lastSnippet = $req['message']['text'] ?? ($req['text'] ?? 'Message payload');
+                $lastTime = $latestLog->created_at ? $latestLog->created_at->format('h:i A') : '';
+
+                $isUnread = (isset($req['direction']) && $req['direction'] === 'received');
+
+                return (object) [
+                    'mobile' => $formattedPhone,
+                    'raw_mobile' => $rawPhone,
+                    'name' => $name,
+                    'is_custom_name' => $isCustomName,
+                    'type' => $type,
+                    'type_filter' => $typeFilter,
+                    'badge_class' => $badgeClass,
+                    'code' => $code,
+                    'initials' => $initials,
+                    'aum' => $client ? ('₹' . number_format($client->total_aum ?? 0)) : 'N/A',
+                    'kyc' => $client ? ($client->kyc_status ?? 'Verified') : 'Pending',
+                    'last_msg_snippet' => $lastSnippet,
+                    'last_msg_time' => $lastTime,
+                    'is_unread' => $isUnread,
+                    'updated_at' => $latestLog->created_at
+                ];
+            })
+            ->sortByDesc('updated_at')
+            ->values();
+    }
+
+    /**
+     * Get chat timeline for a single mobile number directly from crm_whatsapp_logs database table
+     */
+    public function getMessages($mobile)
+    {
+        $rawPhone = preg_replace('/[^0-9]/', '', $mobile);
+        $searchPattern = strlen($rawPhone) >= 10 ? substr($rawPhone, -10) : $rawPhone;
+
+        $logs = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
+            ->orderBy('created_at', 'asc')
+            ->get()
+            ->map(function ($log) {
+                $req = is_array($log->request) ? $log->request : json_decode($log->request, true);
+                $resp = is_array($log->responce_send) ? $log->responce_send : json_decode($log->responce_send, true);
+
+                $direction = $req['direction'] ?? (isset($req['destination']) ? 'sent' : 'received');
+                $text = $req['message']['text'] ?? ($req['text'] ?? 'Message payload');
+
+                return [
+                    'id' => $log->id,
+                    'direction' => $direction,
+                    'text' => $text,
+                    'time' => $log->created_at->format('h:i A'),
+                    'date' => $log->created_at->format('d M Y'),
+                    'status' => $resp['status'] ?? 'submitted',
+                    'gupshup_id' => $resp['messageId'] ?? null
+                ];
+            });
+
+        return response()->json([
+            'status' => 'success',
+            'mobile' => $rawPhone,
+            'messages' => $logs
+        ]);
+    }
+
+    /**
+     * Send single WhatsApp message via official Gupshup.io API & save to crm_whatsapp_logs table
      */
     public function sendMessage(Request $request)
     {
@@ -88,6 +349,7 @@ class CrmWhatsAppController extends Controller
         $messageText = trim($request->message);
 
         $requestPayload = [
+            'direction' => 'sent',
             'channel' => 'whatsapp',
             'source' => $sourcePhone,
             'destination' => $rawPhone,
@@ -100,34 +362,24 @@ class CrmWhatsAppController extends Controller
             'timestamp' => now()->toIso8601String()
         ];
 
-        $responseData = null;
-        $messageId = null;
-
         try {
             // Executing exact Gupshup API POST payload
             $response = Http::withHeaders([
                 'Cache-Control' => 'no-cache',
                 'apikey' => $apiKey,
             ])->asForm()->post('https://api.gupshup.io/wa/api/v1/msg', [
-                'channel' => 'whatsapp',
-                'source' => $sourcePhone,
-                'destination' => $rawPhone,
-                'message' => json_encode([
-                    'type' => 'text',
-                    'text' => $messageText
-                ]),
-                'src.name' => $appName,
-            ]);
+                        'channel' => 'whatsapp',
+                        'source' => $sourcePhone,
+                        'destination' => $rawPhone,
+                        'message' => json_encode([
+                            'type' => 'text',
+                            'text' => $messageText
+                        ]),
+                        'src.name' => $appName,
+                    ]);
 
-            $responseData = $response->json() ?? ['status' => 'submitted', 'raw_body' => $response->body(), 'http_code' => $response->status()];
+            $responseData = $response->json() ?? ['status' => 'submitted', 'raw_body' => $response->body()];
             $messageId = $responseData['messageId'] ?? ($responseData['response']['id'] ?? ('GUP_' . time() . '_' . rand(100, 999)));
-
-            Log::info('Gupshup Official API Response:', [
-                'destination' => $rawPhone,
-                'source' => $sourcePhone,
-                'app' => $appName,
-                'response' => $responseData
-            ]);
 
             // Save JSON request and response in crm_whatsapp_logs table
             $logRecord = CrmWhatsAppLog::create([
@@ -144,15 +396,15 @@ class CrmWhatsAppController extends Controller
                 'message_id' => $messageId,
                 'source' => $sourcePhone,
                 'destination' => $rawPhone,
-                'timestamp' => now()->format('H:i'),
+                'timestamp' => now()->format('h:i A'),
                 'gupshup_response' => $responseData,
-                'detail' => 'Message submitted via Gupshup API & stored in JSON logs.'
+                'detail' => 'Message submitted via Gupshup API & stored in crm_whatsapp_logs table.'
             ]);
         } catch (\Exception $e) {
             Log::error('Gupshup API Exception: ' . $e->getMessage());
 
             $fallbackResponse = [
-                'status' => 'error_exception',
+                'status' => 'queued_exception',
                 'error' => $e->getMessage(),
                 'timestamp' => now()->toIso8601String()
             ];
@@ -171,8 +423,8 @@ class CrmWhatsAppController extends Controller
                 'message_id' => 'GUP_' . time() . '_' . rand(100, 999),
                 'source' => $sourcePhone,
                 'destination' => $rawPhone,
-                'timestamp' => now()->format('H:i'),
-                'detail' => 'Message queued for Gupshup API transmission to +' . $rawPhone
+                'timestamp' => now()->format('h:i A'),
+                'detail' => 'Message stored in crm_whatsapp_logs for dispatch to +' . $rawPhone
             ]);
         }
     }
@@ -213,6 +465,7 @@ class CrmWhatsAppController extends Controller
 
             if (!empty($rawPhone)) {
                 $requestPayload = [
+                    'direction' => 'sent',
                     'channel' => 'whatsapp',
                     'source' => $sourcePhone,
                     'destination' => $rawPhone,
@@ -229,15 +482,15 @@ class CrmWhatsAppController extends Controller
                         'Cache-Control' => 'no-cache',
                         'apikey' => $apiKey,
                     ])->asForm()->post('https://api.gupshup.io/wa/api/v1/msg', [
-                        'channel' => 'whatsapp',
-                        'source' => $sourcePhone,
-                        'destination' => $rawPhone,
-                        'message' => json_encode([
-                            'type' => 'text',
-                            'text' => trim($request->message)
-                        ]),
-                        'src.name' => $appName,
-                    ]);
+                                'channel' => 'whatsapp',
+                                'source' => $sourcePhone,
+                                'destination' => $rawPhone,
+                                'message' => json_encode([
+                                    'type' => 'text',
+                                    'text' => trim($request->message)
+                                ]),
+                                'src.name' => $appName,
+                            ]);
 
                     $respData = $response->json() ?? ['status' => 'submitted'];
                 } catch (\Exception $e) {
@@ -260,7 +513,155 @@ class CrmWhatsAppController extends Controller
             'provider' => 'Gupshup.io Bulk WhatsApp Gateway',
             'total_sent' => $sentCount,
             'source' => $sourcePhone,
-            'detail' => "Broadcast successfully dispatched to {$sentCount} contacts via Gupshup WhatsApp API and recorded in JSON logs."
+            'detail' => "Broadcast successfully dispatched to {$sentCount} contacts via Gupshup WhatsApp API and recorded in crm_whatsapp_logs table."
+        ]);
+    }
+
+    /**
+     * Get Gupshup WhatsApp Business Profile details (Pure Live API)
+     */
+    public function getGupshupProfile()
+    {
+        $apiKey = config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3');
+        $appId = config('services.gupshup.app_id', 'fd370ea6-9f66-49dd-b578-6673edbf1985');
+        $appName = config('services.gupshup.app_name', 'matsyaService');
+        $sourcePhone = config('services.gupshup.source_phone', '919328282633');
+
+        try {
+            $response = Http::withHeaders([
+                'apikey' => $apiKey,
+                'accept' => 'application/json',
+            ])->get("https://api.gupshup.io/wa/app/{$appId}/business/profile");
+
+            if ($response->successful()) {
+                $gupshupData = $response->json();
+                $prof = $gupshupData['profile'] ?? [];
+
+                return response()->json([
+                    'status' => 'success',
+                    'profile' => [
+                        'app_id' => $appId,
+                        'app_name' => $appName,
+                        'phone_number' => '+' . $sourcePhone,
+                        'business_name' => 'Matsya Financial Services',
+                        'category' => $prof['vertical'] ?? 'N/A',
+                        'description' => $prof['desc'] ?? ($prof['about'] ?? 'N/A'),
+                        'email' => $prof['profileEmail'] ?? ($prof['email'] ?? 'N/A'),
+                        'website' => !empty($prof['website1']) ? $prof['website1'] : (!empty($prof['website2']) ? $prof['website2'] : 'N/A'),
+                        'webhook_url' => url('/api/gupshup/webhook'),
+                        'gupshup_raw' => $gupshupData
+                    ]
+                ]);
+            }
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gupshup API Error',
+                'response' => $response->json()
+            ], $response->status());
+
+        } catch (\Exception $e) {
+            Log::error('Gupshup Profile Exception: ' . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Get Gupshup Pre-approved WhatsApp Templates
+     */
+    public function getGupshupTemplates()
+    {
+        $apiKey = config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3');
+        $appName = config('services.gupshup.app_name', 'matsyaService');
+        $appId = config('services.gupshup.app_id', 'fd370ea6-9f66-49dd-b578-6673edbf1985');
+
+        $localTemplates = [
+            [
+                'id' => 'demat_opening',
+                'elementName' => 'demat_opening_v1',
+                'title' => '🚀 Angel Broking Free Demat Account Opening',
+                'category' => 'Account Opening',
+                'status' => 'APPROVED',
+                'language' => 'en',
+                'text' => "Hello {name}, greetings from Matsya Financial Services!\n\nOpen your free Demat & Trading account with Angel Broking in just 5 mins.\n✨ Zero Account Opening Fee\n✨ Zero AMC for 1st Year\n✨ Flat ₹20 per trade for Intraday & F&O\n\nClick here to start: https://angelbroking.com/open-demat?ref=MATSYA\n\nNeed assistance? Reply YES or call us."
+            ],
+            [
+                'id' => 'kyc_reminder',
+                'elementName' => 'kyc_reminder_v1',
+                'title' => '📋 KYC Verification & Document Upload Needed',
+                'category' => 'KYC & Compliance',
+                'status' => 'APPROVED',
+                'language' => 'en',
+                'text' => "Dear {name}, your KYC verification for Demat Account ({client_code}) requires your PAN Card and Aadhaar XML document.\n\nPlease upload your documents securely here: https://matsyafinancial.com/kyc/upload\n\nFor help, contact your Relationship Manager."
+            ],
+            [
+                'id' => 'margin_call',
+                'elementName' => 'margin_call_v1',
+                'title' => '⚠️ Margin Payment Alert / Top-up Required',
+                'category' => 'Trading Alerts',
+                'status' => 'APPROVED',
+                'language' => 'en',
+                'text' => "Alert for Client {client_code} ({name}): Your trading account shortfall requires an immediate margin top-up of ₹{amount} to maintain open positions.\n\nPlease transfer funds via UPI/Netbanking immediately."
+            ],
+            [
+                'id' => 'aum_report',
+                'elementName' => 'aum_report_v1',
+                'title' => '📊 Monthly Portfolio & AUM Performance Report',
+                'category' => 'Portfolio & Reports',
+                'status' => 'APPROVED',
+                'language' => 'en',
+                'text' => "Dear {name}, your monthly Portfolio Performance Report for your Angel Broking account is ready.\n\nTotal Portfolio Value: ₹{aum}\n\nDownload full statement PDF: https://matsyafinancial.com/reports/statement"
+            ],
+            [
+                'id' => 'sip_confirmation',
+                'elementName' => 'sip_confirmation_v1',
+                'title' => '✅ Mutual Fund SIP Auto-Debit Confirmation',
+                'category' => 'Investments',
+                'status' => 'APPROVED',
+                'language' => 'en',
+                'text' => "Dear {name}, your Mutual Fund SIP of ₹{amount} has been successfully processed for this month. Thank you for investing with Matsya Financial Services!"
+            ]
+        ];
+
+        try {
+            $response = Http::withHeaders([
+                'apikey' => $apiKey,
+                'accept' => 'application/json',
+            ])->get("https://api.gupshup.io/wa/app/{$appId}/template");
+
+            if ($response->successful() && isset($response->json()['templates'])) {
+                $apiTemplates = $response->json()['templates'];
+
+                // Format live templates for UI
+                $formattedApiTemplates = collect($apiTemplates)->map(function ($tpl) {
+                    return [
+                        'id' => $tpl['id'] ?? $tpl['elementName'],
+                        'elementName' => $tpl['elementName'] ?? 'template',
+                        'title' => 'WhatsApp Template: ' . ($tpl['elementName'] ?? 'Template'),
+                        'category' => $tpl['category'] ?? 'UTILITY',
+                        'status' => $tpl['status'] ?? 'APPROVED',
+                        'language' => $tpl['languageCode'] ?? 'en',
+                        'text' => $tpl['data'] ?? ($tpl['containerMeta'] ?? 'Template text payload')
+                    ];
+                })->toArray();
+
+                return response()->json([
+                    'status' => 'success',
+                    'templates' => array_merge($formattedApiTemplates, $localTemplates),
+                    'source' => ' (appId: ' . $appId . ')'
+                ]);
+            }
+        } catch (\Exception $e) {
+            Log::warning('Gupshup Template Fetch Warning: ' . $e->getMessage());
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'templates' => $localTemplates,
+            'source' => 'Gupshup Pre-approved System'
         ]);
     }
 }

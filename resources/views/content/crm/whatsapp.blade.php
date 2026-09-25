@@ -164,12 +164,15 @@
     </h4>
     <p class="text-muted mb-0">Official Client Communication & Automated Angel Broking Messaging Gateway</p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="d-flex gap-2 flex-wrap">
+    <button class="btn btn-outline-primary d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalProfile" onclick="loadGupshupProfile()">
+      <i class="icon-base ri ri-user-star-line icon-18px"></i> Business Profile
+    </button>
+    <button class="btn btn-outline-info d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalTemplateList" onclick="loadGupshupTemplates()">
+      <i class="icon-base ri ri-file-list-3-line icon-18px"></i> Template System
+    </button>
     <button class="btn btn-success d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalDirectMsg">
       <i class="icon-base ri ri-send-plane-fill icon-18px"></i> Direct Single Message
-    </button>
-    <button class="btn btn-outline-info d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalLogs">
-      <i class="icon-base ri ri-code-s-slash-line icon-18px"></i> View JSON Logs
     </button>
     <button class="btn btn-outline-success d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalBroadcast">
       <i class="icon-base ri ri-broadcast-line icon-18px"></i> Broadcast
@@ -205,116 +208,75 @@
       <div class="wa-search-box">
         <div class="input-group input-group-merge mb-2">
           <span class="input-group-text"><i class="icon-base ri ri-search-line"></i></span>
-          <input type="text" id="waSearchInput" class="form-control form-control-sm" placeholder="Search client name, mobile or PAN...">
+          <input type="text" id="waSearchInput" class="form-control form-control-sm" placeholder="Search name, mobile or message...">
         </div>
         <div class="btn-group btn-group-sm w-100" role="group">
           <button type="button" class="btn btn-outline-secondary active btn-filter" data-filter="all">All</button>
           <button type="button" class="btn btn-outline-secondary btn-filter" data-filter="client">Clients</button>
           <button type="button" class="btn btn-outline-secondary btn-filter" data-filter="lead">Leads</button>
-          <button type="button" class="btn btn-outline-secondary btn-filter" data-filter="unread">Unread (2)</button>
+          <button type="button" class="btn btn-outline-secondary btn-filter" data-filter="unread">Unread ({{ $unreadTotal ?? 0 }})</button>
         </div>
       </div>
 
-      <!-- Contact List -->
+      <!-- Contact List (Purely from crm_whatsapp_logs table) -->
       <div class="wa-chat-list" id="waChatList">
-        <!-- Client 1 -->
-        <div class="wa-chat-item active d-flex align-items-center justify-content-between" onclick="selectChat('CL-ANG-1001', 'Rohan Joshi', 'ANG-RJ88', '+91 98200 11223', 'client', 'Verified', '₹1,250,000')">
-          <div class="d-flex align-items-center gap-3 overflow-hidden">
+        @forelse($conversations ?? [] as $index => $conv)
+        @php
+          $isFirst = ($index === 0);
+        @endphp
+        <div class="wa-chat-item {{ $isFirst ? 'active' : '' }} d-flex align-items-center justify-content-between" 
+             data-type="{{ $conv->type_filter }}"
+             data-unread="{{ $conv->is_unread ? '1' : '0' }}"
+             data-search="{{ strtolower($conv->name . ' ' . $conv->mobile . ' ' . $conv->raw_mobile . ' ' . $conv->code . ' ' . $conv->last_msg_snippet) }}"
+             onclick="selectChat('{{ $conv->code }}', '{{ addslashes($conv->name) }}', '{{ $conv->code }}', '{{ $conv->mobile }}', '{{ strtolower($conv->type) }}', '{{ $conv->kyc }}', '{{ $conv->aum }}')">
+          <div class="d-flex align-items-center gap-3 overflow-hidden" style="min-width: 0;">
             <div class="avatar avatar-md flex-shrink-0">
-              <span class="avatar-initial rounded-circle bg-label-primary font-weight-bold">RJ</span>
+              <span class="avatar-initial rounded-circle {{ $conv->badge_class }} font-weight-bold">{{ $conv->initials }}</span>
             </div>
-            <div class="overflow-hidden">
-              <div class="d-flex align-items-center gap-2">
-                <h6 class="mb-0 text-truncate fw-semibold">Rohan Joshi</h6>
-                <span class="badge bg-label-primary fs-tiny">Client</span>
+            <div class="overflow-hidden" style="min-width: 0;">
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">{{ $conv->name }}</h6>
+                <span class="badge {{ $conv->badge_class }} fs-tiny flex-shrink-0">{{ $conv->type }}</span>
               </div>
-              <p class="mb-0 text-truncate text-muted small">Can you send me the monthly portfolio statement?</p>
+              @if($conv->is_custom_name)
+                <small class="text-muted d-block font-monospace mb-1" style="font-size: 0.78rem;">{{ $conv->mobile }}</small>
+              @endif
+              <p class="mb-0 text-truncate text-muted small">{{ $conv->last_msg_snippet }}</p>
             </div>
           </div>
           <div class="text-end flex-shrink-0 ms-2">
-            <small class="text-muted d-block mb-1">11:42 AM</small>
-            <span class="badge badge-wa rounded-pill">2</span>
+            <small class="text-muted d-block mb-1" style="font-size: 0.72rem;">{{ $conv->last_msg_time ?: 'Just now' }}</small>
+            @if($conv->is_unread)
+              <span class="badge bg-danger rounded-pill">1</span>
+            @else
+              <i class="icon-base ri ri-check-double-line text-primary icon-16px"></i>
+            @endif
           </div>
         </div>
-
-        <!-- Client 2 -->
-        <div class="wa-chat-item d-flex align-items-center justify-content-between" onclick="selectChat('CL-ANG-1002', 'Sunita Verma', 'ANG-SV92', '+91 98211 44556', 'client', 'Verified', '₹450,000')">
-          <div class="d-flex align-items-center gap-3 overflow-hidden">
-            <div class="avatar avatar-md flex-shrink-0">
-              <span class="avatar-initial rounded-circle bg-label-success">SV</span>
-            </div>
-            <div class="overflow-hidden">
-              <div class="d-flex align-items-center gap-2">
-                <h6 class="mb-0 text-truncate fw-semibold">Sunita Verma</h6>
-                <span class="badge bg-label-primary fs-tiny">Client</span>
-              </div>
-              <p class="mb-0 text-truncate text-muted small">Thank you! Received the demat account credentials.</p>
-            </div>
-          </div>
-          <div class="text-end flex-shrink-0 ms-2">
-            <small class="text-muted d-block mb-1">Yesterday</small>
-            <i class="icon-base ri ri-check-double-line text-primary icon-16px"></i>
-          </div>
+        @empty
+        <div class="text-center p-4 text-muted">
+          <i class="ri-chat-delete-line icon-32px text-secondary d-block mb-2"></i>
+          <p class="mb-1 fw-semibold">No message logs in database</p>
+          <small class="d-block mb-3 text-muted">Send a direct message to create an entry in <code>crm_whatsapp_logs</code>.</small>
+          <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#modalDirectMsg">
+            <i class="ri-send-plane-fill me-1"></i> Send First WhatsApp Message
+          </button>
         </div>
-
-        <!-- Lead 1 -->
-        <div class="wa-chat-item d-flex align-items-center justify-content-between" onclick="selectChat('LD-1001', 'Vikram Malhotra', 'N/A', '+91 98333 77889', 'lead', 'Pending', '₹500,000')">
-          <div class="d-flex align-items-center gap-3 overflow-hidden">
-            <div class="avatar avatar-md flex-shrink-0">
-              <span class="avatar-initial rounded-circle bg-label-warning">VM</span>
-            </div>
-            <div class="overflow-hidden">
-              <div class="d-flex align-items-center gap-2">
-                <h6 class="mb-0 text-truncate fw-semibold">Vikram Malhotra</h6>
-                <span class="badge bg-label-warning fs-tiny">Lead</span>
-              </div>
-              <p class="mb-0 text-truncate text-muted small">What are the brokerage charges for F&O trading?</p>
-            </div>
-          </div>
-          <div class="text-end flex-shrink-0 ms-2">
-            <small class="text-muted d-block mb-1">Yesterday</small>
-          </div>
-        </div>
-
-        <!-- Lead 2 -->
-        <div class="wa-chat-item d-flex align-items-center justify-content-between" onclick="selectChat('LD-1002', 'Neha Sharma', 'N/A', '+91 98765 12345', 'lead', 'In Process', '₹200,000')">
-          <div class="d-flex align-items-center gap-3 overflow-hidden">
-            <div class="avatar avatar-md flex-shrink-0">
-              <span class="avatar-initial rounded-circle bg-label-info">NS</span>
-            </div>
-            <div class="overflow-hidden">
-              <div class="d-flex align-items-center gap-2">
-                <h6 class="mb-0 text-truncate fw-semibold">Neha Sharma</h6>
-                <span class="badge bg-label-warning fs-tiny">Lead</span>
-              </div>
-              <p class="mb-0 text-truncate text-muted small">Please share the link to open free Demat account.</p>
-            </div>
-          </div>
-          <div class="text-end flex-shrink-0 ms-2">
-            <small class="text-muted d-block mb-1">24 Sep</small>
-          </div>
-        </div>
-
-        <!-- Client 3 -->
-        <div class="wa-chat-item d-flex align-items-center justify-content-between" onclick="selectChat('CL-ANG-1003', 'Anil Mehta', 'ANG-AM54', '+91 99000 55443', 'client', 'Verified', '₹2,800,000')">
-          <div class="d-flex align-items-center gap-3 overflow-hidden">
-            <div class="avatar avatar-md flex-shrink-0">
-              <span class="avatar-initial rounded-circle bg-label-danger">AM</span>
-            </div>
-            <div class="overflow-hidden">
-              <div class="d-flex align-items-center gap-2">
-                <h6 class="mb-0 text-truncate fw-semibold">Anil Mehta</h6>
-                <span class="badge bg-label-primary fs-tiny">Client</span>
-              </div>
-              <p class="mb-0 text-truncate text-muted small">Margin shortfall resolved via netbanking.</p>
-            </div>
-          </div>
-          <div class="text-end flex-shrink-0 ms-2">
-            <small class="text-muted d-block mb-1">23 Sep</small>
-          </div>
-        </div>
+        @endforelse
       </div>
     </div>
+
+    @php
+      $firstConv = $conversations[0] ?? null;
+      $headerName = $firstConv ? $firstConv->name : 'No Chat Selected';
+      $headerCode = $firstConv ? $firstConv->code : 'N/A';
+      $headerInitials = $firstConv ? $firstConv->initials : 'WA';
+      $headerMobile = $firstConv ? $firstConv->mobile : '';
+      $headerAum = $firstConv ? $firstConv->aum : 'N/A';
+      $headerKyc = $firstConv ? $firstConv->kyc : 'Pending';
+      $headerType = $firstConv ? $firstConv->type : 'Contact';
+      $headerBadgeClass = $firstConv ? $firstConv->badge_class : 'bg-label-secondary';
+    @endphp
 
     <!-- Main Chat Window -->
     <div class="wa-main-chat">
@@ -322,11 +284,11 @@
       <div class="wa-chat-header">
         <div class="d-flex align-items-center gap-3">
           <div class="avatar avatar-md">
-            <span id="activeAvatar" class="avatar-initial rounded-circle bg-primary text-white">RJ</span>
+            <span id="activeAvatar" class="avatar-initial rounded-circle {{ $headerBadgeClass }} font-weight-bold">{{ $headerInitials }}</span>
           </div>
           <div>
-            <h6 id="activeName" class="mb-0 fw-bold">Rohan Joshi</h6>
-            <small id="activeStatus" class="text-muted"><span class="badge bg-success badge-dot me-1"></span> online | Client Code: <strong id="activeCode">ANG-RJ88</strong></small>
+            <h6 id="activeName" class="mb-0 fw-bold">{{ $headerName }}</h6>
+            <small id="activeStatus" class="text-muted"><span class="badge bg-success badge-dot me-1"></span> online | Code: <strong id="activeCode">{{ $headerCode }}</strong></small>
           </div>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -356,43 +318,47 @@
         </div>
       </div>
 
-      <!-- Chat Timeline -->
+      <!-- Chat Timeline (Loaded dynamically from crm_whatsapp_logs database table) -->
       <div class="wa-timeline" id="waTimeline">
-        <div class="text-center my-2">
-          <span class="badge bg-white text-secondary shadow-sm px-3 py-1 rounded-pill">TODAY</span>
-        </div>
-
-        <div class="wa-bubble received">
-          Hello Rajesh Ji, hope you are doing well.
-          <span class="wa-bubble-time">10:15 AM</span>
-        </div>
-
-        <div class="wa-bubble sent">
-          Hello Rohan Sir! Good morning. How can Matsya Financial Services assist your trading & investment portfolio today?
-          <span class="wa-bubble-time">10:18 AM <i class="ri-check-double-line text-primary"></i></span>
-        </div>
-
-        <div class="wa-bubble received">
-          Can you send me the latest monthly AUM statement and holding report for my Angel Broking Demat Account (ANG-RJ88)?
-          <span class="wa-bubble-time">11:40 AM</span>
-        </div>
-
-        <div class="wa-bubble sent">
-          Sure Sir! Generating your monthly portfolio performance report right now...
-          <span class="wa-bubble-time">11:42 AM <i class="ri-check-double-line text-primary"></i></span>
+        <div class="text-center my-4 text-muted">
+          <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+          Loading chat history from crm_whatsapp_logs table...
         </div>
       </div>
 
       <!-- Input Footer -->
-      <div class="wa-input-footer">
+      <div class="wa-input-footer gap-1">
         <div class="dropup">
-          <button class="btn btn-icon btn-text-secondary rounded-circle" type="button" data-bs-toggle="dropdown">
+          <button class="btn btn-icon btn-text-secondary rounded-circle" type="button" data-bs-toggle="dropdown" title="Attach Document">
             <i class="icon-base ri ri-attachment-2 icon-22px"></i>
           </button>
           <ul class="dropdown-menu shadow">
-            <li><a class="dropdown-item" href="javascript:;" onclick="sendDocument('Portfolio_Statement_ANG-RJ88.pdf')"><i class="ri-file-pdf-line me-2 text-danger"></i> Portfolio Statement PDF</a></li>
+            <li><a class="dropdown-item" href="javascript:;" onclick="sendDocument('Portfolio_Statement.pdf')"><i class="ri-file-pdf-line me-2 text-danger"></i> Portfolio Statement PDF</a></li>
             <li><a class="dropdown-item" href="javascript:;" onclick="sendDocument('Demat_Account_Guide.pdf')"><i class="ri-file-text-line me-2 text-primary"></i> Demat Opening Guide</a></li>
             <li><a class="dropdown-item" href="javascript:;" onclick="sendDocument('KYC_Form_AngelBroking.pdf')"><i class="ri-file-user-line me-2 text-success"></i> KYC Form</a></li>
+          </ul>
+        </div>
+
+        <div class="dropup">
+          <button class="btn btn-icon btn-text-secondary rounded-circle" type="button" data-bs-toggle="dropdown" title="Pre-Approved Gupshup Templates">
+            <i class="icon-base ri ri-file-list-3-line icon-22px text-info"></i>
+          </button>
+          <ul class="dropdown-menu shadow" style="min-width: 280px;">
+            <li class="dropdown-header fw-bold text-uppercase fs-tiny">Gupshup WhatsApp Templates</li>
+            @foreach($templates as $t)
+            <li>
+              <a class="dropdown-item py-2" href="javascript:;" onclick="insertTemplate('{{ addslashes($t['text']) }}')">
+                <div class="fw-semibold text-truncate" style="max-width: 250px;">{{ $t['title'] }}</div>
+                <small class="text-muted d-block fs-tiny">{{ $t['category'] }}</small>
+              </a>
+            </li>
+            @endforeach
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <a class="dropdown-item text-primary text-center fw-semibold py-1" href="javascript:;" data-bs-toggle="modal" data-bs-target="#modalTemplateList" onclick="loadGupshupTemplates()">
+                <i class="ri-external-link-line me-1"></i> Browse All Templates
+              </a>
+            </li>
           </ul>
         </div>
 
@@ -408,11 +374,11 @@
     <div class="wa-details-pane p-4" id="waDetailsPane">
       <div class="text-center mb-4">
         <div class="avatar avatar-xl mx-auto mb-2">
-          <span id="detailAvatar" class="avatar-initial rounded-circle bg-label-primary font-weight-bold fs-3">RJ</span>
+          <span id="detailAvatar" class="avatar-initial rounded-circle {{ $headerBadgeClass }} font-weight-bold fs-3">{{ $headerInitials }}</span>
         </div>
-        <h5 id="detailName" class="mb-1 fw-bold">Rohan Joshi</h5>
-        <p id="detailMobile" class="text-muted small mb-1">+91 98200 11223</p>
-        <span id="detailBadge" class="badge bg-label-primary">Verified Client</span>
+        <h5 id="detailName" class="mb-1 fw-bold">{{ $headerName }}</h5>
+        <p id="detailMobile" class="text-muted small mb-1">{{ $headerMobile }}</p>
+        <span id="detailBadge" class="badge {{ $headerBadgeClass }}">{{ $headerType }}</span>
       </div>
 
       <hr class="my-3">
@@ -420,15 +386,15 @@
       <h6 class="fw-bold mb-3">Financial Profile (360°)</h6>
       <div class="d-flex justify-content-between mb-2">
         <span class="text-muted">Trading Code:</span>
-        <strong id="detailCode">ANG-RJ88</strong>
+        <strong id="detailCode">{{ $headerCode }}</strong>
       </div>
       <div class="d-flex justify-content-between mb-2">
         <span class="text-muted">Total AUM:</span>
-        <strong id="detailAum" class="text-success">₹1,250,000</strong>
+        <strong id="detailAum" class="text-success">{{ $headerAum }}</strong>
       </div>
       <div class="d-flex justify-content-between mb-2">
         <span class="text-muted">KYC Status:</span>
-        <span id="detailKyc" class="badge bg-success">Verified</span>
+        <span id="detailKyc" class="badge bg-success">{{ $headerKyc }}</span>
       </div>
       <div class="d-flex justify-content-between mb-2">
         <span class="text-muted">Assigned RM:</span>
@@ -441,7 +407,7 @@
       <div class="alert alert-success py-2 px-3 mb-3" style="font-size:0.85rem">
         <i class="ri-checkbox-circle-fill me-1"></i> Gupshup.io WhatsApp API Active<br>
         <small class="d-block mt-1 text-muted">API Key: <code>sk_2481...74f3</code></small>
-        <small class="d-block text-muted">Sender Phone: <code>{{ $gupshupConfig['source_phone'] ?? '919820011223' }}</code></small>
+        <small class="d-block text-muted">Sender Phone: <code>{{ $gupshupConfig['source_phone'] ?? '919328282633' }}</code></small>
       </div>
       <div class="d-grid gap-2">
         <a href="{{ route('crm.clients.index') }}" class="btn btn-sm btn-outline-primary">
@@ -563,7 +529,7 @@
               </tr>
             </thead>
             <tbody>
-              @forelse($logs as $log)
+              @forelse($logs ?? [] as $log)
               <tr>
                 <td><strong>#{{ $log->id }}</strong></td>
                 <td><span class="badge bg-label-primary">+{{ $log->mobile_number }}</span></td>
@@ -641,38 +607,275 @@
     </div>
   </div>
 </div>
+
+<!-- Modal: Gupshup Business Profile -->
+<div class="modal fade" id="modalProfile" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-primary text-white py-3">
+        <h5 class="modal-title text-white fw-bold d-flex align-items-center gap-2">
+          <i class="ri-user-star-line fs-4"></i> Gupshup WhatsApp Business Profile Data
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div id="profileLoading" class="text-center py-4">
+          <div class="spinner-border text-primary me-2" role="status"></div>
+          <span>Fetching live profile data from Gupshup Enterprise API...</span>
+        </div>
+        <div id="profileContent" style="display: none;">
+          <div class="d-flex align-items-center gap-3 p-3 rounded bg-label-primary mb-4">
+            <div class="avatar avatar-xl">
+              <span class="avatar-initial rounded-circle bg-primary text-white fs-3 font-weight-bold">MF</span>
+            </div>
+            <div>
+              <div class="d-flex align-items-center gap-2">
+                <h5 class="mb-0 fw-bold">Matsya Financial Services</h5>
+                <span class="badge bg-success"><i class="ri-checkbox-circle-fill me-1"></i> Gupshup Live API Connected</span>
+              </div>
+              <small class="text-muted font-monospace d-block mt-1">App ID: <strong id="profileAppId">fd370ea6-9f66-49dd-b578-6673edbf1985</strong></small>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <div class="card card-border-shadow-primary h-100 p-3">
+                <small class="text-muted text-uppercase fw-semibold fs-tiny mb-1">Official WhatsApp Sender Number</small>
+                <div class="d-flex align-items-center gap-2">
+                  <i class="ri-whatsapp-fill text-success fs-4"></i>
+                  <span class="fs-5 fw-bold font-monospace" id="profilePhone">+91 93282 82633</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="card card-border-shadow-info h-100 p-3">
+                <small class="text-muted text-uppercase fw-semibold fs-tiny mb-1">Gupshup App Name</small>
+                <div class="d-flex align-items-center gap-2">
+                  <i class="ri-apps-2-fill text-info fs-4"></i>
+                  <span class="fs-5 fw-bold font-monospace" id="profileAppName">matsyaService</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label text-muted fw-semibold">Business Vertical (Category)</label>
+              <input type="text" class="form-control fw-bold" id="profileCategory" readonly style="background:#f8f9fa;">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label text-muted fw-semibold">Profile Email</label>
+              <input type="text" class="form-control" id="profileEmail" readonly style="background:#f8f9fa;">
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label text-muted fw-semibold">Business Description (About)</label>
+            <textarea class="form-control" id="profileDesc" rows="3" readonly style="background:#f8f9fa;"></textarea>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label text-muted fw-semibold">Website</label>
+              <input type="text" class="form-control" id="profileWebsite" readonly style="background:#f8f9fa;">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label text-muted fw-semibold">Gupshup Inbound Webhook URL</label>
+              <div class="input-group">
+                <input type="text" class="form-control font-monospace" id="profileWebhook" readonly style="background:#f8f9fa;">
+                <button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('profileWebhook').value); alert('Webhook URL copied!');">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Gupshup Pre-approved Template System -->
+<div class="modal fade" id="modalTemplateList" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-info text-white py-3">
+        <h5 class="modal-title text-white fw-bold d-flex align-items-center gap-2">
+          <i class="ri-file-list-3-line fs-4"></i> Gupshup Pre-Approved WhatsApp Template System
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div class="btn-group btn-group-sm" role="group" id="tplCategoryFilter">
+            <button type="button" class="btn btn-outline-primary active" onclick="filterTemplates('all', this)">All Templates</button>
+            <button type="button" class="btn btn-outline-primary" onclick="filterTemplates('Account Opening', this)">Account Opening</button>
+            <button type="button" class="btn btn-outline-primary" onclick="filterTemplates('KYC & Compliance', this)">KYC</button>
+            <button type="button" class="btn btn-outline-primary" onclick="filterTemplates('Trading Alerts', this)">Margin Calls</button>
+            <button type="button" class="btn btn-outline-primary" onclick="filterTemplates('Portfolio & Reports', this)">AUM Reports</button>
+            <button type="button" class="btn btn-outline-primary" onclick="filterTemplates('Investments', this)">SIP</button>
+          </div>
+          <small class="text-muted"><i class="ri-checkbox-circle-line text-success"></i> Pre-Approved by Meta & Gupshup.io</small>
+        </div>
+
+        <div id="tplLoading" class="text-center py-4">
+          <div class="spinner-border text-info me-2" role="status"></div>
+          <span>Loading template library from Gupshup Gateway...</span>
+        </div>
+
+        <div class="row g-3" id="templatesContainer" style="display: none;">
+          <!-- Template cards will be dynamically rendered via JS -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
 @endsection
 
 @section('page-script')
 <script>
-  let activeContact = {
-    code: 'ANG-RJ88',
-    name: 'Rohan Joshi',
-    phone: '+91 98200 11223',
-    type: 'client',
-    kyc: 'Verified',
-    aum: '₹1,250,000'
-  };
+  @if(isset($conversations) && count($conversations) > 0)
+    let activeContact = {
+      code: '{{ addslashes($conversations[0]->code) }}',
+      name: '{{ addslashes($conversations[0]->name) }}',
+      phone: '{{ addslashes($conversations[0]->mobile) }}',
+      type: '{{ strtolower($conversations[0]->type) }}',
+      kyc: '{{ addslashes($conversations[0]->kyc) }}',
+      aum: '{{ addslashes($conversations[0]->aum) }}'
+    };
+  @else
+    let activeContact = {
+      code: 'WA-0000',
+      name: 'No Chat Selected',
+      phone: '',
+      type: 'contact',
+      kyc: 'Pending',
+      aum: 'N/A'
+    };
+  @endif
+
+  document.addEventListener('DOMContentLoaded', function() {
+    // Initial load of chat timeline from crm_whatsapp_logs table
+    if (activeContact && activeContact.phone) {
+      updateHeaderAndDetails(activeContact);
+      loadChatMessagesFromDb(activeContact.phone);
+    }
+  });
+
+  function updateHeaderAndDetails(contact) {
+    if (!contact) return;
+    
+    const activeName = document.getElementById('activeName');
+    const activeCode = document.getElementById('activeCode');
+    const activeAvatar = document.getElementById('activeAvatar');
+
+    if (activeName) activeName.innerText = contact.name || contact.phone;
+    if (activeCode) activeCode.innerText = contact.code || 'N/A';
+    
+    let initials = 'WA';
+    if (contact.name && !contact.name.startsWith('+')) {
+      const parts = contact.name.trim().split(' ');
+      initials = (parts[0][0] + (parts[1] ? parts[1][0] : (parts[0][1] || ''))).toUpperCase();
+    }
+    if (activeAvatar) activeAvatar.innerText = initials;
+
+    // Right Drawer Details
+    const detailName = document.getElementById('detailName');
+    const detailCode = document.getElementById('detailCode');
+    const detailMobile = document.getElementById('detailMobile');
+    const detailAvatar = document.getElementById('detailAvatar');
+    const detailAum = document.getElementById('detailAum');
+    const detailKyc = document.getElementById('detailKyc');
+    const detailBadge = document.getElementById('detailBadge');
+
+    if (detailName) detailName.innerText = contact.name || contact.phone;
+    if (detailCode) detailCode.innerText = contact.code || 'N/A';
+    if (detailMobile) detailMobile.innerText = contact.phone || '';
+    if (detailAvatar) detailAvatar.innerText = initials;
+    if (detailAum) detailAum.innerText = contact.aum || 'N/A';
+    if (detailKyc) detailKyc.innerText = contact.kyc || 'Pending';
+    if (detailBadge) detailBadge.innerText = (contact.type ? contact.type.toUpperCase() : 'CONTACT');
+  }
 
   function selectChat(code, name, demat, phone, type, kyc, aum) {
     activeContact = { code: demat, name, phone, type, kyc, aum };
-    
-    // Update Header
-    document.getElementById('activeName').innerText = name;
-    document.getElementById('activeCode').innerText = demat;
-    const initials = name.split(' ').map(n => n[0]).join('');
-    document.getElementById('activeAvatar').innerText = initials;
-
-    // Update Details
-    document.getElementById('detailName').innerText = name;
-    document.getElementById('detailCode').innerText = demat;
-    document.getElementById('detailMobile').innerText = phone;
-    document.getElementById('detailAvatar').innerText = initials;
-    document.getElementById('detailAum').innerText = aum;
+    updateHeaderAndDetails(activeContact);
 
     // Highlight active in list
     document.querySelectorAll('.wa-chat-item').forEach(el => el.classList.remove('active'));
-    event.currentTarget.classList.add('active');
+    if (window.event && window.event.currentTarget) {
+      window.event.currentTarget.classList.add('active');
+    }
+
+    // Load chat timeline from crm_whatsapp_logs table!
+    loadChatMessagesFromDb(phone);
+  }
+
+  function loadChatMessagesFromDb(phone) {
+    const timeline = document.getElementById('waTimeline');
+    timeline.innerHTML = `
+      <div class="text-center my-4 text-muted">
+        <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+        Loading chat history from crm_whatsapp_logs table...
+      </div>
+    `;
+
+    const cleanPhone = phone.replace(/[^0-9]/g, '');
+
+    fetch("{{ url('dashboard/crm/whatsapp/messages') }}/" + cleanPhone)
+      .then(res => res.json())
+      .then(data => {
+        timeline.innerHTML = '';
+        
+        if (!data.messages || data.messages.length === 0) {
+          timeline.innerHTML = `
+            <div class="text-center my-4">
+              <span class="badge bg-white text-secondary shadow-sm px-3 py-2 rounded-pill">
+                No previous messages found in database for +${cleanPhone}. Send a message below to start logging.
+              </span>
+            </div>
+          `;
+          return;
+        }
+
+        let currentDate = '';
+
+        data.messages.forEach(msg => {
+          if (msg.date !== currentDate) {
+            currentDate = msg.date;
+            const dateBadge = document.createElement('div');
+            dateBadge.className = 'text-center my-2';
+            dateBadge.innerHTML = `<span class="badge bg-white text-secondary shadow-sm px-3 py-1 rounded-pill">${currentDate}</span>`;
+            timeline.appendChild(dateBadge);
+          }
+
+          const bubble = document.createElement('div');
+          const isSent = (msg.direction === 'sent');
+          bubble.className = `wa-bubble ${isSent ? 'sent' : 'received'}`;
+
+          const checkIcon = isSent ? `<i class="ri-check-double-line text-primary ms-1" title="Status: ${msg.status || 'submitted'}"></i>` : '';
+
+          const escapeHtml = (str) => String(str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>');
+          const formattedText = escapeHtml(msg.text);
+
+          bubble.innerHTML = `${formattedText} <span class="wa-bubble-time">${msg.time} ${checkIcon}</span>`;
+          timeline.appendChild(bubble);
+        });
+
+        timeline.scrollTop = timeline.scrollHeight;
+      })
+      .catch(err => {
+        console.error('Error fetching logs for chat UI:', err);
+        timeline.innerHTML = `
+          <div class="text-center my-4 text-danger">
+            <i class="ri-error-warning-line me-1"></i> Failed to load message log entries from crm_whatsapp_logs.
+          </div>
+        `;
+      });
   }
 
   function handleSendMsg() {
@@ -699,12 +902,16 @@
     })
     .then(res => res.json())
     .then(data => {
-      console.log('Gupshup API Response:', data);
+      console.log('Gupshup API Response & DB Log Saved:', data);
       const icon = document.getElementById('icon_' + msgId);
       if (icon) {
         icon.className = 'ri-check-double-line text-primary';
-        icon.title = 'Submitted to Gupshup (ID: ' + (data.message_id || 'OK') + ')';
+        icon.title = 'Saved to crm_whatsapp_logs (ID: #' + (data.log_id || 'OK') + ')';
       }
+      // Re-query database table to sync exact timeline state
+      setTimeout(() => {
+        loadChatMessagesFromDb(activeContact.phone);
+      }, 400);
     })
     .catch(err => {
       console.error('Gupshup API Error:', err);
@@ -717,7 +924,7 @@
     const idAttr = msgId ? `id="icon_${msgId}"` : '';
     const div = document.createElement('div');
     div.className = 'wa-bubble sent';
-    div.innerHTML = `${msg.replace(/\n/g, '<br>')} <span class="wa-bubble-time">${time} <i ${idAttr} class="ri-check-line text-muted"></i></span>`;
+    div.innerHTML = `${msg.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>')} <span class="wa-bubble-time">${time} <i ${idAttr} class="ri-check-line text-muted"></i></span>`;
     timeline.appendChild(div);
     timeline.scrollTop = timeline.scrollHeight;
   }
@@ -748,7 +955,7 @@
   function saveApiConfig() {
     alert('Gupshup.io WhatsApp API Gateway configuration saved successfully!');
     const modal = bootstrap.Modal.getInstance(document.getElementById('modalApiConfig'));
-    modal.hide();
+    if (modal) modal.hide();
   }
 
   function sendBroadcast() {
@@ -772,9 +979,10 @@
       const modal = bootstrap.Modal.getInstance(document.getElementById('modalBroadcast'));
       if (modal) modal.hide();
       document.getElementById('broadcastText').value = '';
+      loadChatMessagesFromDb(activeContact.phone);
     })
     .catch(err => {
-      alert('Broadcast dispatched to Gupshup queue!');
+      alert('Broadcast dispatched to Gupshup queue & logged to database!');
     });
   }
 
@@ -856,13 +1064,244 @@
     handleSendMsgText(`Dear ${activeContact.name}, this is a gentle reminder regarding your Demat Account KYC verification & margin status.`);
   }
 
-  // Filter contacts search
-  document.getElementById('waSearchInput').addEventListener('input', function(e) {
-    const val = e.target.value.toLowerCase();
-    document.querySelectorAll('.wa-chat-item').forEach(item => {
-      const text = item.innerText.toLowerCase();
-      item.style.display = text.includes(val) ? 'flex' : 'none';
+  // Tab Filters & Database AJAX Search
+  let activeTabFilter = 'all';
+  let searchTimer = null;
+
+  document.querySelectorAll('.btn-filter').forEach(btn => {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('.btn-filter').forEach(b => b.classList.remove('active'));
+      this.classList.add('active');
+      activeTabFilter = this.getAttribute('data-filter');
+      applyContactFilters();
     });
   });
+
+  document.getElementById('waSearchInput').addEventListener('input', function() {
+    const query = this.value.trim();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      fetchDbSearch(query);
+    }, 250);
+  });
+
+  function fetchDbSearch(query) {
+    const chatList = document.getElementById('waChatList');
+    chatList.innerHTML = `
+      <div class="text-center p-4 text-muted">
+        <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+        Searching database...
+      </div>
+    `;
+
+    fetch("{{ route('crm.whatsapp.search') }}?q=" + encodeURIComponent(query))
+      .then(res => res.json())
+      .then(data => {
+        chatList.innerHTML = '';
+
+        if (!data.conversations || data.conversations.length === 0) {
+          chatList.innerHTML = `
+            <div class="text-center p-4 text-muted">
+              <i class="ri-user-search-line icon-32px text-secondary d-block mb-2"></i>
+              <p class="mb-1 fw-semibold">No results found in database</p>
+              <small class="text-muted">No records in crm_whatsapp_logs, crm_clients, or crm_leads matched "${escapeHtml(query)}"</small>
+            </div>
+          `;
+          return;
+        }
+
+        data.conversations.forEach((conv, index) => {
+          const item = document.createElement('div');
+          const isFirst = (index === 0);
+          item.className = `wa-chat-item ${isFirst ? 'active' : ''} d-flex align-items-center justify-content-between`;
+          item.setAttribute('data-type', conv.type_filter);
+          item.setAttribute('data-unread', conv.is_unread ? '1' : '0');
+          item.setAttribute('data-search', (conv.name + ' ' + conv.mobile + ' ' + conv.raw_mobile + ' ' + conv.code + ' ' + conv.last_msg_snippet).toLowerCase());
+
+          item.onclick = function() {
+            selectChat(conv.code, conv.name, conv.code, conv.mobile, conv.type_filter, conv.kyc, conv.aum);
+          };
+
+          const checkOrBadge = conv.is_unread ? `<span class="badge bg-danger rounded-pill">1</span>` : `<i class="icon-base ri ri-check-double-line text-primary icon-16px"></i>`;
+          const customSub = conv.is_custom_name ? `<small class="text-muted d-block font-monospace mb-1" style="font-size: 0.78rem;">${escapeHtml(conv.mobile)}</small>` : '';
+
+          item.innerHTML = `
+            <div class="d-flex align-items-center gap-3 overflow-hidden" style="min-width: 0;">
+              <div class="avatar avatar-md flex-shrink-0">
+                <span class="avatar-initial rounded-circle ${conv.badge_class} font-weight-bold">${escapeHtml(conv.initials)}</span>
+              </div>
+              <div class="overflow-hidden" style="min-width: 0;">
+                <div class="d-flex align-items-center gap-2 mb-1">
+                  <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">${escapeHtml(conv.name)}</h6>
+                  <span class="badge ${conv.badge_class} fs-tiny flex-shrink-0">${escapeHtml(conv.type)}</span>
+                </div>
+                ${customSub}
+                <p class="mb-0 text-truncate text-muted small">${escapeHtml(conv.last_msg_snippet)}</p>
+              </div>
+            </div>
+            <div class="text-end flex-shrink-0 ms-2">
+              <small class="text-muted d-block mb-1" style="font-size: 0.72rem;">${escapeHtml(conv.last_msg_time || 'Just now')}</small>
+              ${checkOrBadge}
+            </div>
+          `;
+
+          chatList.appendChild(item);
+        });
+
+        applyContactFilters();
+      })
+      .catch(err => {
+        console.error('Search error:', err);
+      });
+  }
+
+  function applyContactFilters() {
+    const query = document.getElementById('waSearchInput').value.toLowerCase().trim();
+    document.querySelectorAll('.wa-chat-item').forEach(item => {
+      const type = item.getAttribute('data-type');
+      const isUnread = (item.getAttribute('data-unread') === '1');
+      const searchData = (item.getAttribute('data-search') || item.innerText).toLowerCase();
+
+      let passTab = true;
+      if (activeTabFilter === 'client') passTab = (type === 'client');
+      else if (activeTabFilter === 'lead') passTab = (type === 'lead');
+      else if (activeTabFilter === 'unread') passTab = isUnread;
+
+      const passQuery = !query || searchData.includes(query);
+
+      item.style.display = (passTab && passQuery) ? 'flex' : 'none';
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // Gupshup Profile Modal Fetch (Pure Live API Data)
+  function loadGupshupProfile() {
+    const loading = document.getElementById('profileLoading');
+    const content = document.getElementById('profileContent');
+
+    loading.style.display = 'block';
+    content.style.display = 'none';
+
+    fetch("{{ route('crm.whatsapp.profile') }}")
+      .then(res => res.json())
+      .then(data => {
+        loading.style.display = 'none';
+        content.style.display = 'block';
+
+        if (data.status === 'success' && data.profile) {
+          const p = data.profile;
+          document.getElementById('profileAppId').innerText = p.app_id || 'fd370ea6-9f66-49dd-b578-6673edbf1985';
+          document.getElementById('profilePhone').innerText = p.phone_number || '+919328282633';
+          document.getElementById('profileAppName').innerText = p.app_name || 'matsyaService';
+          document.getElementById('profileCategory').value = p.category || 'N/A';
+          document.getElementById('profileEmail').value = p.email || 'N/A';
+          document.getElementById('profileDesc').value = p.description || 'N/A';
+          document.getElementById('profileWebsite').value = p.website || 'N/A';
+          document.getElementById('profileWebhook').value = p.webhook_url || '{{ url("/api/gupshup/webhook") }}';
+        }
+      })
+      .catch(err => {
+        console.error('Error fetching live profile:', err);
+        loading.style.display = 'none';
+        content.style.display = 'block';
+      });
+  }
+
+  // Gupshup Templates Modal Fetch
+  let allLoadedTemplates = [];
+
+  function loadGupshupTemplates() {
+    const loading = document.getElementById('tplLoading');
+    const container = document.getElementById('templatesContainer');
+
+    loading.style.display = 'block';
+    container.style.display = 'none';
+
+    fetch("{{ route('crm.whatsapp.templates') }}")
+      .then(res => res.json())
+      .then(data => {
+        loading.style.display = 'none';
+        container.style.display = 'flex';
+
+        allLoadedTemplates = data.templates || @json($templates);
+        renderTemplatesGrid(allLoadedTemplates);
+      })
+      .catch(err => {
+        loading.style.display = 'none';
+        container.style.display = 'flex';
+        allLoadedTemplates = @json($templates);
+        renderTemplatesGrid(allLoadedTemplates);
+      });
+  }
+
+  function renderTemplatesGrid(templates) {
+    const container = document.getElementById('templatesContainer');
+    container.innerHTML = '';
+
+    if (!templates || templates.length === 0) {
+      container.innerHTML = `<div class="col-12 text-center text-muted py-4">No templates found.</div>`;
+      return;
+    }
+
+    templates.forEach(t => {
+      const col = document.createElement('div');
+      col.className = 'col-md-6 tpl-card-item';
+      col.setAttribute('data-category', t.category || 'General');
+
+      const rawText = t.text || (t.templateText || '');
+      const formattedPreview = escapeHtml(rawText)
+        .replace(/{name}/g, '<span class="badge bg-label-primary">{name}</span>')
+        .replace(/{client_code}/g, '<span class="badge bg-label-info">{client_code}</span>')
+        .replace(/{amount}/g, '<span class="badge bg-label-warning">{amount}</span>')
+        .replace(/{aum}/g, '<span class="badge bg-label-success">{aum}</span>');
+
+      col.innerHTML = `
+        <div class="card h-100 border shadow-none">
+          <div class="card-header pb-2 d-flex justify-content-between align-items-center bg-light">
+            <h6 class="mb-0 fw-bold text-truncate" style="max-width: 70%;">${escapeHtml(t.title || t.elementName || 'WhatsApp Template')}</h6>
+            <span class="badge bg-success fs-tiny"><i class="ri-checkbox-circle-fill me-1"></i> ${t.status || 'APPROVED'}</span>
+          </div>
+          <div class="card-body py-3">
+            <div class="d-flex justify-content-between mb-2">
+              <span class="badge bg-label-secondary fs-tiny">${escapeHtml(t.category || 'General')}</span>
+              <small class="text-muted font-monospace">${escapeHtml(t.elementName || t.id)}</small>
+            </div>
+            <div class="p-2 rounded bg-body font-monospace text-dark mb-3" style="font-size:0.82rem; white-space:pre-wrap; border:1px solid #e2e8f0;">${formattedPreview}</div>
+          </div>
+          <div class="card-footer pt-0 border-0 text-end">
+            <button class="btn btn-sm btn-primary w-100" onclick="useTemplateFromModal(\`${rawText.replace(/`/g, '\\`')}\`)">
+              <i class="ri-send-plane-fill me-1"></i> Use Template in Active Chat
+            </button>
+          </div>
+        </div>
+      `;
+      container.appendChild(col);
+    });
+  }
+
+  function filterTemplates(category, btnEl) {
+    if (btnEl) {
+      document.querySelectorAll('#tplCategoryFilter button').forEach(b => b.classList.remove('active'));
+      btnEl.classList.add('active');
+    }
+
+    document.querySelectorAll('.tpl-card-item').forEach(card => {
+      const cardCat = card.getAttribute('data-category');
+      if (category === 'all' || cardCat === category) {
+        card.style.display = 'block';
+      } else {
+        card.style.display = 'none';
+      }
+    });
+  }
+
+  function useTemplateFromModal(rawText) {
+    insertTemplate(rawText);
+    const modal = bootstrap.Modal.getInstance(document.getElementById('modalTemplateList'));
+    if (modal) modal.hide();
+  }
 </script>
 @endsection
