@@ -165,11 +165,14 @@
     <p class="text-muted mb-0">Official Client Communication & Automated Angel Broking Messaging Gateway</p>
   </div>
   <div class="d-flex gap-2">
+    <button class="btn btn-success d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalDirectMsg">
+      <i class="icon-base ri ri-send-plane-fill icon-18px"></i> Direct Single Number Message
+    </button>
     <button class="btn btn-outline-success d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalBroadcast">
-      <i class="icon-base ri ri-broadcast-line icon-18px"></i> Send WhatsApp Broadcast
+      <i class="icon-base ri ri-broadcast-line icon-18px"></i> Send Broadcast
     </button>
     <button class="btn btn-primary d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalApiConfig">
-      <i class="icon-base ri ri-key-2-line icon-18px"></i> WhatsApp API Settings
+      <i class="icon-base ri ri-key-2-line icon-18px"></i> API Settings
     </button>
   </div>
 </div>
@@ -490,6 +493,51 @@
   </div>
 </div>
 
+<!-- Modal: Direct Single Number WhatsApp Message -->
+<div class="modal fade" id="modalDirectMsg" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="ri-whatsapp-line text-success me-2"></i> Send Message to Custom Single Mobile Number</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form onsubmit="event.preventDefault(); sendDirectSingleMsg();">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Recipient Mobile Number (Single Number)</label>
+            <div class="input-group">
+              <span class="input-group-text">+91</span>
+              <input type="text" id="directPhone" class="form-control" placeholder="Enter 10-digit mobile number (e.g. 9876543210)" required>
+            </div>
+            <small class="text-muted">Gupshup API Source: <code>919328282633</code> (matsyaService)</small>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Client / Recipient Name (Optional)</label>
+            <input type="text" id="directName" class="form-control" placeholder="e.g. New Lead / Custom Client">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Quick Template (Optional)</label>
+            <select class="form-select" onchange="loadDirectTemplate(this.value)">
+              <option value="">Select Pre-approved Template or type custom text...</option>
+              @foreach($templates as $t)
+              <option value="{{ $t['id'] }}">{{ $t['title'] }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">WhatsApp Message Content</label>
+            <textarea id="directMsgText" class="form-control" rows="4" placeholder="Type WhatsApp message here..." required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success"><i class="ri-send-plane-fill me-1"></i> Send via Gupshup API</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <!-- Modal: WhatsApp Broadcast -->
 <div class="modal fade" id="modalBroadcast" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -676,6 +724,71 @@
     const found = templates.find(t => t.id === templateId);
     if (found) {
       document.getElementById('broadcastText').value = found.text;
+    }
+  }
+
+  function sendDirectSingleMsg() {
+    const rawPhone = document.getElementById('directPhone').value.trim();
+    const name = document.getElementById('directName').value.trim() || ('Phone: ' + rawPhone);
+    const text = document.getElementById('directMsgText').value.trim();
+
+    if (!rawPhone || !text) {
+      alert('Please provide mobile number and message text.');
+      return;
+    }
+
+    const formattedPhone = rawPhone.length === 10 ? ('+91 ' + rawPhone) : rawPhone;
+    const clientCode = 'SINGLE-' + Math.floor(1000 + Math.random() * 9000);
+
+    // Add new chat item to sidebar chat list
+    const chatList = document.getElementById('waChatList');
+    const newChatItem = document.createElement('div');
+    newChatItem.className = 'wa-chat-item active d-flex align-items-center justify-content-between';
+    const initials = name.split(' ').map(n => n[0]).join('').substring(0,2).toUpperCase();
+
+    newChatItem.setAttribute('onclick', `selectChat('${clientCode}', '${name}', '${clientCode}', '${formattedPhone}', 'lead', 'Pending', '₹0')`);
+    newChatItem.innerHTML = `
+      <div class="d-flex align-items-center gap-3 overflow-hidden">
+        <div class="avatar avatar-md flex-shrink-0">
+          <span class="avatar-initial rounded-circle bg-label-success">${initials}</span>
+        </div>
+        <div class="overflow-hidden">
+          <div class="d-flex align-items-center gap-2">
+            <h6 class="mb-0 text-truncate fw-semibold">${name}</h6>
+            <span class="badge bg-label-success fs-tiny">Single</span>
+          </div>
+          <p class="mb-0 text-truncate text-muted small">${text}</p>
+        </div>
+      </div>
+      <div class="text-end flex-shrink-0 ms-2">
+        <small class="text-muted d-block mb-1">Just Now</small>
+        <i class="icon-base ri ri-check-line text-muted icon-16px"></i>
+      </div>
+    `;
+
+    document.querySelectorAll('.wa-chat-item').forEach(el => el.classList.remove('active'));
+    chatList.insertBefore(newChatItem, chatList.firstChild);
+
+    // Set active contact & switch chat UI
+    selectChat(clientCode, name, clientCode, formattedPhone, 'lead', 'Pending', '₹0');
+
+    // Send payload via AJAX to backend Gupshup controller
+    handleSendMsgText(text);
+
+    // Hide modal
+    const modal = bootstrap.Modal.getInstance(document.getElementById('modalDirectMsg'));
+    if (modal) modal.hide();
+    document.getElementById('directPhone').value = '';
+    document.getElementById('directName').value = '';
+    document.getElementById('directMsgText').value = '';
+  }
+
+  function loadDirectTemplate(templateId) {
+    if (!templateId) return;
+    const templates = @json($templates);
+    const found = templates.find(t => t.id === templateId);
+    if (found) {
+      document.getElementById('directMsgText').value = found.text.replace('{name}', 'Client');
     }
   }
 
