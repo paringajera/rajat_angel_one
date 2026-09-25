@@ -201,7 +201,7 @@
             </div>
             <div>
               <h6 class="mb-0 fw-semibold">Matsya Official</h6>
-              <small class="text-success"><i class="ri-checkbox-circle-fill"></i> Gupshup.io API Connected</small>
+              <small class="text-success"><i class="ri-checkbox-circle-fill"></i> Connected</small>
             </div>
           </div>
           <div class="d-flex gap-2 text-secondary">
@@ -433,11 +433,11 @@
         <hr class="my-3">
 
         <!-- <h6 class="fw-bold mb-3">Gupshup.io WhatsApp Integration</h6>
-        <div class="alert alert-success py-2 px-3 mb-3" style="font-size:0.85rem">
-          <i class="ri-checkbox-circle-fill me-1"></i> Gupshup.io WhatsApp API Active<br>
-          <small class="d-block mt-1 text-muted">API Key: <code>sk_2481...74f3</code></small>
-          <small class="d-block text-muted">Sender Phone: <code>{{ $gupshupConfig['source_phone'] ?? '919328282633' }}</code></small>
-        </div> -->
+                  <div class="alert alert-success py-2 px-3 mb-3" style="font-size:0.85rem">
+                    <i class="ri-checkbox-circle-fill me-1"></i> Gupshup.io WhatsApp API Active<br>
+                    <small class="d-block mt-1 text-muted">API Key: <code>sk_2481...74f3</code></small>
+                    <small class="d-block text-muted">Sender Phone: <code>{{ $gupshupConfig['source_phone'] ?? '919328282633' }}</code></small>
+                  </div> -->
         <div class="d-grid gap-2">
           <a href="{{ route('crm.clients.index') }}" class="btn btn-sm btn-outline-primary">
             <i class="ri-user-search-line me-1"></i> Open Full Client 360°
@@ -455,7 +455,7 @@
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold"><i class="ri-whatsapp-line text-success me-2"></i> Gupshup.io WhatsApp API
+          <h5 class="modal-title fw-bold"><i class="ri-whatsapp-line text-success me-2"></i> WhatsApp API
             Gateway</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
@@ -464,14 +464,14 @@
             <div class="mb-3">
               <label class="form-label">WhatsApp Provider</label>
               <select id="apiProvider" class="form-select">
-                <option value="gupshup" selected>Gupshup.io WhatsApp Enterprise API (Active)</option>
+                <option value="gupshup" selected>WhatsApp Enterprise API (Active)</option>
                 <option value="meta">Meta WhatsApp Cloud API</option>
                 <option value="ultramsg">UltraMsg WhatsApp API</option>
                 <option value="twilio">Twilio for WhatsApp</option>
               </select>
             </div>
             <div class="mb-3">
-              <label class="form-label">Gupshup.io API Key (from .env)</label>
+              <label class="form-label"> Key (from .env)</label>
               <input type="text" id="apiKey" class="form-control"
                 value="{{ $gupshupConfig['api_key'] ?? 'sk_2481c74218e347b8ac4a2a48552574f3' }}" readonly>
             </div>
@@ -768,8 +768,7 @@
               <button type="button" class="btn btn-outline-primary"
                 onclick="filterTemplates('Investments', this)">SIP</button>
             </div>
-            <small class="text-muted"><i class="ri-checkbox-circle-line text-success"></i> Pre-Approved by Meta &
-              Gupshup.io</small>
+            <small class="text-muted"><i class="ri-checkbox-circle-line text-success"></i> Pre-Approved </small>
           </div>
 
           <div id="tplLoading" class="text-center py-4">
@@ -871,11 +870,11 @@
     function loadChatMessagesFromDb(phone) {
       const timeline = document.getElementById('waTimeline');
       timeline.innerHTML = `
-        <div class="text-center my-4 text-muted">
-          <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
-          Loading chat history from crm_whatsapp_logs table...
-        </div>
-      `;
+                  <div class="text-center my-4 text-muted">
+                    <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+                    Loading chat history from crm_whatsapp_logs table...
+                  </div>
+                `;
 
       const cleanPhone = phone.replace(/[^0-9]/g, '');
 
@@ -886,12 +885,12 @@
 
           if (!data.messages || data.messages.length === 0) {
             timeline.innerHTML = `
-              <div class="text-center my-4">
-                <span class="badge bg-white text-secondary shadow-sm px-3 py-2 rounded-pill">
-                  No previous messages found in database for +${cleanPhone}. Send a message below to start logging.
-                </span>
-              </div>
-            `;
+                        <div class="text-center my-4">
+                          <span class="badge bg-white text-secondary shadow-sm px-3 py-2 rounded-pill">
+                            No previous messages found in database for +${cleanPhone}. Send a message below to start logging.
+                          </span>
+                        </div>
+                      `;
             return;
           }
 
@@ -924,10 +923,10 @@
         .catch(err => {
           console.error('Error fetching logs for chat UI:', err);
           timeline.innerHTML = `
-            <div class="text-center my-4 text-danger">
-              <i class="ri-error-warning-line me-1"></i> Failed to load message log entries from crm_whatsapp_logs.
-            </div>
-          `;
+                      <div class="text-center my-4 text-danger">
+                        <i class="ri-error-warning-line me-1"></i> Failed to load message log entries from crm_whatsapp_logs.
+                      </div>
+                    `;
         });
     }
 
@@ -1006,7 +1005,7 @@
     }
 
     function saveApiConfig() {
-      alert('Gupshup.io WhatsApp API Gateway configuration saved successfully!');
+      alert('WhatsApp API Gateway configuration saved successfully!');
       const modal = bootstrap.Modal.getInstance(document.getElementById('modalApiConfig'));
       if (modal) modal.hide();
     }
@@ -1069,23 +1068,23 @@
 
       newChatItem.setAttribute('onclick', `selectChat('${clientCode}', '${name}', '${clientCode}', '${formattedPhone}', 'lead', 'Pending', '₹0')`);
       newChatItem.innerHTML = `
-        <div class="d-flex align-items-center gap-3 overflow-hidden">
-          <div class="avatar avatar-md flex-shrink-0">
-            <span class="avatar-initial rounded-circle bg-label-success">${initials}</span>
-          </div>
-          <div class="overflow-hidden">
-            <div class="d-flex align-items-center gap-2">
-              <h6 class="mb-0 text-truncate fw-semibold">${name}</h6>
-              <span class="badge bg-label-success fs-tiny">Single</span>
-            </div>
-            <p class="mb-0 text-truncate text-muted small">${text}</p>
-          </div>
-        </div>
-        <div class="text-end flex-shrink-0 ms-2">
-          <small class="text-muted d-block mb-1">Just Now</small>
-          <i class="icon-base ri ri-check-line text-muted icon-16px"></i>
-        </div>
-      `;
+                  <div class="d-flex align-items-center gap-3 overflow-hidden">
+                    <div class="avatar avatar-md flex-shrink-0">
+                      <span class="avatar-initial rounded-circle bg-label-success">${initials}</span>
+                    </div>
+                    <div class="overflow-hidden">
+                      <div class="d-flex align-items-center gap-2">
+                        <h6 class="mb-0 text-truncate fw-semibold">${name}</h6>
+                        <span class="badge bg-label-success fs-tiny">Single</span>
+                      </div>
+                      <p class="mb-0 text-truncate text-muted small">${text}</p>
+                    </div>
+                  </div>
+                  <div class="text-end flex-shrink-0 ms-2">
+                    <small class="text-muted d-block mb-1">Just Now</small>
+                    <i class="icon-base ri ri-check-line text-muted icon-16px"></i>
+                  </div>
+                `;
 
       document.querySelectorAll('.wa-chat-item').forEach(el => el.classList.remove('active'));
       chatList.insertBefore(newChatItem, chatList.firstChild);
@@ -1141,11 +1140,11 @@
     function fetchDbSearch(query) {
       const chatList = document.getElementById('waChatList');
       chatList.innerHTML = `
-        <div class="text-center p-4 text-muted">
-          <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
-          Searching database...
-        </div>
-      `;
+                  <div class="text-center p-4 text-muted">
+                    <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+                    Searching database...
+                  </div>
+                `;
 
       fetch("{{ route('crm.whatsapp.search') }}?q=" + encodeURIComponent(query))
         .then(res => res.json())
@@ -1154,12 +1153,12 @@
 
           if (!data.conversations || data.conversations.length === 0) {
             chatList.innerHTML = `
-              <div class="text-center p-4 text-muted">
-                <i class="ri-user-search-line icon-32px text-secondary d-block mb-2"></i>
-                <p class="mb-1 fw-semibold">No results found in database</p>
-                <small class="text-muted">No records in crm_whatsapp_logs, crm_clients, or crm_leads matched "${escapeHtml(query)}"</small>
-              </div>
-            `;
+                        <div class="text-center p-4 text-muted">
+                          <i class="ri-user-search-line icon-32px text-secondary d-block mb-2"></i>
+                          <p class="mb-1 fw-semibold">No results found in database</p>
+                          <small class="text-muted">No records in crm_whatsapp_logs, crm_clients, or crm_leads matched "${escapeHtml(query)}"</small>
+                        </div>
+                      `;
             return;
           }
 
@@ -1179,24 +1178,24 @@
             const customSub = conv.is_custom_name ? `<small class="text-muted d-block font-monospace mb-1" style="font-size: 0.78rem;">${escapeHtml(conv.mobile)}</small>` : '';
 
             item.innerHTML = `
-              <div class="d-flex align-items-center gap-3 overflow-hidden" style="min-width: 0;">
-                <div class="avatar avatar-md flex-shrink-0">
-                  <span class="avatar-initial rounded-circle ${conv.badge_class} font-weight-bold">${escapeHtml(conv.initials)}</span>
-                </div>
-                <div class="overflow-hidden" style="min-width: 0;">
-                  <div class="d-flex align-items-center gap-2 mb-1">
-                    <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">${escapeHtml(conv.name)}</h6>
-                    <span class="badge ${conv.badge_class} fs-tiny flex-shrink-0">${escapeHtml(conv.type)}</span>
-                  </div>
-                  ${customSub}
-                  <p class="mb-0 text-truncate text-muted small">${escapeHtml(conv.last_msg_snippet)}</p>
-                </div>
-              </div>
-              <div class="text-end flex-shrink-0 ms-2">
-                <small class="text-muted d-block mb-1" style="font-size: 0.72rem;">${escapeHtml(conv.last_msg_time || 'Just now')}</small>
-                ${checkOrBadge}
-              </div>
-            `;
+                        <div class="d-flex align-items-center gap-3 overflow-hidden" style="min-width: 0;">
+                          <div class="avatar avatar-md flex-shrink-0">
+                            <span class="avatar-initial rounded-circle ${conv.badge_class} font-weight-bold">${escapeHtml(conv.initials)}</span>
+                          </div>
+                          <div class="overflow-hidden" style="min-width: 0;">
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                              <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">${escapeHtml(conv.name)}</h6>
+                              <span class="badge ${conv.badge_class} fs-tiny flex-shrink-0">${escapeHtml(conv.type)}</span>
+                            </div>
+                            ${customSub}
+                            <p class="mb-0 text-truncate text-muted small">${escapeHtml(conv.last_msg_snippet)}</p>
+                          </div>
+                        </div>
+                        <div class="text-end flex-shrink-0 ms-2">
+                          <small class="text-muted d-block mb-1" style="font-size: 0.72rem;">${escapeHtml(conv.last_msg_time || 'Just now')}</small>
+                          ${checkOrBadge}
+                        </div>
+                      `;
 
             chatList.appendChild(item);
           });
@@ -1312,25 +1311,25 @@
           .replace(/{aum}/g, '<span class="badge bg-label-success">{aum}</span>');
 
         col.innerHTML = `
-          <div class="card h-100 border shadow-none">
-            <div class="card-header pb-2 d-flex justify-content-between align-items-center bg-light">
-              <h6 class="mb-0 fw-bold text-truncate" style="max-width: 70%;">${escapeHtml(t.title || t.elementName || 'WhatsApp Template')}</h6>
-              <span class="badge bg-success fs-tiny"><i class="ri-checkbox-circle-fill me-1"></i> ${t.status || 'APPROVED'}</span>
-            </div>
-            <div class="card-body py-3">
-              <div class="d-flex justify-content-between mb-2">
-                <span class="badge bg-label-secondary fs-tiny">${escapeHtml(t.category || 'General')}</span>
-                <small class="text-muted font-monospace">${escapeHtml(t.elementName || t.id)}</small>
-              </div>
-              <div class="p-2 rounded bg-body font-monospace text-dark mb-3" style="font-size:0.82rem; white-space:pre-wrap; border:1px solid #e2e8f0;">${formattedPreview}</div>
-            </div>
-            <div class="card-footer pt-0 border-0 text-end">
-              <button class="btn btn-sm btn-primary w-100" onclick="useTemplateFromModal(\`${rawText.replace(/`/g, '\\`')}\`)">
-                <i class="ri-send-plane-fill me-1"></i> Use Template in Active Chat
-              </button>
-            </div>
-          </div>
-        `;
+                    <div class="card h-100 border shadow-none">
+                      <div class="card-header pb-2 d-flex justify-content-between align-items-center bg-light">
+                        <h6 class="mb-0 fw-bold text-truncate" style="max-width: 70%;">${escapeHtml(t.title || t.elementName || 'WhatsApp Template')}</h6>
+                        <span class="badge bg-success fs-tiny"><i class="ri-checkbox-circle-fill me-1"></i> ${t.status || 'APPROVED'}</span>
+                      </div>
+                      <div class="card-body py-3">
+                        <div class="d-flex justify-content-between mb-2">
+                          <span class="badge bg-label-secondary fs-tiny">${escapeHtml(t.category || 'General')}</span>
+                          <small class="text-muted font-monospace">${escapeHtml(t.elementName || t.id)}</small>
+                        </div>
+                        <div class="p-2 rounded bg-body font-monospace text-dark mb-3" style="font-size:0.82rem; white-space:pre-wrap; border:1px solid #e2e8f0;">${formattedPreview}</div>
+                      </div>
+                      <div class="card-footer pt-0 border-0 text-end">
+                        <button class="btn btn-sm btn-primary w-100" onclick="useTemplateFromModal(\`${rawText.replace(/`/g, '\\`')}\`)">
+                          <i class="ri-send-plane-fill me-1"></i> Use Template in Active Chat
+                        </button>
+                      </div>
+                    </div>
+                  `;
         container.appendChild(col);
       });
     }

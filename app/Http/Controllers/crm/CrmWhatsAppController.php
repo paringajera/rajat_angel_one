@@ -55,7 +55,7 @@ class CrmWhatsAppController extends Controller
             'api_key' => config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3'),
             'source_phone' => config('services.gupshup.source_phone', '919328282633'),
             'app_name' => config('services.gupshup.app_name', 'matsyaService'),
-            'status' => 'Active (Gupshup.io API Connected)'
+            'status' => 'Active ( Connected)'
         ];
 
         return view('content.crm.whatsapp', compact('conversations', 'templates', 'gupshupConfig', 'unreadTotal'));

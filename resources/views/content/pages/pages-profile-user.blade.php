@@ -39,19 +39,19 @@
             <div
               class="d-flex align-items-md-end align-items-sm-start align-items-center justify-content-md-between justify-content-start mx-5 flex-md-row flex-column gap-6">
               <div class="user-profile-info">
-                <h4 class="mb-2">John Doe</h4>
+                <h4 class="mb-2">{{ $user->name ?? 'Admin User' }}</h4>
                 <ul
                   class="list-inline mb-0 d-flex align-items-center flex-wrap justify-content-sm-start justify-content-center gap-4">
-                  <li class="list-inline-item"><i class="icon-base ri ri-palette-line me-2 icon-24px"></i><span
-                      class="fw-medium">UX Designer</span></li>
+                  <li class="list-inline-item"><i class="icon-base ri ri-shield-user-line me-2 icon-24px"></i><span
+                      class="fw-medium">Angel One CRM Admin</span></li>
                   <li class="list-inline-item"><i class="icon-base ri ri-map-pin-line me-2 icon-24px"></i><span
-                      class="fw-medium">Vatican City</span></li>
+                      class="fw-medium">Mumbai, India</span></li>
                   <li class="list-inline-item"><i class="icon-base ri ri-calendar-line me-2 icon-24px"></i><span
-                      class="fw-medium"> Joined April 2021</span></li>
+                      class="fw-medium"> Joined {{ isset($user->created_at) && $user->created_at ? $user->created_at->format('F Y') : 'April 2021' }}</span></li>
                 </ul>
               </div>
               <a href="javascript:void(0)" class="btn btn-primary"> <i
-                  class="icon-base ri ri-user-follow-line icon-16px me-2"></i>Connected </a>
+                  class="icon-base ri ri-user-follow-line icon-16px me-2"></i>Active Admin </a>
             </div>
           </div>
         </div>
@@ -74,7 +74,7 @@
                 class="icon-base ri ri-team-line icon-sm me-2"></i>Teams</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" href="{{ url('pages/profile-projects') }}""><i
+            <a class="nav-link" href="{{ url('pages/profile-projects') }}"><i
                 class="icon-base ri ri-computer-line icon-sm me-2"></i>Projects</a>
           </li>
           <li class="nav-item">
@@ -96,35 +96,34 @@
           <small class="card-text text-uppercase text-body-secondary small">About</small>
           <ul class="list-unstyled my-3 py-1">
             <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-user-3-line icon-24px"></i><span
-                class="fw-medium mx-2">Full Name:</span> <span>John Doe</span></li>
+                class="fw-medium mx-2">Full Name:</span> <span>{{ $user->name ?? 'Admin User' }}</span></li>
             <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-check-line icon-24px"></i><span
-                class="fw-medium mx-2">Status:</span> <span>Active</span></li>
+                class="fw-medium mx-2">Status:</span> <span class="badge bg-label-success">Active</span></li>
             <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-star-smile-line icon-24px"></i><span
-                class="fw-medium mx-2">Role:</span> <span>Developer</span></li>
+                class="fw-medium mx-2">Role:</span> <span>CRM Administrator</span></li>
             <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-flag-2-line icon-24px"></i><span
-                class="fw-medium mx-2">Country:</span> <span>USA</span></li>
+                class="fw-medium mx-2">Country:</span> <span>India</span></li>
             <li class="d-flex align-items-center mb-2"><i class="icon-base ri ri-translate-2 icon-24px"></i><span
-                class="fw-medium mx-2">Languages:</span> <span>English</span></li>
+                class="fw-medium mx-2">Languages:</span> <span>English, Hindi, Gujarati</span></li>
           </ul>
           <small class="card-text text-uppercase text-body-secondary small">Contacts</small>
           <ul class="list-unstyled my-3 py-1">
             <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-phone-line icon-24px"></i><span
-                class="fw-medium mx-2">Contact:</span> <span>(123) 456-7890</span></li>
-            <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-wechat-line icon-24px"></i><span
-                class="fw-medium mx-2">Skype:</span> <span>john.doe</span></li>
+                class="fw-medium mx-2">Contact:</span> <span>+91 93282 82633</span></li>
+            <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-whatsapp-line icon-24px text-success"></i><span
+                class="fw-medium mx-2">Gupshup WA:</span> <span>matsyaService</span></li>
             <li class="d-flex align-items-center mb-2"><i class="icon-base ri ri-mail-open-line icon-24px"></i><span
-                class="fw-medium mx-2">Email:</span> <span>john.doe@example.com</span></li>
+                class="fw-medium mx-2">Email:</span> <span>{{ $user->email ?? 'admin@matsyafinancial.com' }}</span></li>
           </ul>
           <small class="card-text text-uppercase text-body-secondary small">Teams</small>
           <ul class="list-unstyled mb-0 mt-3 pt-1">
             <li class="d-flex align-items-center mb-4">
               <i class="icon-base ri ri-github-line icon-24px text-body me-2"></i>
-              <div class="d-flex flex-wrap"><span class="fw-medium me-2">Backend Developer</span><span>(126
-                  Members)</span></div>
+              <div class="d-flex flex-wrap"><span class="fw-medium me-2">Angel One Sub-broker</span><span>(Active)</span></div>
             </li>
             <li class="d-flex align-items-center">
               <i class="icon-base ri ri-reactjs-line icon-24px text-body me-2"></i>
-              <div class="d-flex flex-wrap"><span class="fw-medium me-2">React Developer</span><span>(98 Members)</span>
+              <div class="d-flex flex-wrap"><span class="fw-medium me-2">Wealth Advisory</span><span>(Matsya)</span>
               </div>
             </li>
           </ul>
@@ -134,14 +133,16 @@
       <!-- Profile Overview -->
       <div class="card mb-6">
         <div class="card-body">
-          <small class="card-text text-uppercase text-body-secondary small">Overview</small>
+          <small class="card-text text-uppercase text-body-secondary small">CRM Overview</small>
           <ul class="list-unstyled mb-0 mt-3 pt-1">
-            <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-check-line icon-24px"></i><span
-                class="fw-medium mx-2">Task Compiled:</span> <span>13.5k</span></li>
-            <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-user-3-line icon-24px"></i><span
-                class="fw-medium mx-2">Projects Compiled:</span> <span>146</span></li>
-            <li class="d-flex align-items-center"><i class="icon-base ri ri-star-smile-line icon-24px"></i><span
-                class="fw-medium mx-2">Connections:</span> <span>897</span></li>
+            <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-user-line icon-24px text-primary"></i><span
+                class="fw-medium mx-2">Total Demat Clients:</span> <span class="fw-bold">{{ $totalClients ?? 0 }}</span></li>
+            <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-user-follow-line icon-24px text-warning"></i><span
+                class="fw-medium mx-2">Active CRM Leads:</span> <span class="fw-bold">{{ $totalLeads ?? 0 }}</span></li>
+            <li class="d-flex align-items-center mb-4"><i class="icon-base ri ri-whatsapp-line icon-24px text-success"></i><span
+                class="fw-medium mx-2">WhatsApp Logs:</span> <span class="fw-bold">{{ $totalLogs ?? 0 }}</span></li>
+            <li class="d-flex align-items-center"><i class="icon-base ri ri-wallet-line icon-24px text-info"></i><span
+                class="fw-medium mx-2">Total Managed AUM:</span> <span class="fw-bold text-success">{{ $totalAumFormatted ?? '₹0' }}</span></li>
           </ul>
         </div>
       </div>
