@@ -181,6 +181,18 @@
       ]
     },
     {
+      "menuHeader": "Communication"
+    },
+    {
+      "url": "dashboard/crm/whatsapp",
+      "name": "Matsya WhatsApp",
+      "icon": "menu-icon icon-base ri ri-whatsapp-line",
+      "slug": "crm.whatsapp"
+    },
+    {
+      "menuHeader": "Apps & Pages"
+    },
+    {
       "name": "Layouts",
       "icon": "menu-icon icon-base ri ri-layout-2-line",
       "slug": "layouts",
@@ -282,9 +294,6 @@
           "slug": "laravel-example-user-management"
         }
       ]
-    },
-    {
-      "menuHeader": "Apps & Pages"
     },
     {
       "url": "app/email",

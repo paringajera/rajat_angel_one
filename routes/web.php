@@ -296,6 +296,10 @@ Route::middleware(['auth'])->group(function () {
         // Settings
         Route::get('/settings', [\App\Http\Controllers\crm\CrmSettingController::class, 'index'])->name('settings.index');
         Route::post('/settings', [\App\Http\Controllers\crm\CrmSettingController::class, 'update'])->name('settings.update');
+
+        // WhatsApp Communication
+        Route::get('/whatsapp', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'index'])->name('whatsapp.index');
+        Route::post('/whatsapp/send', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendMessage'])->name('whatsapp.send');
     });
 
     // Layouts
