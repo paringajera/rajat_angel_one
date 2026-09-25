@@ -1355,5 +1355,51 @@
       const modal = bootstrap.Modal.getInstance(document.getElementById('modalTemplateList'));
       if (modal) modal.hide();
     }
+
+    // Auto-refresh active chat timeline every 5 seconds for live WhatsApp incoming messages
+    setInterval(() => {
+      const activeHeaderPhone = document.getElementById('chatHeaderMobile');
+      if (activeHeaderPhone && activeHeaderPhone.innerText) {
+        const cleanPhone = activeHeaderPhone.innerText.replace(/[^0-9]/g, '');
+        if (cleanPhone && cleanPhone.length >= 10) {
+          fetch("{{ url('dashboard/crm/whatsapp/messages') }}/" + cleanPhone)
+            .then(res => res.json())
+            .then(data => {
+              if (data.status === 'success' && data.messages && data.messages.length) {
+                const timeline = document.getElementById('chatTimeline');
+                if (!timeline) return;
+                
+                // Compare existing count to avoid unnecessary DOM reflows if unchanged
+                const existingBubbles = timeline.querySelectorAll('.wa-bubble');
+                if (existingBubbles.length !== data.messages.length) {
+                  timeline.innerHTML = '';
+                  let currentDate = '';
+                  data.messages.forEach(msg => {
+                    if (msg.date !== currentDate) {
+                      currentDate = msg.date;
+                      const dateBadge = document.createElement('div');
+                      dateBadge.className = 'text-center my-2';
+                      dateBadge.innerHTML = `<span class="badge bg-white text-secondary shadow-sm px-3 py-1 rounded-pill">${currentDate}</span>`;
+                      timeline.appendChild(dateBadge);
+                    }
+
+                    const bubble = document.createElement('div');
+                    const isSent = (msg.direction === 'sent');
+                    bubble.className = `wa-bubble ${isSent ? 'sent' : 'received'}`;
+                    const checkIcon = isSent ? `<i class="ri-check-double-line text-primary ms-1" title="Status: ${msg.status || 'submitted'}"></i>` : '';
+                    const escapeHtml = (str) => String(str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>');
+                    const formattedText = escapeHtml(msg.text);
+
+                    bubble.innerHTML = `${formattedText} <span class="wa-bubble-time">${msg.time} ${checkIcon}</span>`;
+                    timeline.appendChild(bubble);
+                  });
+                  timeline.scrollTop = timeline.scrollHeight;
+                }
+              }
+            })
+            .catch(e => console.log('Auto-poll error:', e));
+        }
+      }
+    }, 5000);
   </script>
 @endsection

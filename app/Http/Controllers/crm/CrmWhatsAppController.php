@@ -174,11 +174,29 @@ class CrmWhatsAppController extends Controller
             $lastTime = '';
             $isUnread = false;
 
+            $lastSnippet = '';
+            $lastTime = '';
+            $isUnread = false;
+
             if ($latestLog) {
-                $req = is_array($latestLog->request) ? $latestLog->request : json_decode($latestLog->request, true);
-                $lastSnippet = $req['message']['text'] ?? ($req['text'] ?? 'Message payload');
-                $lastTime = $latestLog->created_at ? $latestLog->created_at->format('h:i A') : '';
-                $isUnread = (isset($req['direction']) && $req['direction'] === 'received');
+                $logsForMobile = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
+                    ->latest()
+                    ->get();
+
+                foreach ($logsForMobile as $logItem) {
+                    $req = is_array($logItem->request) ? $logItem->request : json_decode($logItem->request, true);
+                    $snippetText = $this->extractMessageText($req);
+                    if (!empty($snippetText)) {
+                        $lastSnippet = $snippetText;
+                        $lastTime = $logItem->created_at ? $logItem->created_at->format('h:i A') : '';
+                        $isUnread = (isset($req['direction']) && $req['direction'] === 'received');
+                        break;
+                    }
+                }
+            }
+
+            if (empty($lastSnippet)) {
+                $lastSnippet = 'Click to chat...';
             }
 
             return (object) [
@@ -210,11 +228,81 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
+     * Helper to extract real message text from any payload structure (Gupshup v2, Meta v3, Outgoing sent logs)
+     */
+    private function extractMessageText($req)
+    {
+        if (empty($req) || !is_array($req)) {
+            return '';
+        }
+
+        // 1. Gupshup v2 Inbound structure: $req['payload']['payload']['text'] or caption
+        if (isset($req['payload']) && is_array($req['payload'])) {
+            if (isset($req['payload']['payload']) && is_array($req['payload']['payload'])) {
+                if (!empty($req['payload']['payload']['text']) && is_string($req['payload']['payload']['text'])) {
+                    return $req['payload']['payload']['text'];
+                }
+                if (!empty($req['payload']['payload']['caption']) && is_string($req['payload']['payload']['caption'])) {
+                    return $req['payload']['payload']['caption'];
+                }
+                if (!empty($req['payload']['payload']['url']) && is_string($req['payload']['payload']['url'])) {
+                    return '[Media/Document]: ' . $req['payload']['payload']['url'];
+                }
+            }
+
+            if (!empty($req['payload']['text']) && is_string($req['payload']['text'])) {
+                return $req['payload']['text'];
+            }
+            if (!empty($req['payload']['caption']) && is_string($req['payload']['caption'])) {
+                return $req['payload']['caption'];
+            }
+        }
+
+        // 2. Outgoing sent message structure: $req['message']['text'] or $req['message']
+        if (isset($req['message'])) {
+            if (is_array($req['message']) && !empty($req['message']['text']) && is_string($req['message']['text'])) {
+                return $req['message']['text'];
+            }
+            if (is_string($req['message'])) {
+                return $req['message'];
+            }
+        }
+
+        // 3. Direct text key
+        if (!empty($req['text']) && is_string($req['text'])) {
+            return $req['text'];
+        }
+
+        // 4. Meta v3 Inbound structure: entry[0].changes[0].value.messages[0].text.body
+        if (isset($req['entry'][0]['changes'][0]['value']['messages'][0])) {
+            $msg = $req['entry'][0]['changes'][0]['value']['messages'][0];
+            if (!empty($msg['text']['body'])) {
+                return $msg['text']['body'];
+            }
+            if (!empty($msg['caption'])) {
+                return $msg['caption'];
+            }
+            if (!empty($msg['type'])) {
+                return '[' . ucfirst($msg['type']) . ' Message]';
+            }
+        }
+
+        // 5. Injected message_text
+        if (!empty($req['message_text']) && is_string($req['message_text'])) {
+            return $req['message_text'];
+        }
+
+        return '';
+    }
+
+    /**
      * Private helper to extract conversations list from database
      */
     private function getConversationsList()
     {
         return CrmWhatsAppLog::select('mobile_number')
+            ->where('mobile_number', '!=', 'UNKNOWN')
+            ->where('mobile_number', '!=', 'ERROR')
             ->groupBy('mobile_number')
             ->get()
             ->map(function ($item) {
@@ -262,11 +350,29 @@ class CrmWhatsAppController extends Controller
                     $isCustomName = false;
                 }
 
-                $req = is_array($latestLog->request) ? $latestLog->request : json_decode($latestLog->request, true);
-                $lastSnippet = $req['message']['text'] ?? ($req['text'] ?? 'Message payload');
-                $lastTime = $latestLog->created_at ? $latestLog->created_at->format('h:i A') : '';
+                // Extract latest message text snippet
+                $logsForMobile = CrmWhatsAppLog::where('mobile_number', $item->mobile_number)
+                    ->latest()
+                    ->get();
 
-                $isUnread = (isset($req['direction']) && $req['direction'] === 'received');
+                $lastSnippet = '';
+                $lastTime = '';
+                $isUnread = false;
+
+                foreach ($logsForMobile as $log) {
+                    $req = is_array($log->request) ? $log->request : json_decode($log->request, true);
+                    $snippetText = $this->extractMessageText($req);
+                    if (!empty($snippetText)) {
+                        $lastSnippet = $snippetText;
+                        $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
+                        $isUnread = (isset($req['direction']) && $req['direction'] === 'received');
+                        break;
+                    }
+                }
+
+                if (empty($lastSnippet)) {
+                    $lastSnippet = 'WhatsApp Conversation';
+                }
 
                 return (object) [
                     'mobile' => $formattedPhone,
@@ -305,19 +411,32 @@ class CrmWhatsAppController extends Controller
                 $req = is_array($log->request) ? $log->request : json_decode($log->request, true);
                 $resp = is_array($log->responce_send) ? $log->responce_send : json_decode($log->responce_send, true);
 
-                $direction = $req['direction'] ?? (isset($req['destination']) ? 'sent' : 'received');
-                $text = $req['message']['text'] ?? ($req['text'] ?? 'Message payload');
+                $text = $this->extractMessageText($req);
+
+                // Skip status receipts / empty logs so no dummy "Message payload" bubbles are shown
+                if (empty($text)) {
+                    return null;
+                }
+
+                $direction = 'sent';
+                if (isset($req['direction']) && $req['direction'] === 'received') {
+                    $direction = 'received';
+                } elseif (isset($req['payload']['source']) || (isset($req['type']) && $req['type'] === 'message')) {
+                    $direction = 'received';
+                }
 
                 return [
                     'id' => $log->id,
                     'direction' => $direction,
                     'text' => $text,
-                    'time' => $log->created_at->format('h:i A'),
-                    'date' => $log->created_at->format('d M Y'),
+                    'time' => $log->created_at ? $log->created_at->format('h:i A') : '',
+                    'date' => $log->created_at ? $log->created_at->format('d M Y') : '',
                     'status' => $resp['status'] ?? 'submitted',
                     'gupshup_id' => $resp['messageId'] ?? null
                 ];
-            });
+            })
+            ->filter()
+            ->values();
 
         return response()->json([
             'status' => 'success',
