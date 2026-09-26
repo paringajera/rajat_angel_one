@@ -15,6 +15,25 @@ class CrmWhatsAppController extends Controller
     public function index(Request $request)
     {
         $conversations = $this->getConversationsList();
+
+        // Mark the active (first) conversation as read in DB if present
+        if ($conversations->isNotEmpty()) {
+            $firstConv = $conversations->first();
+            $firstRawPhone = preg_replace('/[^0-9]/', '', $firstConv->mobile ?? '');
+            if (!empty($firstRawPhone)) {
+                $searchPattern = strlen($firstRawPhone) >= 10 ? substr($firstRawPhone, -10) : $firstRawPhone;
+                CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
+                    ->where(function ($query) {
+                        $query->where('is_read', 0)->orWhereNull('is_read');
+                    })
+                    ->update([
+                        'is_read' => 1,
+                        'read_at' => now()
+                    ]);
+                $firstConv->is_unread = false;
+            }
+        }
+
         $unreadTotal = $conversations->where('is_unread', true)->count();
 
         // WhatsApp templates tailored for Matsya Financial Services
@@ -224,11 +243,15 @@ class CrmWhatsAppController extends Controller
             $isUnread = false;
 
             if ($firstLog && $this->isIncomingPayload($this->parseJsonData($firstLog->request))) {
-                $hasReply = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
-                    ->where('id', '>', $firstLog->id)
-                    ->exists();
-                if (!$hasReply) {
-                    $isUnread = true;
+                if ($firstLog->is_read) {
+                    $isUnread = false;
+                } else {
+                    $hasReply = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
+                        ->where('id', '>', $firstLog->id)
+                        ->exists();
+                    if (!$hasReply) {
+                        $isUnread = true;
+                    }
                 }
             }
 
@@ -647,11 +670,15 @@ class CrmWhatsAppController extends Controller
                 $isUnread = false;
 
                 if ($firstLog && $this->isIncomingPayload($this->parseJsonData($firstLog->request))) {
-                    $hasReply = CrmWhatsAppLog::where('mobile_number', $item->mobile_number)
-                        ->where('id', '>', $firstLog->id)
-                        ->exists();
-                    if (!$hasReply) {
-                        $isUnread = true;
+                    if ($firstLog->is_read) {
+                        $isUnread = false;
+                    } else {
+                        $hasReply = CrmWhatsAppLog::where('mobile_number', $item->mobile_number)
+                            ->where('id', '>', $firstLog->id)
+                            ->exists();
+                        if (!$hasReply) {
+                            $isUnread = true;
+                        }
                     }
                 }
 
@@ -678,13 +705,7 @@ class CrmWhatsAppController extends Controller
                 ];
             })
             ->sortByDesc('updated_at')
-            ->values()
-            ->map(function ($conv, $idx) {
-                if ($idx === 0) {
-                    $conv->is_unread = false;
-                }
-                return $conv;
-            });
+            ->values();
     }
 
     /**
@@ -694,6 +715,18 @@ class CrmWhatsAppController extends Controller
     {
         $rawPhone = preg_replace('/[^0-9]/', '', $mobile);
         $searchPattern = strlen($rawPhone) >= 10 ? substr($rawPhone, -10) : $rawPhone;
+
+        // Mark all incoming logs for this contact as READ in database
+        if (!empty($searchPattern)) {
+            CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
+                ->where(function ($query) {
+                    $query->where('is_read', 0)->orWhereNull('is_read');
+                })
+                ->update([
+                    'is_read' => 1,
+                    'read_at' => now()
+                ]);
+        }
 
         $logs = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
             ->orderBy('created_at', 'asc')

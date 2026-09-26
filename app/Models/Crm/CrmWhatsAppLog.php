@@ -17,10 +17,14 @@ class CrmWhatsAppLog extends Model
         'request',
         'responce_send',
         'whatsapp_msg_template_id',
+        'is_read',
+        'read_at',
     ];
 
     protected $casts = [
         'request' => 'array',
         'responce_send' => 'array',
+        'is_read' => 'boolean',
+        'read_at' => 'datetime',
     ];
 }
