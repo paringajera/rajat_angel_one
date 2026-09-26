@@ -15,12 +15,10 @@ use App\Http\Controllers\crm\CrmWhatsAppController;
 */
 
 // Gupshup & WhatsApp Webhook Endpoints (GET and POST supported)
+// Note: Laravel automatically prefixes routes in api.php with /api
 Route::match(['get', 'post'], '/gupshup/webhook', [CrmWhatsAppController::class, 'handleWebhook']);
-Route::match(['get', 'post'], '/api/gupshup/webhook', [CrmWhatsAppController::class, 'handleWebhook']);
 Route::match(['get', 'post'], '/v1/whatsapp/webhook', [CrmWhatsAppController::class, 'handleWebhook']);
-Route::match(['get', 'post'], '/api/v1/whatsapp/webhook', [CrmWhatsAppController::class, 'handleWebhook']);
 Route::match(['get', 'post'], '/whatsapp/webhook', [CrmWhatsAppController::class, 'handleWebhook']);
-Route::match(['get', 'post'], '/api/whatsapp/webhook', [CrmWhatsAppController::class, 'handleWebhook']);
 Route::match(['get', 'post'], '/webhook/whatsapp', [CrmWhatsAppController::class, 'handleWebhook']);
 
 // Gupshup Template Send API Endpoint

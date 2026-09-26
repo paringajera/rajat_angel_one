@@ -969,8 +969,12 @@ class CrmWhatsAppController extends Controller
         try {
             // Support Gupshup / Meta GET challenge verification if requested
             if ($request->isMethod('get')) {
-                $challenge = $request->input('hub_challenge') ?? $request->input('challenge') ?? 'SUCCESS';
-                return response($challenge, 200);
+                $challenge = $request->input('hub_challenge')
+                    ?? $request->input('challenge')
+                    ?? $request->input('hub.challenge')
+                    ?? $request->input('hub_mode')
+                    ?? 'SUCCESS';
+                return response($challenge, 200)->header('Content-Type', 'text/plain');
             }
             $rawJson = $request->getContent();
             if (empty($rawJson)) {
@@ -1018,7 +1022,6 @@ class CrmWhatsAppController extends Controller
                 ?? $request->input('payload.type')
                 ?? ($rawPayload['type'] ?? 'webhook');
 
-      
             $log = CrmWhatsAppLog::create([
                 'mobile_number' => $mobileNumber,
                 'request' => $rawJson,
@@ -1028,7 +1031,7 @@ class CrmWhatsAppController extends Controller
 
             Log::info("WhatsApp Webhook Log Created ID #{$log->id} for Mobile {$mobileNumber} (Type: {$eventType})");
 
-            return response()->json('', 200);
+            return response('', 204);
 
         } catch (\Exception $e) {
             Log::error('WhatsApp Webhook Exception: ' . $e->getMessage(), [
