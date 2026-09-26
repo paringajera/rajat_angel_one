@@ -822,7 +822,14 @@ class CrmWhatsAppController extends Controller
                 $challenge = $request->input('hub_challenge') ?? $request->input('challenge') ?? 'SUCCESS';
                 return response($challenge, 200);
             }
-
+            $rawJson = $request->getContent();
+            $aac = $request->all();
+            $log = CrmWhatsAppLog::create([
+                'mobile_number' => 999999999,
+                'request' => $rawJson,
+                'responce_send' => $aac,
+                'whatsapp_msg_template_id' => '',
+            ]);
             // Extract exact incoming payload JSON data from Gupshup webhook POST request
             $rawPayload = $request->all();
             if (empty($rawPayload)) {
@@ -847,7 +854,7 @@ class CrmWhatsAppController extends Controller
             }
 
             if ($mobileNumber) {
-                $mobileNumber = preg_replace('/[^0-9]/', '', (string)$mobileNumber);
+                $mobileNumber = preg_replace('/[^0-9]/', '', (string) $mobileNumber);
                 if (strlen($mobileNumber) == 10) {
                     $mobileNumber = '91' . $mobileNumber;
                 }
@@ -932,4 +939,3 @@ class CrmWhatsAppController extends Controller
         }
     }
 }
-
