@@ -862,15 +862,7 @@ class CrmWhatsAppController extends Controller
                 ?? $request->input('payload.type')
                 ?? ($rawPayload['type'] ?? 'webhook');
 
-            // Extract user text message if available
-            $userText = $this->extractMessageText($rawPayload);
-
-            // Construct response JSON structure stored in responce_send column
-
-
-            // Store 1 row in crm_whatsapp_logs table:
-            // 'request'       -> EXACT full incoming Gupshup webhook JSON payload
-            // 'responce_send' -> Response JSON payload
+      
             $log = CrmWhatsAppLog::create([
                 'mobile_number' => $mobileNumber,
                 'request' => $rawJson,
