@@ -184,12 +184,12 @@ class CrmWhatsAppController extends Controller
                     ->get();
 
                 foreach ($logsForMobile as $logItem) {
-                    $req = is_array($logItem->request) ? $logItem->request : json_decode($logItem->request, true);
+                    $req = $this->parseJsonData($logItem->request);
                     $snippetText = $this->extractMessageText($req);
                     if (!empty($snippetText)) {
                         $lastSnippet = $snippetText;
                         $lastTime = $logItem->created_at ? $logItem->created_at->format('h:i A') : '';
-                        $isUnread = (isset($req['direction']) && $req['direction'] === 'received');
+                        $isUnread = $this->isIncomingPayload($req);
                         break;
                     }
                 }
@@ -228,11 +228,35 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
+     * Parse any JSON string or array safely
+     */
+    private function parseJsonData($data)
+    {
+        if (empty($data)) {
+            return [];
+        }
+        if (is_array($data)) {
+            return $data;
+        }
+        if (is_string($data)) {
+            $decoded = json_decode($data, true);
+            if (is_string($decoded)) {
+                $decoded = json_decode($decoded, true);
+            }
+            return is_array($decoded) ? $decoded : [];
+        }
+        return [];
+    }
+
+    /**
      * Check if a payload array represents an incoming message from a mobile user
      */
     private function isIncomingPayload($req)
     {
         if (empty($req) || !is_array($req)) {
+            return false;
+        }
+        if (isset($req['type']) && $req['type'] === 'message-event') {
             return false;
         }
         if (isset($req['direction']) && $req['direction'] === 'received') {
@@ -256,6 +280,11 @@ class CrmWhatsAppController extends Controller
     private function extractMessageText($req)
     {
         if (empty($req) || !is_array($req)) {
+            return '';
+        }
+
+        // Do NOT extract text from status event receipts (message-event like read, delivered, enqueued)
+        if (isset($req['type']) && $req['type'] === 'message-event') {
             return '';
         }
 
@@ -391,26 +420,13 @@ class CrmWhatsAppController extends Controller
                 $isUnread = false;
 
                 foreach ($logsForMobile as $log) {
-                    $req = is_array($log->request) ? $log->request : json_decode($log->request, true);
-                    $resp = is_array($log->responce_send) ? $log->responce_send : json_decode($log->responce_send, true);
-
-                    $isInc = $this->isIncomingPayload($req);
-                    $reqText = $this->extractMessageText($req);
-
-                    if ($isInc) {
-                        if (!empty($reqText)) {
-                            $lastSnippet = $reqText;
-                            $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
-                            $isUnread = true;
-                            break;
-                        }
-                    } else {
-                        if (!empty($reqText)) {
-                            $lastSnippet = $reqText;
-                            $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
-                            $isUnread = false;
-                            break;
-                        }
+                    $req = $this->parseJsonData($log->request);
+                    $snippetText = $this->extractMessageText($req);
+                    if (!empty($snippetText)) {
+                        $lastSnippet = $snippetText;
+                        $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
+                        $isUnread = $this->isIncomingPayload($req);
+                        break;
                     }
                 }
 
@@ -455,8 +471,8 @@ class CrmWhatsAppController extends Controller
         $messages = [];
 
         foreach ($logs as $log) {
-            $req = is_array($log->request) ? $log->request : json_decode($log->request, true);
-            $resp = is_array($log->responce_send) ? $log->responce_send : json_decode($log->responce_send, true);
+            $req = $this->parseJsonData($log->request);
+            $resp = $this->parseJsonData($log->responce_send);
 
             $time = $log->created_at ? $log->created_at->format('h:i A') : '';
             $date = $log->created_at ? $log->created_at->format('d M Y') : '';
