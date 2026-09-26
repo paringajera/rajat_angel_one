@@ -22,3 +22,7 @@ Route::match(['get', 'post'], '/api/v1/whatsapp/webhook', [CrmWhatsAppController
 Route::match(['get', 'post'], '/whatsapp/webhook', [CrmWhatsAppController::class, 'handleWebhook']);
 Route::match(['get', 'post'], '/api/whatsapp/webhook', [CrmWhatsAppController::class, 'handleWebhook']);
 Route::match(['get', 'post'], '/webhook/whatsapp', [CrmWhatsAppController::class, 'handleWebhook']);
+
+// Gupshup Template Send API Endpoint
+Route::post('/v1/whatsapp/send/template', [CrmWhatsAppController::class, 'sendTemplateMessage']);
+Route::post('/v1/whatsapp/send', [CrmWhatsAppController::class, 'sendMessage']);

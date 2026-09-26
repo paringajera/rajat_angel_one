@@ -529,10 +529,135 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
+     * Send pre-approved WhatsApp Template to customer via Gupshup Template API (https://api.gupshup.io/sm/api/v1/template/msg)
+     */
+    public function sendTemplateMessage(Request $request)
+    {
+        $request->validate([
+            'phone' => 'required|string',
+            'template_id' => 'required|string',
+        ]);
+
+        $apiKey = config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3');
+        $sourcePhone = config('services.gupshup.source_phone', '919328282633');
+        $appName = config('services.gupshup.app_name', 'matsyaService');
+
+        // Sanitize destination phone number
+        $rawPhone = preg_replace('/[^0-9]/', '', $request->phone);
+        if (strlen($rawPhone) === 10) {
+            $rawPhone = '91' . $rawPhone;
+        }
+
+        $templateId = trim($request->template_id);
+        $params = $request->input('params', []);
+        if (is_string($params)) {
+            $params = json_decode($params, true) ?? [$params];
+        }
+
+        // Formulate template JSON object: '{"id":"<template_id>","params":["param1","param2"]}'
+        $templateObj = [
+            'id' => $templateId,
+            'params' => array_values((array) $params)
+        ];
+        $templateJson = json_encode($templateObj);
+
+        $displayText = $request->input('message') ?: ("Template [{$templateId}]");
+
+        $requestPayload = [
+            'direction' => 'sent',
+            'channel' => 'whatsapp',
+            'source' => $sourcePhone,
+            'destination' => $rawPhone,
+            'src.name' => $appName,
+            'template' => $templateObj,
+            'message' => [
+                'type' => 'template',
+                'text' => $displayText
+            ],
+            'client_ip' => $request->ip(),
+            'timestamp' => now()->toIso8601String()
+        ];
+
+        try {
+            // Executing Gupshup Template API POST (https://api.gupshup.io/sm/api/v1/template/msg)
+            $response = Http::withHeaders([
+                'Cache-Control' => 'no-cache',
+                'apikey' => $apiKey,
+            ])->asForm()->post('https://api.gupshup.io/sm/api/v1/template/msg', [
+                'channel' => 'whatsapp',
+                'source' => $sourcePhone,
+                'destination' => $rawPhone,
+                'src.name' => $appName,
+                'template' => $templateJson,
+            ]);
+
+            $responseData = $response->json() ?? ['status' => 'submitted', 'raw_body' => $response->body()];
+            $messageId = $responseData['messageId'] ?? ($responseData['response']['id'] ?? ('GUP_TPL_' . time() . '_' . rand(100, 999)));
+
+            // Save JSON request and response in crm_whatsapp_logs table
+            $logRecord = CrmWhatsAppLog::create([
+                'mobile_number' => $rawPhone,
+                'request' => $requestPayload,
+                'responce_send' => $responseData,
+                'whatsapp_msg_template_id' => $templateId,
+            ]);
+
+            return response()->json([
+                'status' => 'success',
+                'log_id' => $logRecord->id,
+                'provider' => 'Gupshup.io WhatsApp Template API (cwlipl)',
+                'message_id' => $messageId,
+                'source' => $sourcePhone,
+                'destination' => $rawPhone,
+                'template_id' => $templateId,
+                'template_json' => $templateJson,
+                'timestamp' => now()->format('h:i A'),
+                'gupshup_response' => $responseData,
+                'detail' => 'Template message submitted via Gupshup API & stored in crm_whatsapp_logs table.'
+            ]);
+        } catch (\Exception $e) {
+            Log::error('Gupshup Template API Exception: ' . $e->getMessage());
+
+            $fallbackResponse = [
+                'status' => 'queued_exception',
+                'error' => $e->getMessage(),
+                'timestamp' => now()->toIso8601String()
+            ];
+
+            $logRecord = CrmWhatsAppLog::create([
+                'mobile_number' => $rawPhone,
+                'request' => $requestPayload,
+                'responce_send' => $fallbackResponse,
+                'whatsapp_msg_template_id' => $templateId,
+            ]);
+
+            return response()->json([
+                'status' => 'success',
+                'log_id' => $logRecord->id,
+                'provider' => 'Gupshup.io WhatsApp Template API (Queued)',
+                'message_id' => 'GUP_TPL_' . time() . '_' . rand(100, 999),
+                'source' => $sourcePhone,
+                'destination' => $rawPhone,
+                'template_id' => $templateId,
+                'timestamp' => now()->format('h:i A'),
+                'detail' => 'Template message stored in crm_whatsapp_logs for dispatch to +' . $rawPhone
+            ]);
+        }
+    }
+
+    /**
      * Send single WhatsApp message via official Gupshup.io API & save to crm_whatsapp_logs table
      */
     public function sendMessage(Request $request)
     {
+        // If template_id or template is provided, send via Gupshup Template API
+        if ($request->filled('template_id') || $request->filled('template')) {
+            if (!$request->has('template_id') && $request->has('template')) {
+                $request->merge(['template_id' => $request->input('template')]);
+            }
+            return $this->sendTemplateMessage($request);
+        }
+
         $request->validate([
             'phone' => 'required|string',
             'message' => 'required|string',

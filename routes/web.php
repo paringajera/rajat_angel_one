@@ -311,6 +311,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/whatsapp/templates', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getGupshupTemplates'])->name('whatsapp.templates');
         Route::get('/whatsapp/messages/{mobile}', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getMessages'])->name('whatsapp.messages');
         Route::post('/whatsapp/send', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendMessage'])->name('whatsapp.send');
+        Route::post('/whatsapp/template/send', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendTemplateMessage'])->name('whatsapp.send_template');
         Route::post('/whatsapp/broadcast', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendBroadcast'])->name('whatsapp.broadcast');
     });
 
