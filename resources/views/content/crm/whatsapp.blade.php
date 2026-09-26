@@ -202,8 +202,40 @@
       border-radius: 4px;
     }
 
-    .wa-action-toolbar::-webkit-scrollbar {
-      display: none;
+    /* Mobile WhatsApp App Experience (< 768px) */
+    @media (max-width: 767.98px) {
+      .wa-app-card {
+        height: calc(100vh - 105px);
+        border-radius: 0;
+        border: none;
+      }
+
+      .wa-sidebar {
+        width: 100% !important;
+        border-right: none;
+      }
+
+      .wa-main-chat {
+        width: 100% !important;
+        display: none !important;
+      }
+
+      .wa-details-pane {
+        display: none !important;
+      }
+
+      /* Active Mobile Chat View State */
+      .wa-container.show-mobile-chat .wa-sidebar {
+        display: none !important;
+      }
+
+      .wa-container.show-mobile-chat .wa-main-chat {
+        display: flex !important;
+      }
+
+      .wa-bubble {
+        max-width: 85% !important;
+      }
     }
   </style>
 @endsection
@@ -220,7 +252,30 @@
       </span>
     </div>
 
-    <div class="d-flex align-items-center gap-1 flex-nowrap overflow-x-auto py-1 wa-action-toolbar">
+    <!-- Mobile Compact Actions Dropdown (< 576px) -->
+    <div class="d-sm-none dropdown">
+      <button class="btn btn-sm btn-success dropdown-toggle d-flex align-items-center gap-1" type="button"
+        data-bs-toggle="dropdown">
+        <i class="icon-base ri ri-menu-add-line icon-16px"></i> Actions
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end shadow">
+        <li><a class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalDirectMsg"><i
+              class="ri-send-plane-fill text-success me-2"></i> Direct Message</a></li>
+        <li><a class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalBroadcast"><i
+              class="ri-broadcast-line text-info me-2"></i> Broadcast</a></li>
+        <li><a class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalProfile"
+            onclick="loadGupshupProfile()"><i class="ri-user-star-line text-primary me-2"></i> Business Profile</a></li>
+        <li><a class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalTemplateList"
+            onclick="loadGupshupTemplates()"><i class="ri-file-list-3-line text-warning me-2"></i> Templates</a></li>
+        <li><a class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalApiConfig"><i
+              class="ri-key-2-line text-secondary me-2"></i> API Settings</a></li>
+        <li><a class="dropdown-item py-2" onclick="requestNotificationPermission()"><i
+              class="ri-notification-3-line text-warning me-2"></i> Notifications</a></li>
+      </ul>
+    </div>
+
+    <!-- Desktop / Tablet Action Toolbar (>= 576px) -->
+    <div class="d-none d-sm-flex align-items-center gap-1 flex-nowrap overflow-x-auto py-1 wa-action-toolbar">
       <button class="btn btn-sm btn-success text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
         data-bs-target="#modalDirectMsg">
         <i class="icon-base ri ri-send-plane-fill icon-16px"></i> Direct Message
@@ -352,14 +407,17 @@
       <div class="wa-main-chat">
         <!-- Chat Header -->
         <div class="wa-chat-header">
-          <div class="d-flex align-items-center gap-3">
-            <div class="avatar avatar-md">
+          <div class="d-flex align-items-center gap-2 overflow-hidden" style="min-width: 0;">
+            <button class="btn btn-icon btn-text-secondary rounded-circle d-md-none p-0 me-1 flex-shrink-0" onclick="showMobileSidebar()" title="Back to Chat List" style="width:36px; height:36px;">
+              <i class="icon-base ri ri-arrow-left-line icon-22px"></i>
+            </button>
+            <div class="avatar avatar-md flex-shrink-0">
               <span id="activeAvatar"
                 class="avatar-initial rounded-circle {{ $headerBadgeClass }} font-weight-bold">{{ $headerInitials }}</span>
             </div>
-            <div>
-              <h6 id="activeName" class="mb-0 fw-bold">{{ $headerName }}</h6>
-              <small id="activeStatus" class="text-muted"><span class="badge bg-success badge-dot me-1"></span> online |
+            <div class="overflow-hidden" style="min-width: 0;">
+              <h6 id="activeName" class="mb-0 fw-bold text-truncate">{{ $headerName }}</h6>
+              <small id="activeStatus" class="text-muted d-block text-truncate"><span class="badge bg-success badge-dot me-1"></span> online |
                 Code: <strong id="activeCode">{{ $headerCode }}</strong></small>
             </div>
           </div>
@@ -916,8 +974,21 @@
       activeContact = { code: demat, name, phone, type, kyc, aum };
       updateHeaderAndDetails(activeContact);
 
+      // Slide to chat screen on mobile screens
+      const container = document.querySelector('.wa-container');
+      if (container) {
+        container.classList.add('show-mobile-chat');
+      }
+
       // Load chat timeline from crm_whatsapp_logs table!
       loadChatMessagesFromDb(phone);
+    }
+
+    function showMobileSidebar() {
+      const container = document.querySelector('.wa-container');
+      if (container) {
+        container.classList.remove('show-mobile-chat');
+      }
     }
 
     function renderMessageBubbleContent(msg) {
