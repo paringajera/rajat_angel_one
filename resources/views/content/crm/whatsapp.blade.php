@@ -7,15 +7,18 @@
     /* Lock layout height to viewport & eliminate full-page scroll */
     html, body {
       overflow: hidden !important;
+      height: 100% !important;
     }
 
     .content-wrapper {
       padding-bottom: 0 !important;
       overflow: hidden !important;
+      height: 100% !important;
     }
 
     .wa-app-card {
       height: calc(100vh - 128px);
+      height: calc(100dvh - 128px);
       border: 1px solid #e9edef;
       border-radius: 12px;
       overflow: hidden;
@@ -41,6 +44,7 @@
       flex-direction: column;
       min-height: 0;
       height: 100%;
+      flex-shrink: 0;
     }
 
     .wa-sidebar-header {
@@ -53,6 +57,27 @@
       background: #f0f2f5;
       padding: 8px 12px;
       border-bottom: 1px solid #e9edef;
+    }
+
+    .wa-action-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      white-space: nowrap;
+      max-width: 100%;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+
+    .wa-action-toolbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .wa-action-toolbar .btn {
+      flex-shrink: 0 !important;
+      white-space: nowrap !important;
     }
 
     .wa-chat-list {
@@ -171,6 +196,7 @@
       align-items: center;
       justify-content: center;
       border: none;
+      flex-shrink: 0;
       transition: background 0.2s;
     }
 
@@ -202,12 +228,14 @@
       border-radius: 4px;
     }
 
-    /* Mobile WhatsApp App Experience (< 768px) */
-    @media (max-width: 767.98px) {
+    /* Native Mobile WhatsApp App Experience (< 992px) */
+    @media (max-width: 991.98px) {
       .wa-app-card {
-        height: calc(100vh - 105px);
+        height: calc(100vh - 85px) !important;
+        height: calc(100dvh - 85px) !important;
         border-radius: 0;
         border: none;
+        box-shadow: none;
       }
 
       .wa-sidebar {
@@ -231,10 +259,23 @@
 
       .wa-container.show-mobile-chat .wa-main-chat {
         display: flex !important;
+        width: 100% !important;
       }
 
       .wa-bubble {
-        max-width: 85% !important;
+        max-width: 88% !important;
+      }
+
+      .wa-timeline {
+        padding: 12px 14px;
+      }
+
+      .wa-chat-header {
+        padding: 8px 12px;
+      }
+
+      .wa-input-footer {
+        padding: 8px 10px;
       }
     }
   </style>
@@ -247,56 +288,34 @@
       <h5 class="fw-bold mb-0 d-flex align-items-center gap-2 text-dark" style="font-size: 1.15rem;">
         <i class="icon-base ri ri-whatsapp-line text-success icon-24px"></i> Matsya WhatsApp Web
       </h5>
-      <span class="badge bg-label-success rounded-pill px-2 py-1 fs-tiny d-none d-sm-inline-flex align-items-center">
+      <span class="badge bg-label-success rounded-pill px-2 py-1 fs-tiny d-none d-md-inline-flex align-items-center">
         <i class="ri-checkbox-circle-fill text-success me-1"></i> Connected
       </span>
     </div>
 
-    <!-- Mobile Compact Actions Dropdown (< 576px) -->
-    <div class="d-sm-none dropdown">
-      <button class="btn btn-sm btn-success dropdown-toggle d-flex align-items-center gap-1" type="button"
-        data-bs-toggle="dropdown">
-        <i class="icon-base ri ri-menu-add-line icon-16px"></i> Actions
-      </button>
-      <ul class="dropdown-menu dropdown-menu-end shadow">
-        <li><a class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalDirectMsg"><i
-              class="ri-send-plane-fill text-success me-2"></i> Direct Message</a></li>
-        <li><a class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalBroadcast"><i
-              class="ri-broadcast-line text-info me-2"></i> Broadcast</a></li>
-        <li><a class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalProfile"
-            onclick="loadGupshupProfile()"><i class="ri-user-star-line text-primary me-2"></i> Business Profile</a></li>
-        <li><a class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalTemplateList"
-            onclick="loadGupshupTemplates()"><i class="ri-file-list-3-line text-warning me-2"></i> Templates</a></li>
-        <li><a class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#modalApiConfig"><i
-              class="ri-key-2-line text-secondary me-2"></i> API Settings</a></li>
-        <li><a class="dropdown-item py-2" onclick="requestNotificationPermission()"><i
-              class="ri-notification-3-line text-warning me-2"></i> Notifications</a></li>
-      </ul>
-    </div>
-
-    <!-- Desktop / Tablet Action Toolbar (>= 576px) -->
-    <div class="d-none d-sm-flex align-items-center gap-1 flex-nowrap overflow-x-auto py-1 wa-action-toolbar">
-      <button class="btn btn-sm btn-success text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
+    <!-- Scrollable Pill Action Toolbar (No text clipping on any mobile browser) -->
+    <div class="wa-action-toolbar py-1">
+      <button class="btn btn-sm btn-success text-nowrap d-inline-flex align-items-center gap-1" data-bs-toggle="modal"
         data-bs-target="#modalDirectMsg">
         <i class="icon-base ri ri-send-plane-fill icon-16px"></i> Direct Message
       </button>
-      <button class="btn btn-sm btn-outline-success text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
+      <button class="btn btn-sm btn-outline-success text-nowrap d-inline-flex align-items-center gap-1" data-bs-toggle="modal"
         data-bs-target="#modalBroadcast">
         <i class="icon-base ri ri-broadcast-line icon-16px"></i> Broadcast
       </button>
-      <button class="btn btn-sm btn-outline-primary text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
+      <button class="btn btn-sm btn-outline-primary text-nowrap d-inline-flex align-items-center gap-1" data-bs-toggle="modal"
         data-bs-target="#modalProfile" onclick="loadGupshupProfile()">
         <i class="icon-base ri ri-user-star-line icon-16px"></i> Profile
       </button>
-      <button class="btn btn-sm btn-outline-info text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
+      <button class="btn btn-sm btn-outline-info text-nowrap d-inline-flex align-items-center gap-1" data-bs-toggle="modal"
         data-bs-target="#modalTemplateList" onclick="loadGupshupTemplates()">
         <i class="icon-base ri ri-file-list-3-line icon-16px"></i> Templates
       </button>
-      <button class="btn btn-sm btn-outline-secondary text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
+      <button class="btn btn-sm btn-outline-secondary text-nowrap d-inline-flex align-items-center gap-1" data-bs-toggle="modal"
         data-bs-target="#modalApiConfig">
         <i class="icon-base ri ri-key-2-line icon-16px"></i> API
       </button>
-      <button class="btn btn-sm btn-outline-warning text-nowrap d-flex align-items-center gap-1" id="btnNotification"
+      <button class="btn btn-sm btn-outline-warning text-nowrap d-inline-flex align-items-center gap-1" id="btnNotification"
         onclick="requestNotificationPermission()">
         <i class="icon-base ri ri-notification-3-line icon-16px"></i> Notifications
       </button>
@@ -408,7 +427,7 @@
         <!-- Chat Header -->
         <div class="wa-chat-header">
           <div class="d-flex align-items-center gap-2 overflow-hidden" style="min-width: 0;">
-            <button class="btn btn-icon btn-text-secondary rounded-circle d-md-none p-0 me-1 flex-shrink-0" onclick="showMobileSidebar()" title="Back to Chat List" style="width:36px; height:36px;">
+            <button class="btn btn-icon btn-text-secondary rounded-circle d-lg-none p-0 me-1 flex-shrink-0" onclick="showMobileSidebar()" title="Back to Chat List" style="width:36px; height:36px;">
               <i class="icon-base ri ri-arrow-left-line icon-22px"></i>
             </button>
             <div class="avatar avatar-md flex-shrink-0">
