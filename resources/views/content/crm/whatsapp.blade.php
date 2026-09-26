@@ -186,6 +186,9 @@
         data-bs-target="#modalApiConfig">
         <i class="icon-base ri ri-key-2-line icon-18px"></i> API Settings
       </button>
+      <button class="btn btn-outline-warning d-flex align-items-center gap-1" id="btnNotification" onclick="requestNotificationPermission()">
+        <i class="icon-base ri ri-notification-3-line icon-18px"></i> Enable Notifications
+      </button>
     </div>
   </div>
 
@@ -1438,6 +1441,79 @@
       if (modal) modal.hide();
     }
 
+    // Set to track message IDs so we only fire desktop notification & audio chime once per new incoming message
+    const seenMsgIds = new Set();
+
+    function updateNotificationBtnUI() {
+      const btn = document.getElementById('btnNotification');
+      if (!btn) return;
+      if ("Notification" in window && Notification.permission === "granted") {
+        btn.className = "btn btn-outline-success d-flex align-items-center gap-1";
+        btn.innerHTML = '<i class="icon-base ri ri-notification-fill icon-18px"></i> Notifications Active';
+      } else if ("Notification" in window && Notification.permission === "denied") {
+        btn.className = "btn btn-outline-secondary d-flex align-items-center gap-1";
+        btn.innerHTML = '<i class="icon-base ri ri-notification-off-line icon-18px"></i> Notifications Blocked';
+      }
+    }
+
+    function requestNotificationPermission() {
+      if (!("Notification" in window)) {
+        alert("Desktop notifications are not supported in this browser.");
+        return;
+      }
+      Notification.requestPermission().then(permission => {
+        updateNotificationBtnUI();
+        if (permission === "granted") {
+          playNotificationChime();
+          new Notification("Matsya WhatsApp CRM", {
+            body: "Desktop notifications enabled! You will be alerted when new incoming WhatsApp messages arrive.",
+            icon: "https://cdn-icons-png.flaticon.com/512/733/733585.png"
+          });
+        }
+      });
+    }
+
+    function playNotificationChime() {
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1); // A5
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.35);
+      } catch(e) {
+        console.log('Audio chime note error:', e);
+      }
+    }
+
+    function fireDesktopNotification(msg, phone) {
+      if ("Notification" in window && Notification.permission === "granted") {
+        const title = `New WhatsApp Message (+${phone})`;
+        const bodyText = msg.text || (msg.media_type ? `[${msg.media_type.toUpperCase()} Attachment]` : 'New WhatsApp message received');
+        const notif = new Notification(title, {
+          body: bodyText,
+          icon: "https://cdn-icons-png.flaticon.com/512/733/733585.png",
+          tag: msg.id,
+          renotify: true
+        });
+        notif.onclick = function() {
+          window.focus();
+        };
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      updateNotificationBtnUI();
+    });
+
     // Auto-refresh active chat timeline every 5 seconds for live WhatsApp incoming messages
     setInterval(() => {
       const activeHeaderPhone = document.getElementById('chatHeaderMobile');
@@ -1450,7 +1526,22 @@
               if (data.status === 'success' && data.messages && data.messages.length) {
                 const timeline = document.getElementById('waTimeline');
                 if (!timeline) return;
-                
+
+                let hasNewIncoming = false;
+                data.messages.forEach(msg => {
+                  if (!seenMsgIds.has(msg.id)) {
+                    if (seenMsgIds.size > 0 && msg.direction === 'received') {
+                      hasNewIncoming = true;
+                      fireDesktopNotification(msg, cleanPhone);
+                    }
+                    seenMsgIds.add(msg.id);
+                  }
+                });
+
+                if (hasNewIncoming) {
+                  playNotificationChime();
+                }
+
                 // Compare existing count to avoid unnecessary DOM reflows if unchanged
                 const existingBubbles = timeline.querySelectorAll('.wa-bubble');
                 if (existingBubbles.length !== data.messages.length) {
