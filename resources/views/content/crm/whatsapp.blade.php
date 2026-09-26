@@ -1168,6 +1168,13 @@
         .then(data => {
           timeline.innerHTML = '';
 
+          if (data.sender_name && activeContact) {
+            if (!activeContact.name || activeContact.name.startsWith('+') || activeContact.name === activeContact.phone) {
+              activeContact.name = data.sender_name;
+              updateHeaderAndDetails(activeContact);
+            }
+          }
+
           if (!data.messages || data.messages.length === 0) {
             timeline.innerHTML = `
                                   <div class="text-center my-4">

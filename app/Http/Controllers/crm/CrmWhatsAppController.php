@@ -198,9 +198,9 @@ class CrmWhatsAppController extends Controller
                 $isCustomName = true;
             } elseif (!empty($webhookSenderName)) {
                 $name = $webhookSenderName;
-                $type = 'Contact';
+                $type = 'WhatsApp';
                 $typeFilter = 'lead';
-                $badgeClass = 'bg-label-info';
+                $badgeClass = 'bg-label-success';
                 $code = 'WA-' . substr($rawPhone, -4);
 
                 $nameParts = array_values(array_filter(explode(' ', trim($webhookSenderName))));
@@ -212,9 +212,9 @@ class CrmWhatsAppController extends Controller
                 $isCustomName = true;
             } else {
                 $name = $formattedPhone;
-                $type = 'Contact';
+                $type = 'WhatsApp';
                 $typeFilter = 'lead';
-                $badgeClass = 'bg-label-secondary';
+                $badgeClass = 'bg-label-success';
                 $code = 'WA-' . substr($rawPhone, -4);
                 $initials = 'WA';
                 $isCustomName = false;
@@ -609,9 +609,9 @@ class CrmWhatsAppController extends Controller
                     $isCustomName = true;
                 } elseif (!empty($webhookSenderName)) {
                     $name = $webhookSenderName;
-                    $type = 'Contact';
+                    $type = 'WhatsApp';
                     $typeFilter = 'lead';
-                    $badgeClass = 'bg-label-info';
+                    $badgeClass = 'bg-label-success';
                     $code = 'WA-' . substr($rawPhone, -4);
 
                     $nameParts = array_values(array_filter(explode(' ', trim($webhookSenderName))));
@@ -623,9 +623,9 @@ class CrmWhatsAppController extends Controller
                     $isCustomName = true;
                 } else {
                     $name = $formattedPhone;
-                    $type = 'Contact';
+                    $type = 'WhatsApp';
                     $typeFilter = 'lead';
-                    $badgeClass = 'bg-label-secondary';
+                    $badgeClass = 'bg-label-success';
                     $code = 'WA-' . substr($rawPhone, -4);
                     $initials = 'WA';
                     $isCustomName = false;
@@ -737,9 +737,19 @@ class CrmWhatsAppController extends Controller
             }
         }
 
+        $webhookSenderName = null;
+        foreach ($logs as $log) {
+            $req = $this->parseJsonData($log->request);
+            $foundSender = $this->extractSenderName($req);
+            if (!empty($foundSender)) {
+                $webhookSenderName = $foundSender;
+            }
+        }
+
         return response()->json([
             'status' => 'success',
             'mobile' => $rawPhone,
+            'sender_name' => $webhookSenderName,
             'messages' => array_values($messages)
         ]);
     }
