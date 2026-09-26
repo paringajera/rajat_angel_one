@@ -144,6 +144,42 @@ class CrmWhatsAppController extends Controller
                 $formattedPhone = '+' . $rawPhone;
             }
 
+            $logsForMobile = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
+                ->latest()
+                ->get();
+
+            $lastSnippet = '';
+            $lastTime = '';
+            $isUnread = false;
+            $webhookSenderName = null;
+
+            foreach ($logsForMobile as $logItem) {
+                $req = $this->parseJsonData($logItem->request);
+
+                if (empty($webhookSenderName)) {
+                    $foundSender = $this->extractSenderName($req);
+                    if (!empty($foundSender)) {
+                        $webhookSenderName = $foundSender;
+                    }
+                }
+
+                $snippetText = $this->extractMessageText($req);
+                $mediaInfo = $this->extractMediaInfo($req);
+
+                if (empty($lastSnippet)) {
+                    if (!empty($snippetText)) {
+                        $lastSnippet = $snippetText;
+                        $lastTime = $logItem->created_at ? $logItem->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
+                        $isUnread = $this->isIncomingPayload($req);
+                    } elseif (!empty($mediaInfo['url'])) {
+                        $typeLabel = ucfirst($mediaInfo['type'] ?: 'Media');
+                        $lastSnippet = ($mediaInfo['type'] === 'image' ? '📷 Photo' : ($mediaInfo['type'] === 'video' ? '🎥 Video' : '📄 ' . $typeLabel));
+                        $lastTime = $logItem->created_at ? $logItem->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
+                        $isUnread = $this->isIncomingPayload($req);
+                    }
+                }
+            }
+
             if ($client) {
                 $name = $client->name ?? 'Client';
                 $type = 'Client';
@@ -160,39 +196,28 @@ class CrmWhatsAppController extends Controller
                 $code = $lead->lead_number ?? ('LEAD-' . $lead->id);
                 $initials = strtoupper(substr($name, 0, 2));
                 $isCustomName = true;
+            } elseif (!empty($webhookSenderName)) {
+                $name = $webhookSenderName;
+                $type = 'Contact';
+                $typeFilter = 'lead';
+                $badgeClass = 'bg-label-info';
+                $code = 'WA-' . substr($rawPhone, -4);
+
+                $nameParts = array_values(array_filter(explode(' ', trim($webhookSenderName))));
+                if (count($nameParts) >= 2) {
+                    $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
+                } else {
+                    $initials = strtoupper(substr($webhookSenderName, 0, 2));
+                }
+                $isCustomName = true;
             } else {
                 $name = $formattedPhone;
-                $type = 'WhatsApp';
+                $type = 'Contact';
                 $typeFilter = 'lead';
-                $badgeClass = 'bg-label-success';
+                $badgeClass = 'bg-label-secondary';
                 $code = 'WA-' . substr($rawPhone, -4);
                 $initials = 'WA';
                 $isCustomName = false;
-            }
-
-            $lastSnippet = 'Click to chat...';
-            $lastTime = '';
-            $isUnread = false;
-
-            $lastSnippet = '';
-            $lastTime = '';
-            $isUnread = false;
-
-            if ($latestLog) {
-                $logsForMobile = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
-                    ->latest()
-                    ->get();
-
-                foreach ($logsForMobile as $logItem) {
-                    $req = $this->parseJsonData($logItem->request);
-                    $snippetText = $this->extractMessageText($req);
-                    if (!empty($snippetText)) {
-                        $lastSnippet = $snippetText;
-                        $lastTime = $logItem->created_at ? $logItem->created_at->format('h:i A') : '';
-                        $isUnread = $this->isIncomingPayload($req);
-                        break;
-                    }
-                }
             }
 
             if (empty($lastSnippet)) {
@@ -457,6 +482,50 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
+     * Extract sender display name from incoming webhook payload (Gupshup / Meta / Webhook)
+     */
+    private function extractSenderName($req)
+    {
+        if (empty($req) || !is_array($req)) {
+            return null;
+        }
+
+        // 1. Gupshup v2: $req['payload']['sender']['name']
+        if (!empty($req['payload']['sender']['name']) && is_string($req['payload']['sender']['name'])) {
+            $senderName = trim($req['payload']['sender']['name']);
+            if (!empty($senderName) && !preg_match('/^[0-9\+\s\-]+$/', $senderName)) {
+                return $senderName;
+            }
+        }
+
+        // 2. Gupshup direct: $req['sender']['name']
+        if (!empty($req['sender']['name']) && is_string($req['sender']['name'])) {
+            $senderName = trim($req['sender']['name']);
+            if (!empty($senderName) && !preg_match('/^[0-9\+\s\-]+$/', $senderName)) {
+                return $senderName;
+            }
+        }
+
+        // 3. Meta v3: entry[0].changes[0].value.contacts[0].profile.name
+        if (!empty($req['entry'][0]['changes'][0]['value']['contacts'][0]['profile']['name'])) {
+            $metaName = trim($req['entry'][0]['changes'][0]['value']['contacts'][0]['profile']['name']);
+            if (!empty($metaName) && !preg_match('/^[0-9\+\s\-]+$/', $metaName)) {
+                return $metaName;
+            }
+        }
+
+        // 4. Direct name / sender_name property
+        if (!empty($req['sender_name']) && is_string($req['sender_name'])) {
+            $name = trim($req['sender_name']);
+            if (!empty($name) && !preg_match('/^[0-9\+\s\-]+$/', $name)) {
+                return $name;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Private helper to extract conversations list from database
      */
     private function getConversationsList()
@@ -485,6 +554,43 @@ class CrmWhatsAppController extends Controller
                 $client = CrmClient::where('mobile', 'like', '%' . $searchPattern)->first();
                 $lead = CrmLead::where('mobile', 'like', '%' . $searchPattern)->first();
 
+                // Extract latest message text snippet & sender name from logs
+                $logsForMobile = CrmWhatsAppLog::where('mobile_number', $item->mobile_number)
+                    ->latest()
+                    ->get();
+
+                $lastSnippet = '';
+                $lastTime = '';
+                $isUnread = false;
+                $webhookSenderName = null;
+
+                foreach ($logsForMobile as $log) {
+                    $req = $this->parseJsonData($log->request);
+
+                    if (empty($webhookSenderName)) {
+                        $foundSender = $this->extractSenderName($req);
+                        if (!empty($foundSender)) {
+                            $webhookSenderName = $foundSender;
+                        }
+                    }
+
+                    $snippetText = $this->extractMessageText($req);
+                    $mediaInfo = $this->extractMediaInfo($req);
+
+                    if (empty($lastSnippet)) {
+                        if (!empty($snippetText)) {
+                            $lastSnippet = $snippetText;
+                            $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
+                            $isUnread = $this->isIncomingPayload($req);
+                        } elseif (!empty($mediaInfo['url'])) {
+                            $typeLabel = ucfirst($mediaInfo['type'] ?: 'Media');
+                            $lastSnippet = ($mediaInfo['type'] === 'image' ? '📷 Photo' : ($mediaInfo['type'] === 'video' ? '🎥 Video' : '📄 ' . $typeLabel));
+                            $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
+                            $isUnread = $this->isIncomingPayload($req);
+                        }
+                    }
+                }
+
                 if ($client) {
                     $name = $client->name ?? 'Client';
                     $type = 'Client';
@@ -501,42 +607,28 @@ class CrmWhatsAppController extends Controller
                     $code = $lead->lead_number ?? ('LEAD-' . $lead->id);
                     $initials = strtoupper(substr($name, 0, 2));
                     $isCustomName = true;
+                } elseif (!empty($webhookSenderName)) {
+                    $name = $webhookSenderName;
+                    $type = 'Contact';
+                    $typeFilter = 'lead';
+                    $badgeClass = 'bg-label-info';
+                    $code = 'WA-' . substr($rawPhone, -4);
+
+                    $nameParts = array_values(array_filter(explode(' ', trim($webhookSenderName))));
+                    if (count($nameParts) >= 2) {
+                        $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
+                    } else {
+                        $initials = strtoupper(substr($webhookSenderName, 0, 2));
+                    }
+                    $isCustomName = true;
                 } else {
                     $name = $formattedPhone;
-                    $type = 'WhatsApp';
+                    $type = 'Contact';
                     $typeFilter = 'lead';
-                    $badgeClass = 'bg-label-success';
+                    $badgeClass = 'bg-label-secondary';
                     $code = 'WA-' . substr($rawPhone, -4);
                     $initials = 'WA';
                     $isCustomName = false;
-                }
-
-                // Extract latest message text snippet
-                $logsForMobile = CrmWhatsAppLog::where('mobile_number', $item->mobile_number)
-                    ->latest()
-                    ->get();
-
-                $lastSnippet = '';
-                $lastTime = '';
-                $isUnread = false;
-
-                foreach ($logsForMobile as $log) {
-                    $req = $this->parseJsonData($log->request);
-                    $snippetText = $this->extractMessageText($req);
-                    $mediaInfo = $this->extractMediaInfo($req);
-
-                    if (!empty($snippetText)) {
-                        $lastSnippet = $snippetText;
-                        $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
-                        $isUnread = $this->isIncomingPayload($req);
-                        break;
-                    } elseif (!empty($mediaInfo['url'])) {
-                        $typeLabel = ucfirst($mediaInfo['type'] ?: 'Media');
-                        $lastSnippet = ($mediaInfo['type'] === 'image' ? '📷 Photo' : ($mediaInfo['type'] === 'video' ? '🎥 Video' : '📄 ' . $typeLabel));
-                        $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
-                        $isUnread = $this->isIncomingPayload($req);
-                        break;
-                    }
                 }
 
                 if (empty($lastSnippet)) {

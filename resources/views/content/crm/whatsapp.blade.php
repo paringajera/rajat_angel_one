@@ -5,7 +5,8 @@
 @section('page-style')
   <style>
     /* Lock layout height to viewport & eliminate full-page scroll */
-    html, body {
+    html,
+    body {
       overflow: hidden !important;
       height: 100% !important;
     }
@@ -319,24 +320,24 @@
         data-bs-target="#modalDirectMsg">
         <i class="icon-base ri ri-send-plane-fill icon-16px"></i> Direct Message
       </button>
-      <button class="btn btn-sm btn-outline-success text-nowrap d-inline-flex align-items-center gap-1" data-bs-toggle="modal"
-        data-bs-target="#modalBroadcast">
+      <button class="btn btn-sm btn-outline-success text-nowrap d-inline-flex align-items-center gap-1"
+        data-bs-toggle="modal" data-bs-target="#modalBroadcast">
         <i class="icon-base ri ri-broadcast-line icon-16px"></i> Broadcast
       </button>
-      <button class="btn btn-sm btn-outline-primary text-nowrap d-inline-flex align-items-center gap-1" data-bs-toggle="modal"
-        data-bs-target="#modalProfile" onclick="loadGupshupProfile()">
+      <button class="btn btn-sm btn-outline-primary text-nowrap d-inline-flex align-items-center gap-1"
+        data-bs-toggle="modal" data-bs-target="#modalProfile" onclick="loadGupshupProfile()">
         <i class="icon-base ri ri-user-star-line icon-16px"></i> Profile
       </button>
-      <button class="btn btn-sm btn-outline-info text-nowrap d-inline-flex align-items-center gap-1" data-bs-toggle="modal"
-        data-bs-target="#modalTemplateList" onclick="loadGupshupTemplates()">
+      <button class="btn btn-sm btn-outline-info text-nowrap d-inline-flex align-items-center gap-1"
+        data-bs-toggle="modal" data-bs-target="#modalTemplateList" onclick="loadGupshupTemplates()">
         <i class="icon-base ri ri-file-list-3-line icon-16px"></i> Templates
       </button>
-      <button class="btn btn-sm btn-outline-secondary text-nowrap d-inline-flex align-items-center gap-1" data-bs-toggle="modal"
-        data-bs-target="#modalApiConfig">
+      <button class="btn btn-sm btn-outline-secondary text-nowrap d-inline-flex align-items-center gap-1"
+        data-bs-toggle="modal" data-bs-target="#modalApiConfig">
         <i class="icon-base ri ri-key-2-line icon-16px"></i> API
       </button>
-      <button class="btn btn-sm btn-outline-warning text-nowrap d-inline-flex align-items-center gap-1" id="btnNotification"
-        onclick="requestNotificationPermission()">
+      <button class="btn btn-sm btn-outline-warning text-nowrap d-inline-flex align-items-center gap-1"
+        id="btnNotification" onclick="requestNotificationPermission()">
         <i class="icon-base ri ri-notification-3-line icon-16px"></i> Notifications
       </button>
     </div>
@@ -421,7 +422,7 @@
               <i class="ri-chat-delete-line icon-32px text-secondary d-block mb-2"></i>
               <p class="mb-1 fw-semibold">No message logs in database</p>
               <small class="d-block mb-3 text-muted">Send a direct message to create an entry in
-                <code>crm_whatsapp_logs</code>.</small>
+                <code></code>.</small>
               <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#modalDirectMsg">
                 <i class="ri-send-plane-fill me-1"></i> Send First WhatsApp Message
               </button>
@@ -447,16 +448,18 @@
         <!-- Chat Header -->
         <div class="wa-chat-header">
           <div class="d-flex align-items-center gap-2 overflow-hidden flex-grow-1" style="min-width: 0;">
-            <button class="btn btn-icon btn-text-secondary rounded-circle d-lg-none p-0 flex-shrink-0" onclick="showMobileSidebar()" title="Back to Chat List" style="width:34px; height:34px;">
+            <button class="btn btn-icon btn-text-secondary rounded-circle d-lg-none p-0 flex-shrink-0"
+              onclick="showMobileSidebar()" title="Back to Chat List" style="width:34px; height:34px;">
               <i class="icon-base ri ri-arrow-left-line icon-20px"></i>
             </button>
             <div class="avatar avatar-md flex-shrink-0" style="width:36px; height:36px;">
-              <span id="activeAvatar"
-                class="avatar-initial rounded-circle {{ $headerBadgeClass }} font-weight-bold" style="font-size:0.85rem;">{{ $headerInitials }}</span>
+              <span id="activeAvatar" class="avatar-initial rounded-circle {{ $headerBadgeClass }} font-weight-bold"
+                style="font-size:0.85rem;">{{ $headerInitials }}</span>
             </div>
             <div class="overflow-hidden flex-grow-1" style="min-width: 0;">
               <h6 id="activeName" class="mb-0 fw-bold text-truncate" style="font-size:0.92rem;">{{ $headerName }}</h6>
-              <small id="activeStatus" class="text-muted d-block text-truncate" style="font-size:0.75rem;"><span class="badge bg-success badge-dot me-1"></span> online |
+              <small id="activeStatus" class="text-muted d-block text-truncate" style="font-size:0.75rem;"><span
+                  class="badge bg-success badge-dot me-1"></span> online |
                 Code: <strong id="activeCode">{{ $headerCode }}</strong></small>
             </div>
           </div>
@@ -464,8 +467,8 @@
           <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-1">
             <!-- Quick Template Selector -->
             <div class="dropdown">
-              <button class="btn btn-sm btn-outline-success dropdown-toggle d-flex align-items-center gap-1 px-2 py-1" type="button"
-                data-bs-toggle="dropdown" style="font-size: 0.82rem; white-space: nowrap;">
+              <button class="btn btn-sm btn-outline-success dropdown-toggle d-flex align-items-center gap-1 px-2 py-1"
+                type="button" data-bs-toggle="dropdown" style="font-size: 0.82rem; white-space: nowrap;">
                 <i class="icon-base ri ri-file-text-line"></i> <span class="d-none d-sm-inline">Templates</span>
               </button>
               <ul class="dropdown-menu dropdown-menu-end shadow">
@@ -484,8 +487,10 @@
             </div>
 
             <!-- Compact Demat Link Button -->
-            <button class="btn btn-sm btn-primary d-flex align-items-center gap-1 px-2 py-1" onclick="sendDematLink()" style="font-size: 0.82rem; white-space: nowrap;" title="Send Demat Account Opening Link">
-              <i class="icon-base ri ri-link-m"></i> <span class="d-none d-sm-inline">Demat Link</span><span class="d-sm-none">Link</span>
+            <button class="btn btn-sm btn-primary d-flex align-items-center gap-1 px-2 py-1" onclick="sendDematLink()"
+              style="font-size: 0.82rem; white-space: nowrap;" title="Send Demat Account Opening Link">
+              <i class="icon-base ri ri-link-m"></i> <span class="d-none d-sm-inline">Demat Link</span><span
+                class="d-sm-none">Link</span>
             </button>
 
             <i class="icon-base ri ri-user-search-line icon-18px text-secondary cursor-pointer ms-1 d-none d-md-inline-block"
@@ -497,7 +502,7 @@
         <div class="wa-timeline" id="waTimeline">
           <div class="text-center my-4 text-muted">
             <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
-            Loading chat history from crm_whatsapp_logs table...
+            Loading chat history ...
           </div>
         </div>
 
@@ -591,11 +596,11 @@
         <hr class="my-3">
 
         <!-- <h6 class="fw-bold mb-3">Gupshup.io WhatsApp Integration</h6>
-                  <div class="alert alert-success py-2 px-3 mb-3" style="font-size:0.85rem">
-                    <i class="ri-checkbox-circle-fill me-1"></i> Gupshup.io WhatsApp API Active<br>
-                    <small class="d-block mt-1 text-muted">API Key: <code>sk_2481...74f3</code></small>
-                    <small class="d-block text-muted">Sender Phone: <code>{{ $gupshupConfig['source_phone'] ?? '919328282633' }}</code></small>
-                  </div> -->
+                            <div class="alert alert-success py-2 px-3 mb-3" style="font-size:0.85rem">
+                              <i class="ri-checkbox-circle-fill me-1"></i> Gupshup.io WhatsApp API Active<br>
+                              <small class="d-block mt-1 text-muted">API Key: <code>sk_2481...74f3</code></small>
+                              <small class="d-block text-muted">Sender Phone: <code>{{ $gupshupConfig['source_phone'] ?? '919328282633' }}</code></small>
+                            </div> -->
         <div class="d-grid gap-2">
           <a href="{{ route('crm.clients.index') }}" class="btn btn-sm btn-outline-primary">
             <i class="ri-user-search-line me-1"></i> Open Full Client 360°
@@ -1004,11 +1009,22 @@
 
       if (detailName) detailName.innerText = contact.name || contact.phone;
       if (detailCode) detailCode.innerText = contact.code || 'N/A';
-      if (detailMobile) detailMobile.innerText = contact.phone || '';
+      if (detailMobile) {
+        if (contact.name && (contact.name === contact.phone || contact.name.replace(/[^0-9]/g, '') === contact.phone.replace(/[^0-9]/g, ''))) {
+          detailMobile.innerText = '';
+          detailMobile.style.display = 'none';
+        } else {
+          detailMobile.innerText = contact.phone || '';
+          detailMobile.style.display = 'block';
+        }
+      }
       if (detailAvatar) detailAvatar.innerText = initials;
       if (detailAum) detailAum.innerText = contact.aum || 'N/A';
       if (detailKyc) detailKyc.innerText = contact.kyc || 'Pending';
-      if (detailBadge) detailBadge.innerText = (contact.type ? contact.type.toUpperCase() : 'CONTACT');
+      if (detailBadge) {
+        const rawType = (contact.type || 'CONTACT').toUpperCase();
+        detailBadge.innerText = (rawType === 'WHATSAPP') ? 'CONTACT' : rawType;
+      }
     }
 
     function selectChat(code, name, demat, phone, type, kyc, aum) {
@@ -1063,8 +1079,8 @@
       // Always strip out raw media URL tags & raw URLs from message text
       if (text) {
         text = text.replace(/\[Media\/Document\]:\s*https?:\/\/[^\s]+/gi, '')
-                   .replace(/\[(Image|Document|Video|Audio|File)\]:\s*https?:\/\/[^\s]+/gi, '')
-                   .trim();
+          .replace(/\[(Image|Document|Video|Audio|File)\]:\s*https?:\/\/[^\s]+/gi, '')
+          .trim();
         if (mediaUrl) {
           text = text.replace(mediaUrl, '').trim();
         }
@@ -1089,45 +1105,45 @@
       if (mediaUrl) {
         if (mediaType === 'image') {
           mediaHtml = `
-            <div class="wa-media-preview mb-2 text-center">
-              <a href="${mediaUrl}" target="_blank" rel="noopener noreferrer" class="d-inline-block position-relative">
-                <img src="${mediaUrl}" class="img-fluid rounded border shadow-sm" style="max-height: 260px; max-width: 100%; object-fit: cover; cursor: pointer;" alt="WhatsApp Image" onerror="this.onerror=null; this.parentNode.innerHTML='<div class=\\'p-2 bg-light border rounded d-flex align-items-center\\'><i class=\\'ri-image-line me-2 text-primary ri-xl\\'></i><span class=\\'text-primary fw-medium text-decoration-underline\\'>View Image Attachment</span></div>';">
-              </a>
-            </div>
-          `;
+                      <div class="wa-media-preview mb-2 text-center">
+                        <a href="${mediaUrl}" target="_blank" rel="noopener noreferrer" class="d-inline-block position-relative">
+                          <img src="${mediaUrl}" class="img-fluid rounded border shadow-sm" style="max-height: 260px; max-width: 100%; object-fit: cover; cursor: pointer;" alt="WhatsApp Image" onerror="this.onerror=null; this.parentNode.innerHTML='<div class=\\'p-2 bg-light border rounded d-flex align-items-center\\'><i class=\\'ri-image-line me-2 text-primary ri-xl\\'></i><span class=\\'text-primary fw-medium text-decoration-underline\\'>View Image Attachment</span></div>';">
+                        </a>
+                      </div>
+                    `;
         } else if (mediaType === 'video') {
           mediaHtml = `
-            <div class="wa-media-preview mb-2">
-              <video controls class="rounded border w-100" style="max-height: 250px;">
-                <source src="${mediaUrl}">
-                Your browser does not support video. <a href="${mediaUrl}" target="_blank">Download Video</a>
-              </video>
-            </div>
-          `;
+                      <div class="wa-media-preview mb-2">
+                        <video controls class="rounded border w-100" style="max-height: 250px;">
+                          <source src="${mediaUrl}">
+                          Your browser does not support video. <a href="${mediaUrl}" target="_blank">Download Video</a>
+                        </video>
+                      </div>
+                    `;
         } else if (mediaType === 'audio') {
           mediaHtml = `
-            <div class="wa-media-preview mb-2">
-              <audio controls style="max-width: 100%;">
-                <source src="${mediaUrl}">
-              </audio>
-            </div>
-          `;
+                      <div class="wa-media-preview mb-2">
+                        <audio controls style="max-width: 100%;">
+                          <source src="${mediaUrl}">
+                        </audio>
+                      </div>
+                    `;
         } else {
           const docName = filename || (mediaUrl.split('/').pop().split('?')[0] || 'WhatsApp Document');
           mediaHtml = `
-            <div class="wa-doc-card d-flex align-items-center p-2 rounded bg-white bg-opacity-75 border shadow-sm mb-2" style="max-width: 320px;">
-              <div class="avatar avatar-sm me-2 bg-label-primary rounded d-flex align-items-center justify-content-center">
-                <i class="ri-file-text-line ri-xl"></i>
-              </div>
-              <div class="flex-grow-1 text-truncate me-2">
-                <span class="fw-semibold text-dark d-block text-truncate" style="font-size: 0.85rem;">${escapeHtml(docName)}</span>
-                <small class="text-muted" style="font-size: 0.75rem;">Attachment File</small>
-              </div>
-              <a href="${mediaUrl}" target="_blank" rel="noopener noreferrer" download class="btn btn-sm btn-icon btn-primary rounded-circle shadow-sm" title="View / Download Document">
-                <i class="ri-download-2-line"></i>
-              </a>
-            </div>
-          `;
+                      <div class="wa-doc-card d-flex align-items-center p-2 rounded bg-white bg-opacity-75 border shadow-sm mb-2" style="max-width: 320px;">
+                        <div class="avatar avatar-sm me-2 bg-label-primary rounded d-flex align-items-center justify-content-center">
+                          <i class="ri-file-text-line ri-xl"></i>
+                        </div>
+                        <div class="flex-grow-1 text-truncate me-2">
+                          <span class="fw-semibold text-dark d-block text-truncate" style="font-size: 0.85rem;">${escapeHtml(docName)}</span>
+                          <small class="text-muted" style="font-size: 0.75rem;">Attachment File</small>
+                        </div>
+                        <a href="${mediaUrl}" target="_blank" rel="noopener noreferrer" download class="btn btn-sm btn-icon btn-primary rounded-circle shadow-sm" title="View / Download Document">
+                          <i class="ri-download-2-line"></i>
+                        </a>
+                      </div>
+                    `;
         }
       }
 
@@ -1139,11 +1155,11 @@
     function loadChatMessagesFromDb(phone) {
       const timeline = document.getElementById('waTimeline');
       timeline.innerHTML = `
-                  <div class="text-center my-4 text-muted">
-                    <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
-                    Loading chat history from crm_whatsapp_logs table...
-                  </div>
-                `;
+                            <div class="text-center my-4 text-muted">
+                              <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+                              Loading chat history ...
+                            </div>
+                          `;
 
       const cleanPhone = phone.replace(/[^0-9]/g, '');
 
@@ -1154,12 +1170,12 @@
 
           if (!data.messages || data.messages.length === 0) {
             timeline.innerHTML = `
-                        <div class="text-center my-4">
-                          <span class="badge bg-white text-secondary shadow-sm px-3 py-2 rounded-pill">
-                            No previous messages found in database for +${cleanPhone}. Send a message below to start logging.
-                          </span>
-                        </div>
-                      `;
+                                  <div class="text-center my-4">
+                                    <span class="badge bg-white text-secondary shadow-sm px-3 py-2 rounded-pill">
+                                      No previous messages found in database for +${cleanPhone}. Send a message below to start logging.
+                                    </span>
+                                  </div>
+                                `;
             return;
           }
 
@@ -1186,10 +1202,10 @@
         .catch(err => {
           console.error('Error fetching logs for chat UI:', err);
           timeline.innerHTML = `
-                      <div class="text-center my-4 text-danger">
-                        <i class="ri-error-warning-line me-1"></i> Failed to load message log entries from crm_whatsapp_logs.
-                      </div>
-                    `;
+                                <div class="text-center my-4 text-danger">
+                                  <i class="ri-error-warning-line me-1"></i> Failed to load message log .
+                                </div>
+                              `;
         });
     }
 
@@ -1221,7 +1237,7 @@
           const icon = document.getElementById('icon_' + msgId);
           if (icon) {
             icon.className = 'ri-check-double-line text-primary';
-            icon.title = 'Saved to crm_whatsapp_logs (ID: #' + (data.log_id || 'OK') + ')';
+            icon.title = 'Saved to  (ID: #' + (data.log_id || 'OK') + ')';
           }
           // Re-query database table to sync exact timeline state
           setTimeout(() => {
@@ -1331,23 +1347,23 @@
 
       newChatItem.setAttribute('onclick', `selectChat('${clientCode}', '${name}', '${clientCode}', '${formattedPhone}', 'lead', 'Pending', '₹0')`);
       newChatItem.innerHTML = `
-                  <div class="d-flex align-items-center gap-3 overflow-hidden">
-                    <div class="avatar avatar-md flex-shrink-0">
-                      <span class="avatar-initial rounded-circle bg-label-success">${initials}</span>
-                    </div>
-                    <div class="overflow-hidden">
-                      <div class="d-flex align-items-center gap-2">
-                        <h6 class="mb-0 text-truncate fw-semibold">${name}</h6>
-                        <span class="badge bg-label-success fs-tiny">Single</span>
-                      </div>
-                      <p class="mb-0 text-truncate text-muted small">${text}</p>
-                    </div>
-                  </div>
-                  <div class="text-end flex-shrink-0 ms-2">
-                    <small class="text-muted d-block mb-1">Just Now</small>
-                    <i class="icon-base ri ri-check-line text-muted icon-16px"></i>
-                  </div>
-                `;
+                            <div class="d-flex align-items-center gap-3 overflow-hidden">
+                              <div class="avatar avatar-md flex-shrink-0">
+                                <span class="avatar-initial rounded-circle bg-label-success">${initials}</span>
+                              </div>
+                              <div class="overflow-hidden">
+                                <div class="d-flex align-items-center gap-2">
+                                  <h6 class="mb-0 text-truncate fw-semibold">${name}</h6>
+                                  <span class="badge bg-label-success fs-tiny">Single</span>
+                                </div>
+                                <p class="mb-0 text-truncate text-muted small">${text}</p>
+                              </div>
+                            </div>
+                            <div class="text-end flex-shrink-0 ms-2">
+                              <small class="text-muted d-block mb-1">Just Now</small>
+                              <i class="icon-base ri ri-check-line text-muted icon-16px"></i>
+                            </div>
+                          `;
 
       document.querySelectorAll('.wa-chat-item').forEach(el => el.classList.remove('active'));
       chatList.insertBefore(newChatItem, chatList.firstChild);
@@ -1403,11 +1419,11 @@
     function fetchDbSearch(query) {
       const chatList = document.getElementById('waChatList');
       chatList.innerHTML = `
-                  <div class="text-center p-4 text-muted">
-                    <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
-                    Searching database...
-                  </div>
-                `;
+                            <div class="text-center p-4 text-muted">
+                              <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
+                              Searching database...
+                            </div>
+                          `;
 
       fetch("{{ route('crm.whatsapp.search') }}?q=" + encodeURIComponent(query))
         .then(res => res.json())
@@ -1416,12 +1432,12 @@
 
           if (!data.conversations || data.conversations.length === 0) {
             chatList.innerHTML = `
-                        <div class="text-center p-4 text-muted">
-                          <i class="ri-user-search-line icon-32px text-secondary d-block mb-2"></i>
-                          <p class="mb-1 fw-semibold">No results found in database</p>
-                          <small class="text-muted">No records in crm_whatsapp_logs, crm_clients, or crm_leads matched "${escapeHtml(query)}"</small>
-                        </div>
-                      `;
+                                  <div class="text-center p-4 text-muted">
+                                    <i class="ri-user-search-line icon-32px text-secondary d-block mb-2"></i>
+                                    <p class="mb-1 fw-semibold">No results found in database</p>
+                                    <small class="text-muted">No records in , matched "${escapeHtml(query)}"</small>
+                                  </div>
+                                `;
             return;
           }
 
@@ -1441,24 +1457,24 @@
             const customSub = conv.is_custom_name ? `<small class="text-muted d-block font-monospace mb-1" style="font-size: 0.78rem;">${escapeHtml(conv.mobile)}</small>` : '';
 
             item.innerHTML = `
-                        <div class="d-flex align-items-center gap-3 overflow-hidden" style="min-width: 0;">
-                          <div class="avatar avatar-md flex-shrink-0">
-                            <span class="avatar-initial rounded-circle ${conv.badge_class} font-weight-bold">${escapeHtml(conv.initials)}</span>
-                          </div>
-                          <div class="overflow-hidden" style="min-width: 0;">
-                            <div class="d-flex align-items-center gap-2 mb-1">
-                              <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">${escapeHtml(conv.name)}</h6>
-                              <span class="badge ${conv.badge_class} fs-tiny flex-shrink-0">${escapeHtml(conv.type)}</span>
-                            </div>
-                            ${customSub}
-                            <p class="mb-0 text-truncate text-muted small">${escapeHtml(conv.last_msg_snippet)}</p>
-                          </div>
-                        </div>
-                        <div class="text-end flex-shrink-0 ms-2">
-                          <small class="text-muted d-block mb-1" style="font-size: 0.72rem;">${escapeHtml(conv.last_msg_time || 'Just now')}</small>
-                          ${checkOrBadge}
-                        </div>
-                      `;
+                                  <div class="d-flex align-items-center gap-3 overflow-hidden" style="min-width: 0;">
+                                    <div class="avatar avatar-md flex-shrink-0">
+                                      <span class="avatar-initial rounded-circle ${conv.badge_class} font-weight-bold">${escapeHtml(conv.initials)}</span>
+                                    </div>
+                                    <div class="overflow-hidden" style="min-width: 0;">
+                                      <div class="d-flex align-items-center gap-2 mb-1">
+                                        <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">${escapeHtml(conv.name)}</h6>
+                                        <span class="badge ${conv.badge_class} fs-tiny flex-shrink-0">${escapeHtml(conv.type)}</span>
+                                      </div>
+                                      ${customSub}
+                                      <p class="mb-0 text-truncate text-muted small">${escapeHtml(conv.last_msg_snippet)}</p>
+                                    </div>
+                                  </div>
+                                  <div class="text-end flex-shrink-0 ms-2">
+                                    <small class="text-muted d-block mb-1" style="font-size: 0.72rem;">${escapeHtml(conv.last_msg_time || 'Just now')}</small>
+                                    ${checkOrBadge}
+                                  </div>
+                                `;
 
             chatList.appendChild(item);
           });
@@ -1574,25 +1590,25 @@
           .replace(/{aum}/g, '<span class="badge bg-label-success">{aum}</span>');
 
         col.innerHTML = `
-                    <div class="card h-100 border shadow-none">
-                      <div class="card-header pb-2 d-flex justify-content-between align-items-center bg-light">
-                        <h6 class="mb-0 fw-bold text-truncate" style="max-width: 70%;">${escapeHtml(t.title || t.elementName || 'WhatsApp Template')}</h6>
-                        <span class="badge bg-success fs-tiny"><i class="ri-checkbox-circle-fill me-1"></i> ${t.status || 'APPROVED'}</span>
-                      </div>
-                      <div class="card-body py-3">
-                        <div class="d-flex justify-content-between mb-2">
-                          <span class="badge bg-label-secondary fs-tiny">${escapeHtml(t.category || 'General')}</span>
-                          <small class="text-muted font-monospace">${escapeHtml(t.elementName || t.id)}</small>
-                        </div>
-                        <div class="p-2 rounded bg-body font-monospace text-dark mb-3" style="font-size:0.82rem; white-space:pre-wrap; border:1px solid #e2e8f0;">${formattedPreview}</div>
-                      </div>
-                      <div class="card-footer pt-0 border-0 text-end">
-                        <button class="btn btn-sm btn-primary w-100" onclick="useTemplateFromModal(\`${rawText.replace(/`/g, '\\`')}\`)">
-                          <i class="ri-send-plane-fill me-1"></i> Use Template in Active Chat
-                        </button>
-                      </div>
-                    </div>
-                  `;
+                              <div class="card h-100 border shadow-none">
+                                <div class="card-header pb-2 d-flex justify-content-between align-items-center bg-light">
+                                  <h6 class="mb-0 fw-bold text-truncate" style="max-width: 70%;">${escapeHtml(t.title || t.elementName || 'WhatsApp Template')}</h6>
+                                  <span class="badge bg-success fs-tiny"><i class="ri-checkbox-circle-fill me-1"></i> ${t.status || 'APPROVED'}</span>
+                                </div>
+                                <div class="card-body py-3">
+                                  <div class="d-flex justify-content-between mb-2">
+                                    <span class="badge bg-label-secondary fs-tiny">${escapeHtml(t.category || 'General')}</span>
+                                    <small class="text-muted font-monospace">${escapeHtml(t.elementName || t.id)}</small>
+                                  </div>
+                                  <div class="p-2 rounded bg-body font-monospace text-dark mb-3" style="font-size:0.82rem; white-space:pre-wrap; border:1px solid #e2e8f0;">${formattedPreview}</div>
+                                </div>
+                                <div class="card-footer pt-0 border-0 text-end">
+                                  <button class="btn btn-sm btn-primary w-100" onclick="useTemplateFromModal(\`${rawText.replace(/`/g, '\\`')}\`)">
+                                    <i class="ri-send-plane-fill me-1"></i> Use Template in Active Chat
+                                  </button>
+                                </div>
+                              </div>
+                            `;
         container.appendChild(col);
       });
     }
@@ -1667,7 +1683,7 @@
         gain.connect(ctx.destination);
         osc.start();
         osc.stop(ctx.currentTime + 0.35);
-      } catch(e) {
+      } catch (e) {
         console.log('Audio chime note error:', e);
       }
     }
@@ -1680,7 +1696,7 @@
           tag: convData ? (convData.raw_mobile || convData.mobile) : 'wa_msg',
           renotify: true
         });
-        notif.onclick = function() {
+        notif.onclick = function () {
           window.focus();
           if (convData) {
             selectChat(convData.code || convData.mobile, convData.name, convData.code || convData.mobile, convData.mobile, (convData.type || 'whatsapp').toLowerCase(), convData.kyc || 'Verified', convData.aum || 'N/A');
