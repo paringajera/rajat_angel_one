@@ -356,6 +356,107 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
+     * Extract media details (url, type, filename, caption) from Gupshup/Meta payload or text
+     */
+    private function extractMediaInfo($req)
+    {
+        $info = [
+            'url' => null,
+            'type' => null,
+            'contentType' => null,
+            'filename' => null,
+            'caption' => null,
+        ];
+
+        if (empty($req) || !is_array($req)) {
+            return $info;
+        }
+
+        // 1. Gupshup v2 Inbound structure
+        if (isset($req['payload']) && is_array($req['payload'])) {
+            $p = $req['payload'];
+            $type = strtolower($p['type'] ?? '');
+            if (isset($p['payload']) && is_array($p['payload'])) {
+                $inner = $p['payload'];
+                if (!empty($inner['url']) && is_string($inner['url'])) {
+                    $info['url'] = $inner['url'];
+                    $info['contentType'] = $inner['contentType'] ?? ($inner['mimeType'] ?? null);
+                    $info['filename'] = $inner['filename'] ?? ($inner['name'] ?? null);
+                    $info['caption'] = $inner['caption'] ?? ($inner['text'] ?? null);
+
+                    if (in_array($type, ['image', 'photo', 'sticker'])) {
+                        $info['type'] = 'image';
+                    } elseif (in_array($type, ['document', 'file', 'pdf'])) {
+                        $info['type'] = 'document';
+                    } elseif (in_array($type, ['audio', 'voice'])) {
+                        $info['type'] = 'audio';
+                    } elseif (in_array($type, ['video'])) {
+                        $info['type'] = 'video';
+                    } else {
+                        $info['type'] = $this->guessMediaTypeFromUrl($inner['url'], $info['contentType']);
+                    }
+                    return $info;
+                }
+            }
+        }
+
+        // 2. Meta v3 Inbound structure
+        if (isset($req['entry'][0]['changes'][0]['value']['messages'][0])) {
+            $msg = $req['entry'][0]['changes'][0]['value']['messages'][0];
+            $msgType = strtolower($msg['type'] ?? '');
+            if (in_array($msgType, ['image', 'document', 'audio', 'video', 'sticker'])) {
+                $mediaObj = $msg[$msgType] ?? [];
+                if (!empty($mediaObj['url'])) {
+                    $info['url'] = $mediaObj['url'];
+                    $info['caption'] = $mediaObj['caption'] ?? null;
+                    $info['filename'] = $mediaObj['filename'] ?? null;
+                    $info['contentType'] = $mediaObj['mime_type'] ?? null;
+                    $info['type'] = ($msgType === 'sticker') ? 'image' : $msgType;
+                    return $info;
+                }
+            }
+        }
+
+        // 3. Fallback: Parse URL from message text
+        $text = $this->extractMessageText($req);
+        if (!empty($text)) {
+            if (preg_match('/(?:\[Media\/Document\]:|\[Image\]:|\[Document\]:)?\s*(https?:\/\/[^\s]+)/i', $text, $matches)) {
+                $url = $matches[1];
+                $info['url'] = $url;
+                $info['type'] = $this->guessMediaTypeFromUrl($url, null);
+            }
+        }
+
+        return $info;
+    }
+
+    private function guessMediaTypeFromUrl($url, $mime = null)
+    {
+        if (!empty($mime)) {
+            if (str_contains($mime, 'image')) return 'image';
+            if (str_contains($mime, 'video')) return 'video';
+            if (str_contains($mime, 'audio')) return 'audio';
+            if (str_contains($mime, 'pdf') || str_contains($mime, 'document')) return 'document';
+        }
+
+        $cleanUrl = strtolower(strtok($url, '?'));
+        if (preg_match('/\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i', $cleanUrl)) {
+            return 'image';
+        } elseif (preg_match('/\.(mp4|webm|mov|avi|mkv)$/i', $cleanUrl)) {
+            return 'video';
+        } elseif (preg_match('/\.(mp3|ogg|wav|m4a|aac)$/i', $cleanUrl)) {
+            return 'audio';
+        } elseif (preg_match('/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|zip|rar|txt|csv)$/i', $cleanUrl)) {
+            return 'document';
+        }
+
+        if (str_contains($url, 'filemanager.gupshup.io')) {
+            return 'image';
+        }
+        return 'document';
+    }
+
+    /**
      * Private helper to extract conversations list from database
      */
     private function getConversationsList()
@@ -480,13 +581,20 @@ class CrmWhatsAppController extends Controller
             $reqText = $this->extractMessageText($req);
             $respText = $this->extractMessageText($resp);
 
+            $reqMedia = $this->extractMediaInfo($req);
+            $respMedia = $this->extractMediaInfo($resp);
+
             if ($this->isIncomingPayload($req)) {
                 // Inbound webhook record: $req is received from mobile
-                if (!empty($reqText)) {
+                if (!empty($reqText) || !empty($reqMedia['url'])) {
                     $messages[] = [
                         'id' => $log->id . '_req',
                         'direction' => 'received',
                         'text' => $reqText,
+                        'media_url' => $reqMedia['url'],
+                        'media_type' => $reqMedia['type'],
+                        'filename' => $reqMedia['filename'],
+                        'caption' => $reqMedia['caption'],
                         'time' => $time,
                         'date' => $date,
                         'status' => 'received',
@@ -494,11 +602,15 @@ class CrmWhatsAppController extends Controller
                     ];
                 }
                 // If responce_send contains auto-reply text
-                if (!empty($respText) && !isset($resp['status']) && !isset($resp['raw_body'])) {
+                if ((!empty($respText) || !empty($respMedia['url'])) && !isset($resp['status']) && !isset($resp['raw_body'])) {
                     $messages[] = [
                         'id' => $log->id . '_resp',
                         'direction' => 'sent',
                         'text' => $respText,
+                        'media_url' => $respMedia['url'],
+                        'media_type' => $respMedia['type'],
+                        'filename' => $respMedia['filename'],
+                        'caption' => $respMedia['caption'],
                         'time' => $time,
                         'date' => $date,
                         'status' => 'sent',
@@ -507,11 +619,15 @@ class CrmWhatsAppController extends Controller
                 }
             } else {
                 // Outbound web send record: $req is sent from web to mobile
-                if (!empty($reqText)) {
+                if (!empty($reqText) || !empty($reqMedia['url'])) {
                     $messages[] = [
                         'id' => $log->id,
                         'direction' => 'sent',
                         'text' => $reqText,
+                        'media_url' => $reqMedia['url'],
+                        'media_type' => $reqMedia['type'],
+                        'filename' => $reqMedia['filename'],
+                        'caption' => $reqMedia['caption'],
                         'time' => $time,
                         'date' => $date,
                         'status' => $resp['status'] ?? 'submitted',

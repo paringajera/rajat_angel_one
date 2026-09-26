@@ -863,8 +863,92 @@
         window.event.currentTarget.classList.add('active');
       }
 
-      // Load chat timeline from crm_whatsapp_logs table!
-      loadChatMessagesFromDb(phone);
+    function renderMessageBubbleContent(msg) {
+      const isSent = (msg.direction === 'sent');
+      const checkIcon = isSent ? `<i class="ri-check-double-line text-primary ms-1" title="Status: ${msg.status || 'submitted'}"></i>` : '';
+      const escapeHtml = (str) => String(str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>');
+
+      let text = (msg.text || '').trim();
+      let mediaUrl = msg.media_url || null;
+      let mediaType = msg.media_type || null;
+      let filename = msg.filename || null;
+
+      // Extract URL from text if media_url wasn't passed directly
+      if (!mediaUrl && text) {
+        const urlMatch = text.match(/(?:\[Media\/Document\]:|\[Image\]:|\[Document\]:)?\s*(https?:\/\/[^\s]+)/i);
+        if (urlMatch) {
+          mediaUrl = urlMatch[1];
+          text = text.replace(/\[Media\/Document\]:\s*https?:\/\/[^\s]+/gi, '')
+                     .replace(/\[Image\]:\s*https?:\/\/[^\s]+/gi, '')
+                     .replace(/\[Document\]:\s*https?:\/\/[^\s]+/gi, '')
+                     .trim();
+        }
+      }
+
+      // Determine media type if not set
+      if (mediaUrl && !mediaType) {
+        const cleanUrl = mediaUrl.split('?')[0].toLowerCase();
+        if (/\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i.test(cleanUrl) || mediaUrl.includes('filemanager.gupshup.io')) {
+          mediaType = 'image';
+        } else if (/\.(mp4|webm|mov)$/i.test(cleanUrl)) {
+          mediaType = 'video';
+        } else if (/\.(mp3|ogg|wav|m4a)$/i.test(cleanUrl)) {
+          mediaType = 'audio';
+        } else {
+          mediaType = 'document';
+        }
+      }
+
+      let mediaHtml = '';
+
+      if (mediaUrl) {
+        if (mediaType === 'image') {
+          mediaHtml = `
+            <div class="wa-media-preview mb-2 text-center">
+              <a href="${mediaUrl}" target="_blank" rel="noopener noreferrer" class="d-inline-block position-relative">
+                <img src="${mediaUrl}" class="img-fluid rounded border shadow-sm" style="max-height: 260px; max-width: 100%; object-fit: cover; cursor: pointer;" alt="WhatsApp Image" onerror="this.onerror=null; this.parentNode.innerHTML='<div class=\\'p-2 bg-light border rounded d-flex align-items-center\\'><i class=\\'ri-image-line me-2 text-primary ri-xl\\'></i><span class=\\'text-primary fw-medium text-decoration-underline\\'>View Image Attachment</span></div>';">
+              </a>
+            </div>
+          `;
+        } else if (mediaType === 'video') {
+          mediaHtml = `
+            <div class="wa-media-preview mb-2">
+              <video controls class="rounded border w-100" style="max-height: 250px;">
+                <source src="${mediaUrl}">
+                Your browser does not support video. <a href="${mediaUrl}" target="_blank">Download Video</a>
+              </video>
+            </div>
+          `;
+        } else if (mediaType === 'audio') {
+          mediaHtml = `
+            <div class="wa-media-preview mb-2">
+              <audio controls style="max-width: 100%;">
+                <source src="${mediaUrl}">
+              </audio>
+            </div>
+          `;
+        } else {
+          const docName = filename || (mediaUrl.split('/').pop().split('?')[0] || 'WhatsApp Document');
+          mediaHtml = `
+            <div class="wa-doc-card d-flex align-items-center p-2 rounded bg-white bg-opacity-75 border shadow-sm mb-2" style="max-width: 320px;">
+              <div class="avatar avatar-sm me-2 bg-label-primary rounded d-flex align-items-center justify-content-center">
+                <i class="ri-file-text-line ri-xl"></i>
+              </div>
+              <div class="flex-grow-1 text-truncate me-2">
+                <span class="fw-semibold text-dark d-block text-truncate" style="font-size: 0.85rem;">${escapeHtml(docName)}</span>
+                <small class="text-muted" style="font-size: 0.75rem;">Attachment File</small>
+              </div>
+              <a href="${mediaUrl}" target="_blank" rel="noopener noreferrer" download class="btn btn-sm btn-icon btn-primary rounded-circle shadow-sm" title="View / Download Document">
+                <i class="ri-download-2-line"></i>
+              </a>
+            </div>
+          `;
+        }
+      }
+
+      const formattedText = text ? `<div class="wa-bubble-text mb-1">${escapeHtml(text)}</div>` : '';
+
+      return `${mediaHtml}${formattedText} <span class="wa-bubble-time">${msg.time} ${checkIcon}</span>`;
     }
 
     function loadChatMessagesFromDb(phone) {
@@ -908,13 +992,7 @@
             const bubble = document.createElement('div');
             const isSent = (msg.direction === 'sent');
             bubble.className = `wa-bubble ${isSent ? 'sent' : 'received'}`;
-
-            const checkIcon = isSent ? `<i class="ri-check-double-line text-primary ms-1" title="Status: ${msg.status || 'submitted'}"></i>` : '';
-
-            const escapeHtml = (str) => String(str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>');
-            const formattedText = escapeHtml(msg.text);
-
-            bubble.innerHTML = `${formattedText} <span class="wa-bubble-time">${msg.time} ${checkIcon}</span>`;
+            bubble.innerHTML = renderMessageBubbleContent(msg);
             timeline.appendChild(bubble);
           });
 
@@ -1386,11 +1464,7 @@
                     const bubble = document.createElement('div');
                     const isSent = (msg.direction === 'sent');
                     bubble.className = `wa-bubble ${isSent ? 'sent' : 'received'}`;
-                    const checkIcon = isSent ? `<i class="ri-check-double-line text-primary ms-1" title="Status: ${msg.status || 'submitted'}"></i>` : '';
-                    const escapeHtml = (str) => String(str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>');
-                    const formattedText = escapeHtml(msg.text);
-
-                    bubble.innerHTML = `${formattedText} <span class="wa-bubble-time">${msg.time} ${checkIcon}</span>`;
+                    bubble.innerHTML = renderMessageBubbleContent(msg);
                     timeline.appendChild(bubble);
                   });
                   timeline.scrollTop = timeline.scrollHeight;
