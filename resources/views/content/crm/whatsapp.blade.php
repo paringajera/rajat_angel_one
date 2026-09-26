@@ -1494,81 +1494,78 @@
       }
     }
 
-    function fireDesktopNotification(msg, phone) {
+    function fireDesktopNotification(title, bodyText, convData) {
       if ("Notification" in window && Notification.permission === "granted") {
-        const title = `New WhatsApp Message (+${phone})`;
-        const bodyText = msg.text || (msg.media_type ? `[${msg.media_type.toUpperCase()} Attachment]` : 'New WhatsApp message received');
         const notif = new Notification(title, {
           body: bodyText,
           icon: "https://cdn-icons-png.flaticon.com/512/733/733585.png",
-          tag: msg.id,
+          tag: convData ? (convData.raw_mobile || convData.mobile) : 'wa_msg',
           renotify: true
         });
         notif.onclick = function() {
           window.focus();
+          if (convData) {
+            selectChat(convData.code || convData.mobile, convData.name, convData.code || convData.mobile, convData.mobile, (convData.type || 'whatsapp').toLowerCase(), convData.kyc || 'Verified', convData.aum || 'N/A');
+          }
         };
       }
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      updateNotificationBtnUI();
-    });
+    const knownConversationsMap = new Map();
+    let isInitialPollDone = false;
 
-    // Auto-refresh active chat timeline every 5 seconds for live WhatsApp incoming messages
-    setInterval(() => {
-      const activeHeaderPhone = document.getElementById('chatHeaderMobile');
-      if (activeHeaderPhone && activeHeaderPhone.innerText) {
-        const cleanPhone = activeHeaderPhone.innerText.replace(/[^0-9]/g, '');
-        if (cleanPhone && cleanPhone.length >= 10) {
-          fetch("{{ url('dashboard/crm/whatsapp/messages') }}/" + cleanPhone)
-            .then(res => res.json())
-            .then(data => {
-              if (data.status === 'success' && data.messages && data.messages.length) {
-                const timeline = document.getElementById('waTimeline');
-                if (!timeline) return;
+    function pollGlobalConversations() {
+      fetch("{{ url('dashboard/crm/whatsapp/search') }}")
+        .then(res => res.json())
+        .then(data => {
+          if (data.status === 'success' && data.conversations) {
+            let hasNewIncoming = false;
 
-                let hasNewIncoming = false;
-                data.messages.forEach(msg => {
-                  if (!seenMsgIds.has(msg.id)) {
-                    if (seenMsgIds.size > 0 && msg.direction === 'received') {
-                      hasNewIncoming = true;
-                      fireDesktopNotification(msg, cleanPhone);
-                    }
-                    seenMsgIds.add(msg.id);
-                  }
-                });
+            data.conversations.forEach(conv => {
+              const mobile = conv.raw_mobile || conv.mobile;
+              const currentKey = `${mobile}_${conv.last_msg_snippet}_${conv.updated_at}`;
 
-                if (hasNewIncoming) {
-                  playNotificationChime();
-                }
-
-                // Compare existing count to avoid unnecessary DOM reflows if unchanged
-                const existingBubbles = timeline.querySelectorAll('.wa-bubble');
-                if (existingBubbles.length !== data.messages.length) {
-                  timeline.innerHTML = '';
-                  let currentDate = '';
-                  data.messages.forEach(msg => {
-                    if (msg.date !== currentDate) {
-                      currentDate = msg.date;
-                      const dateBadge = document.createElement('div');
-                      dateBadge.className = 'text-center my-2';
-                      dateBadge.innerHTML = `<span class="badge bg-white text-secondary shadow-sm px-3 py-1 rounded-pill">${currentDate}</span>`;
-                      timeline.appendChild(dateBadge);
-                    }
-
-                    const bubble = document.createElement('div');
-                    const isSent = (msg.direction === 'sent');
-                    bubble.className = `wa-bubble ${isSent ? 'sent' : 'received'}`;
-                    bubble.innerHTML = renderMessageBubbleContent(msg);
-                    timeline.appendChild(bubble);
-                  });
-                  timeline.scrollTop = timeline.scrollHeight;
+              if (isInitialPollDone && !knownConversationsMap.has(mobile)) {
+                // Brand new contact message
+                hasNewIncoming = true;
+                fireDesktopNotification(`New WhatsApp Contact (${conv.name})`, conv.last_msg_snippet || 'New conversation started', conv);
+              } else if (isInitialPollDone && knownConversationsMap.has(mobile)) {
+                const prevKey = knownConversationsMap.get(mobile);
+                if (prevKey !== currentKey && conv.is_unread) {
+                  hasNewIncoming = true;
+                  fireDesktopNotification(`New WhatsApp Message from ${conv.name}`, conv.last_msg_snippet || 'New message received', conv);
                 }
               }
-            })
-            .catch(e => console.log('Auto-poll error:', e));
-        }
-      }
-    }, 5000);
+
+              knownConversationsMap.set(mobile, currentKey);
+            });
+
+            if (!isInitialPollDone) {
+              isInitialPollDone = true;
+            }
+
+            if (hasNewIncoming) {
+              playNotificationChime();
+              // Auto-refresh active chat timeline if an active chat is open
+              const activeHeaderPhone = document.getElementById('chatHeaderMobile');
+              if (activeHeaderPhone && activeHeaderPhone.innerText) {
+                const cleanPhone = activeHeaderPhone.innerText.replace(/[^0-9]/g, '');
+                if (cleanPhone && cleanPhone.length >= 10) {
+                  loadChatMessagesFromDb(cleanPhone);
+                }
+              }
+            }
+          }
+        })
+        .catch(e => console.log('Global poll error:', e));
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      updateNotificationBtnUI();
+      // Run initial global poll after 1 second
+      setTimeout(pollGlobalConversations, 1000);
+      // Run global poll every 4 seconds
+      setInterval(pollGlobalConversations, 4000);
+    });
   </script>
 @endsection
