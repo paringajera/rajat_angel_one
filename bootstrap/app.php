@@ -17,7 +17,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->validateCsrfTokens(except: [
             'api/gupshup/webhook',
             'api/v1/whatsapp/webhook',
+            'api/whatsapp/webhook',
             'gupshup/webhook',
+            'v1/whatsapp/webhook',
+            'whatsapp/webhook',
             'webhook/whatsapp',
         ]);
     })

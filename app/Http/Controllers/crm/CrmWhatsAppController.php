@@ -861,10 +861,13 @@ class CrmWhatsAppController extends Controller
             // Determine if this is an inbound user message or status event
             $eventType = $request->input('type') ?? ($rawPayload['type'] ?? 'message');
 
-            // Extract mobile number from Gupshup v2 payload
+            // Extract mobile number from Gupshup v2 / Meta v3 payload
             $mobileNumber = $request->input('payload.source')
                 ?? $request->input('payload.sender.phone')
+                ?? $request->input('entry.0.changes.0.value.messages.0.from')
+                ?? $request->input('entry.0.changes.0.value.contacts.0.wa_id')
                 ?? $request->input('payload.destination')
+                ?? $request->input('source')
                 ?? $request->input('mobile_number')
                 ?? $request->input('mobile')
                 ?? $request->input('phone')

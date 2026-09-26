@@ -184,7 +184,11 @@ Route::get('/auth/two-steps-basic', [TwoStepsBasic::class, 'index'])->name('auth
 // Gupshup WhatsApp Public Webhook Routes (No Auth required)
 Route::match(['get', 'post'], '/api/gupshup/webhook', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
 Route::match(['get', 'post'], '/api/v1/whatsapp/webhook', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
+Route::match(['get', 'post'], '/api/whatsapp/webhook', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
 Route::match(['get', 'post'], '/gupshup/webhook', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
+Route::match(['get', 'post'], '/v1/whatsapp/webhook', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
+Route::match(['get', 'post'], '/whatsapp/webhook', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
+Route::match(['get', 'post'], '/webhook/whatsapp', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
 
 // Protected Routes (Require Authentication)
 Route::middleware(['auth'])->group(function () {
