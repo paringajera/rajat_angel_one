@@ -1034,11 +1034,14 @@
       activeContact = { code: demat, name, phone, type, kyc, aum };
       updateHeaderAndDetails(activeContact);
 
-      // Instantly mark clicked chat item as READ in sidebar UI
+      // Instantly mark clicked chat item as ACTIVE and READ in sidebar UI
       const cleanPhone = (phone || '').replace(/[^0-9]/g, '');
+      const last10 = cleanPhone.length >= 10 ? cleanPhone.slice(-10) : cleanPhone;
       document.querySelectorAll('.wa-chat-item').forEach(item => {
+        item.classList.remove('active');
         const searchVal = item.getAttribute('data-search') || '';
-        if (cleanPhone && searchVal.includes(cleanPhone)) {
+        if (cleanPhone && (searchVal.includes(cleanPhone) || (last10 && searchVal.includes(last10)))) {
+          item.classList.add('active');
           item.setAttribute('data-unread', '0');
           const badge = item.querySelector('.badge.bg-danger');
           if (badge) {
@@ -1473,10 +1476,14 @@
             return;
           }
 
+          const activeCleanPhone = (activeContact && activeContact.phone) ? activeContact.phone.replace(/[^0-9]/g, '') : '';
+          const activeLast10 = activeCleanPhone.length >= 10 ? activeCleanPhone.slice(-10) : activeCleanPhone;
+
           data.conversations.forEach((conv, index) => {
             const item = document.createElement('div');
-            const isFirst = (index === 0);
-            item.className = `wa-chat-item ${isFirst ? 'active' : ''} d-flex align-items-center justify-content-between`;
+            const convCleanPhone = (conv.mobile || conv.raw_mobile || '').replace(/[^0-9]/g, '');
+            const isActive = activeCleanPhone ? (convCleanPhone.includes(activeCleanPhone) || (activeLast10 && convCleanPhone.includes(activeLast10))) : (index === 0);
+            item.className = `wa-chat-item ${isActive ? 'active' : ''} d-flex align-items-center justify-content-between`;
             item.setAttribute('data-type', conv.type_filter);
             item.setAttribute('data-unread', conv.is_unread ? '1' : '0');
             item.setAttribute('data-search', (conv.name + ' ' + conv.mobile + ' ' + conv.raw_mobile + ' ' + conv.code + ' ' + conv.last_msg_snippet).toLowerCase());
