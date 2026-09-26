@@ -220,6 +220,18 @@ class CrmWhatsAppController extends Controller
                 $isCustomName = false;
             }
 
+            $firstLog = $logsForMobile->first();
+            $isUnread = false;
+
+            if ($firstLog && $this->isIncomingPayload($this->parseJsonData($firstLog->request))) {
+                $hasReply = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
+                    ->where('id', '>', $firstLog->id)
+                    ->exists();
+                if (!$hasReply) {
+                    $isUnread = true;
+                }
+            }
+
             if (empty($lastSnippet)) {
                 $lastSnippet = 'Click to chat...';
             }
@@ -631,6 +643,18 @@ class CrmWhatsAppController extends Controller
                     $isCustomName = false;
                 }
 
+                $firstLog = $logsForMobile->first();
+                $isUnread = false;
+
+                if ($firstLog && $this->isIncomingPayload($this->parseJsonData($firstLog->request))) {
+                    $hasReply = CrmWhatsAppLog::where('mobile_number', $item->mobile_number)
+                        ->where('id', '>', $firstLog->id)
+                        ->exists();
+                    if (!$hasReply) {
+                        $isUnread = true;
+                    }
+                }
+
                 if (empty($lastSnippet)) {
                     $lastSnippet = 'WhatsApp Conversation';
                 }
@@ -650,11 +674,17 @@ class CrmWhatsAppController extends Controller
                     'last_msg_snippet' => $lastSnippet,
                     'last_msg_time' => $lastTime,
                     'is_unread' => $isUnread,
-                    'updated_at' => $latestLog->created_at
+                    'updated_at' => $latestLog ? $latestLog->created_at : now()
                 ];
             })
             ->sortByDesc('updated_at')
-            ->values();
+            ->values()
+            ->map(function ($conv, $idx) {
+                if ($idx === 0) {
+                    $conv->is_unread = false;
+                }
+                return $conv;
+            });
     }
 
     /**

@@ -398,7 +398,9 @@
                 <div class="overflow-hidden" style="min-width: 0;">
                   <div class="d-flex align-items-center gap-2 mb-1">
                     <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">{{ $conv->name }}</h6>
-                    <span class="badge {{ $conv->badge_class }} fs-tiny flex-shrink-0">{{ $conv->type }}</span>
+                    @if(!in_array(strtolower($conv->type), ['whatsapp', 'contact']))
+                      <span class="badge {{ $conv->badge_class }} fs-tiny flex-shrink-0">{{ $conv->type }}</span>
+                    @endif
                   </div>
                   @if($conv->is_custom_name)
                     <small class="text-muted d-block font-monospace mb-1"
@@ -1022,14 +1024,29 @@
       if (detailAum) detailAum.innerText = contact.aum || 'N/A';
       if (detailKyc) detailKyc.innerText = contact.kyc || 'Pending';
       if (detailBadge) {
-        const rawType = (contact.type || 'CONTACT').toUpperCase();
-        detailBadge.innerText = (rawType === 'WHATSAPP') ? 'CONTACT' : rawType;
+        const rawType = (contact.type || 'WHATSAPP').toUpperCase();
+        detailBadge.innerText = rawType;
+        detailBadge.className = 'badge ' + (contact.badge_class || 'bg-label-success');
       }
     }
 
     function selectChat(code, name, demat, phone, type, kyc, aum) {
       activeContact = { code: demat, name, phone, type, kyc, aum };
       updateHeaderAndDetails(activeContact);
+
+      // Instantly mark clicked chat item as READ in sidebar UI
+      const cleanPhone = (phone || '').replace(/[^0-9]/g, '');
+      document.querySelectorAll('.wa-chat-item').forEach(item => {
+        const searchVal = item.getAttribute('data-search') || '';
+        if (cleanPhone && searchVal.includes(cleanPhone)) {
+          item.setAttribute('data-unread', '0');
+          const badge = item.querySelector('.badge.bg-danger');
+          if (badge) {
+            badge.outerHTML = '<i class="icon-base ri ri-check-double-line text-primary icon-16px"></i>';
+          }
+        }
+      });
+      updateUnreadFilterCount();
 
       // Slide to chat screen on mobile screens
       const container = document.querySelector('.wa-container');
@@ -1044,6 +1061,14 @@
 
       // Load chat timeline from crm_whatsapp_logs table!
       loadChatMessagesFromDb(phone);
+    }
+
+    function updateUnreadFilterCount() {
+      const unreadCount = document.querySelectorAll('.wa-chat-item[data-unread="1"]').length;
+      const filterBtn = document.querySelector('.btn-filter[data-filter="unread"]');
+      if (filterBtn) {
+        filterBtn.innerText = `Unread (${unreadCount})`;
+      }
     }
 
     function showMobileSidebar() {
@@ -1462,6 +1487,7 @@
 
             const checkOrBadge = conv.is_unread ? `<span class="badge bg-danger rounded-pill">1</span>` : `<i class="icon-base ri ri-check-double-line text-primary icon-16px"></i>`;
             const customSub = conv.is_custom_name ? `<small class="text-muted d-block font-monospace mb-1" style="font-size: 0.78rem;">${escapeHtml(conv.mobile)}</small>` : '';
+            const typeBadgeHtml = (conv.type && !['whatsapp', 'contact'].includes(conv.type.toLowerCase())) ? `<span class="badge ${conv.badge_class} fs-tiny flex-shrink-0">${escapeHtml(conv.type)}</span>` : '';
 
             item.innerHTML = `
                                   <div class="d-flex align-items-center gap-3 overflow-hidden" style="min-width: 0;">
@@ -1471,7 +1497,7 @@
                                     <div class="overflow-hidden" style="min-width: 0;">
                                       <div class="d-flex align-items-center gap-2 mb-1">
                                         <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">${escapeHtml(conv.name)}</h6>
-                                        <span class="badge ${conv.badge_class} fs-tiny flex-shrink-0">${escapeHtml(conv.type)}</span>
+                                        ${typeBadgeHtml}
                                       </div>
                                       ${customSub}
                                       <p class="mb-0 text-truncate text-muted small">${escapeHtml(conv.last_msg_snippet)}</p>
