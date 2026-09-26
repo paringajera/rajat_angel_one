@@ -231,11 +231,21 @@
     /* Native Mobile WhatsApp App Experience (< 992px) */
     @media (max-width: 991.98px) {
       .wa-app-card {
-        height: calc(100vh - 85px) !important;
-        height: calc(100dvh - 85px) !important;
+        height: calc(100vh - 145px) !important;
+        height: calc(100dvh - 145px) !important;
         border-radius: 0;
         border: none;
         box-shadow: none;
+      }
+
+      /* When active chat screen is shown on mobile, collapse page header title for max chat height */
+      .wa-app-header-hide-mobile {
+        display: none !important;
+      }
+
+      body.has-active-mobile-chat .wa-app-card {
+        height: calc(100vh - 65px) !important;
+        height: calc(100dvh - 65px) !important;
       }
 
       .wa-sidebar {
@@ -260,6 +270,7 @@
       .wa-container.show-mobile-chat .wa-main-chat {
         display: flex !important;
         width: 100% !important;
+        height: 100% !important;
       }
 
       .wa-bubble {
@@ -267,15 +278,24 @@
       }
 
       .wa-timeline {
-        padding: 12px 14px;
+        padding: 10px 12px;
       }
 
       .wa-chat-header {
-        padding: 8px 12px;
+        padding: 6px 10px;
       }
 
       .wa-input-footer {
-        padding: 8px 10px;
+        padding: 8px 8px;
+        position: sticky;
+        bottom: 0;
+        background: #f0f2f5;
+        z-index: 20;
+        border-top: 1px solid #e9edef;
+      }
+
+      .wa-input-footer input {
+        font-size: 0.9rem;
       }
     }
   </style>
@@ -426,26 +446,27 @@
       <div class="wa-main-chat">
         <!-- Chat Header -->
         <div class="wa-chat-header">
-          <div class="d-flex align-items-center gap-2 overflow-hidden" style="min-width: 0;">
-            <button class="btn btn-icon btn-text-secondary rounded-circle d-lg-none p-0 me-1 flex-shrink-0" onclick="showMobileSidebar()" title="Back to Chat List" style="width:36px; height:36px;">
-              <i class="icon-base ri ri-arrow-left-line icon-22px"></i>
+          <div class="d-flex align-items-center gap-2 overflow-hidden flex-grow-1" style="min-width: 0;">
+            <button class="btn btn-icon btn-text-secondary rounded-circle d-lg-none p-0 flex-shrink-0" onclick="showMobileSidebar()" title="Back to Chat List" style="width:34px; height:34px;">
+              <i class="icon-base ri ri-arrow-left-line icon-20px"></i>
             </button>
-            <div class="avatar avatar-md flex-shrink-0">
+            <div class="avatar avatar-md flex-shrink-0" style="width:36px; height:36px;">
               <span id="activeAvatar"
-                class="avatar-initial rounded-circle {{ $headerBadgeClass }} font-weight-bold">{{ $headerInitials }}</span>
+                class="avatar-initial rounded-circle {{ $headerBadgeClass }} font-weight-bold" style="font-size:0.85rem;">{{ $headerInitials }}</span>
             </div>
-            <div class="overflow-hidden" style="min-width: 0;">
-              <h6 id="activeName" class="mb-0 fw-bold text-truncate">{{ $headerName }}</h6>
-              <small id="activeStatus" class="text-muted d-block text-truncate"><span class="badge bg-success badge-dot me-1"></span> online |
+            <div class="overflow-hidden flex-grow-1" style="min-width: 0;">
+              <h6 id="activeName" class="mb-0 fw-bold text-truncate" style="font-size:0.92rem;">{{ $headerName }}</h6>
+              <small id="activeStatus" class="text-muted d-block text-truncate" style="font-size:0.75rem;"><span class="badge bg-success badge-dot me-1"></span> online |
                 Code: <strong id="activeCode">{{ $headerCode }}</strong></small>
             </div>
           </div>
-          <div class="d-flex align-items-center gap-2">
+
+          <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-1">
             <!-- Quick Template Selector -->
             <div class="dropdown">
-              <button class="btn btn-sm btn-outline-success dropdown-toggle d-flex align-items-center gap-1" type="button"
-                data-bs-toggle="dropdown">
-                <i class="icon-base ri ri-file-text-line"></i> Quick Templates
+              <button class="btn btn-sm btn-outline-success dropdown-toggle d-flex align-items-center gap-1 px-2 py-1" type="button"
+                data-bs-toggle="dropdown" style="font-size: 0.82rem; white-space: nowrap;">
+                <i class="icon-base ri ri-file-text-line"></i> <span class="d-none d-sm-inline">Templates</span>
               </button>
               <ul class="dropdown-menu dropdown-menu-end shadow">
                 <li>
@@ -462,11 +483,12 @@
               </ul>
             </div>
 
-            <button class="btn btn-sm btn-primary d-flex align-items-center gap-1" onclick="sendDematLink()">
-              <i class="icon-base ri ri-link-m"></i> Demat Link
+            <!-- Compact Demat Link Button -->
+            <button class="btn btn-sm btn-primary d-flex align-items-center gap-1 px-2 py-1" onclick="sendDematLink()" style="font-size: 0.82rem; white-space: nowrap;" title="Send Demat Account Opening Link">
+              <i class="icon-base ri ri-link-m"></i> <span class="d-none d-sm-inline">Demat Link</span><span class="d-sm-none">Link</span>
             </button>
 
-            <i class="icon-base ri ri-user-search-line icon-20px text-secondary cursor-pointer ms-2"
+            <i class="icon-base ri ri-user-search-line icon-18px text-secondary cursor-pointer ms-1 d-none d-md-inline-block"
               onclick="toggleDetails()" title="Toggle Client Details"></i>
           </div>
         </div>
@@ -995,8 +1017,13 @@
 
       // Slide to chat screen on mobile screens
       const container = document.querySelector('.wa-container');
+      const header = document.querySelector('.wa-app-header');
       if (container) {
         container.classList.add('show-mobile-chat');
+        document.body.classList.add('has-active-mobile-chat');
+      }
+      if (header) {
+        header.classList.add('wa-app-header-hide-mobile');
       }
 
       // Load chat timeline from crm_whatsapp_logs table!
@@ -1005,8 +1032,13 @@
 
     function showMobileSidebar() {
       const container = document.querySelector('.wa-container');
+      const header = document.querySelector('.wa-app-header');
       if (container) {
         container.classList.remove('show-mobile-chat');
+        document.body.classList.remove('has-active-mobile-chat');
+      }
+      if (header) {
+        header.classList.remove('wa-app-header-hide-mobile');
       }
     }
 
