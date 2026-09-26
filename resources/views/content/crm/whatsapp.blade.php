@@ -4,25 +4,48 @@
 
 @section('page-style')
   <style>
-    .wa-container {
-      height: calc(100vh - 170px);
-      min-height: 600px;
-      background-color: #f0f2f5;
-      border-radius: 12px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    /* Lock layout height to viewport & eliminate full-page scroll */
+    html, body {
+      overflow: hidden !important;
     }
 
-    .wa-sidebar {
-      width: 360px;
-      border-right: 1px solid #e9edef;
+    .content-wrapper {
+      padding-bottom: 0 !important;
+      overflow: hidden !important;
+    }
+
+    .wa-app-card {
+      height: calc(100vh - 128px);
+      border: 1px solid #e9edef;
+      border-radius: 12px;
+      overflow: hidden;
       background: #ffffff;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
       display: flex;
       flex-direction: column;
     }
 
+    .wa-container {
+      height: 100%;
+      min-height: 0;
+      flex: 1;
+      background-color: #f0f2f5;
+      overflow: hidden;
+    }
+
+    .wa-sidebar {
+      width: 340px;
+      border-right: 1px solid #e9edef;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      height: 100%;
+    }
+
     .wa-sidebar-header {
       background: #f0f2f5;
-      padding: 12px 16px;
+      padding: 10px 14px;
       border-bottom: 1px solid #e9edef;
     }
 
@@ -35,10 +58,11 @@
     .wa-chat-list {
       overflow-y: auto;
       flex: 1;
+      min-height: 0;
     }
 
     .wa-chat-item {
-      padding: 12px 16px;
+      padding: 10px 14px;
       border-bottom: 1px solid #f5f6f8;
       cursor: pointer;
       transition: background 0.15s ease-in-out;
@@ -59,11 +83,13 @@
       flex-direction: column;
       background: #efeae2;
       position: relative;
+      min-height: 0;
+      height: 100%;
     }
 
     .wa-chat-header {
       background: #f0f2f5;
-      padding: 10px 20px;
+      padding: 10px 16px;
       border-bottom: 1px solid #e9edef;
       display: flex;
       align-items: center;
@@ -74,16 +100,17 @@
     .wa-timeline {
       flex: 1;
       overflow-y: auto;
-      padding: 20px 30px;
+      padding: 16px 24px;
       background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
       background-size: 20px 20px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
+      min-height: 0;
     }
 
     .wa-bubble {
-      max-width: 65%;
+      max-width: 70%;
       padding: 8px 12px;
       border-radius: 8px;
       font-size: 0.92rem;
@@ -116,28 +143,30 @@
 
     .wa-input-footer {
       background: #f0f2f5;
-      padding: 12px 16px;
+      padding: 10px 14px;
       border-top: 1px solid #e9edef;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 8px;
     }
 
     .wa-details-pane {
-      width: 320px;
+      width: 300px;
       background: #ffffff;
       border-left: 1px solid #e9edef;
       display: flex;
       flex-direction: column;
       overflow-y: auto;
+      min-height: 0;
+      height: 100%;
     }
 
     .wa-btn-send {
       background-color: #00a884;
       color: #ffffff;
       border-radius: 50%;
-      width: 44px;
-      height: 44px;
+      width: 40px;
+      height: 40px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -150,50 +179,77 @@
       color: #ffffff;
     }
 
-    .badge-wa {
-      background-color: #25d366;
-      color: #fff;
+    /* Cross-browser custom scrollbars (Chrome, Safari, Firefox, Edge) */
+    .wa-chat-list,
+    .wa-timeline,
+    .wa-details-pane {
+      scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .wa-chat-list::-webkit-scrollbar,
+    .wa-timeline::-webkit-scrollbar,
+    .wa-details-pane::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+
+    .wa-chat-list::-webkit-scrollbar-thumb,
+    .wa-timeline::-webkit-scrollbar-thumb,
+    .wa-details-pane::-webkit-scrollbar-thumb {
+      background-color: rgba(203, 213, 225, 0.8);
+      border-radius: 4px;
+    }
+
+    .wa-action-toolbar::-webkit-scrollbar {
+      display: none;
     }
   </style>
 @endsection
 
 @section('content')
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-      <h4 class="fw-bold mb-1 d-flex align-items-center gap-2">
-        <i class="icon-base ri ri-whatsapp-line text-success icon-28px"></i> Matsya WhatsApp Web
-      </h4>
-      <p class="text-muted mb-0">Official Client Communication & Automated Angel Broking Messaging Gateway</p>
+  <!-- Compact Page Title & Unified Action Toolbar -->
+  <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2 wa-app-header">
+    <div class="d-flex align-items-center gap-2">
+      <h5 class="fw-bold mb-0 d-flex align-items-center gap-2 text-dark" style="font-size: 1.15rem;">
+        <i class="icon-base ri ri-whatsapp-line text-success icon-24px"></i> Matsya WhatsApp Web
+      </h5>
+      <span class="badge bg-label-success rounded-pill px-2 py-1 fs-tiny d-none d-sm-inline-flex align-items-center">
+        <i class="ri-checkbox-circle-fill text-success me-1"></i> Connected
+      </span>
     </div>
-    <div class="d-flex gap-2 flex-wrap">
-      <button class="btn btn-outline-primary d-flex align-items-center gap-1" data-bs-toggle="modal"
-        data-bs-target="#modalProfile" onclick="loadGupshupProfile()">
-        <i class="icon-base ri ri-user-star-line icon-18px"></i> Business Profile
-      </button>
-      <button class="btn btn-outline-info d-flex align-items-center gap-1" data-bs-toggle="modal"
-        data-bs-target="#modalTemplateList" onclick="loadGupshupTemplates()">
-        <i class="icon-base ri ri-file-list-3-line icon-18px"></i> Template System
-      </button>
-      <button class="btn btn-success d-flex align-items-center gap-1" data-bs-toggle="modal"
+
+    <div class="d-flex align-items-center gap-1 flex-nowrap overflow-x-auto py-1 wa-action-toolbar">
+      <button class="btn btn-sm btn-success text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
         data-bs-target="#modalDirectMsg">
-        <i class="icon-base ri ri-send-plane-fill icon-18px"></i> Direct Single Message
+        <i class="icon-base ri ri-send-plane-fill icon-16px"></i> Direct Message
       </button>
-      <button class="btn btn-outline-success d-flex align-items-center gap-1" data-bs-toggle="modal"
+      <button class="btn btn-sm btn-outline-success text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
         data-bs-target="#modalBroadcast">
-        <i class="icon-base ri ri-broadcast-line icon-18px"></i> Broadcast
+        <i class="icon-base ri ri-broadcast-line icon-16px"></i> Broadcast
       </button>
-      <button class="btn btn-primary d-flex align-items-center gap-1" data-bs-toggle="modal"
+      <button class="btn btn-sm btn-outline-primary text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
+        data-bs-target="#modalProfile" onclick="loadGupshupProfile()">
+        <i class="icon-base ri ri-user-star-line icon-16px"></i> Profile
+      </button>
+      <button class="btn btn-sm btn-outline-info text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
+        data-bs-target="#modalTemplateList" onclick="loadGupshupTemplates()">
+        <i class="icon-base ri ri-file-list-3-line icon-16px"></i> Templates
+      </button>
+      <button class="btn btn-sm btn-outline-secondary text-nowrap d-flex align-items-center gap-1" data-bs-toggle="modal"
         data-bs-target="#modalApiConfig">
-        <i class="icon-base ri ri-key-2-line icon-18px"></i> API Settings
+        <i class="icon-base ri ri-key-2-line icon-16px"></i> API
       </button>
-      <button class="btn btn-outline-warning d-flex align-items-center gap-1" id="btnNotification" onclick="requestNotificationPermission()">
-        <i class="icon-base ri ri-notification-3-line icon-18px"></i> Enable Notifications
+      <button class="btn btn-sm btn-outline-warning text-nowrap d-flex align-items-center gap-1" id="btnNotification"
+        onclick="requestNotificationPermission()">
+        <i class="icon-base ri ri-notification-3-line icon-16px"></i> Notifications
       </button>
     </div>
   </div>
 
   <!-- Main WhatsApp Layout -->
-  <div class="card overflow-hidden">
+  <div class="wa-app-card">
     <div class="d-flex wa-container">
       <!-- Left Sidebar: Chat List -->
       <div class="wa-sidebar">
