@@ -832,6 +832,15 @@ class CrmWhatsAppController extends Controller
      */
     public function handleWebhook(Request $request)
     {
+        // Log full incoming request details immediately when function starts
+        Log::info('Gupshup Webhook Incoming Request Start:', [
+            'method' => $request->method(),
+            'full_url' => $request->fullUrl(),
+            'headers' => $request->headers->all(),
+            'raw_content' => $request->getContent(),
+            'parsed_data' => $request->all(),
+        ]);
+
         try {
             // Support Gupshup / Meta GET challenge verification if requested
             if ($request->isMethod('get')) {
@@ -839,6 +848,9 @@ class CrmWhatsAppController extends Controller
                 return response($challenge, 200);
             }
             $rawJson = $request->getContent();
+            if (empty($rawJson)) {
+                $rawJson = json_encode($request->all());
+            }
 
             // Extract exact incoming payload JSON data from Gupshup webhook POST request
             $rawPayload = $request->all();
