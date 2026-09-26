@@ -517,11 +517,11 @@
             </button>
             <ul class="dropdown-menu shadow">
               <li><a class="dropdown-item" href="javascript:;" onclick="sendDocument('Portfolio_Statement.pdf')"><i
-                    class="ri-file-pdf-line me-2 text-danger"></i> Portfolio Statement PDF</a></li>
+                    class="icon-base ri ri-file-pdf-line me-2 text-danger"></i> Portfolio Statement PDF</a></li>
               <li><a class="dropdown-item" href="javascript:;" onclick="sendDocument('Demat_Account_Guide.pdf')"><i
-                    class="ri-file-text-line me-2 text-primary"></i> Demat Opening Guide</a></li>
+                    class="icon-base ri ri-file-text-line me-2 text-primary"></i> Demat Opening Guide</a></li>
               <li><a class="dropdown-item" href="javascript:;" onclick="sendDocument('KYC_Form_AngelBroking.pdf')"><i
-                    class="ri-file-user-line me-2 text-success"></i> KYC Form</a></li>
+                    class="icon-base ri ri-file-user-line me-2 text-success"></i> KYC Form</a></li>
             </ul>
           </div>
 
@@ -1158,17 +1158,20 @@
                     `;
         } else {
           const docName = filename || (mediaUrl.split('/').pop().split('?')[0] || 'WhatsApp Document');
+          const isPdf = docName.toLowerCase().endsWith('.pdf');
+          const docIcon = isPdf ? 'ri-file-pdf-line text-danger' : 'ri-file-text-line text-primary';
+          const docTypeLabel = isPdf ? 'PDF Document' : 'Attachment File';
           mediaHtml = `
                       <div class="wa-doc-card d-flex align-items-center p-2 rounded bg-white bg-opacity-75 border shadow-sm mb-2" style="max-width: 320px;">
-                        <div class="avatar avatar-sm me-2 bg-label-primary rounded d-flex align-items-center justify-content-center">
-                          <i class="ri-file-text-line ri-xl"></i>
+                        <div class="avatar avatar-md me-2 bg-label-secondary rounded d-flex align-items-center justify-content-center flex-shrink-0">
+                          <i class="icon-base ri ${docIcon} icon-24px"></i>
                         </div>
-                        <div class="flex-grow-1 text-truncate me-2">
-                          <span class="fw-semibold text-dark d-block text-truncate" style="font-size: 0.85rem;">${escapeHtml(docName)}</span>
-                          <small class="text-muted" style="font-size: 0.75rem;">Attachment File</small>
+                        <div class="flex-grow-1 text-truncate me-2" style="min-width: 0;">
+                          <span class="fw-semibold text-dark d-block text-truncate" style="font-size: 0.85rem;" title="${escapeHtml(docName)}">${escapeHtml(docName)}</span>
+                          <small class="text-muted" style="font-size: 0.75rem;">${docTypeLabel}</small>
                         </div>
-                        <a href="${mediaUrl}" target="_blank" rel="noopener noreferrer" download class="btn btn-sm btn-icon btn-primary rounded-circle shadow-sm" title="View / Download Document">
-                          <i class="ri-download-2-line"></i>
+                        <a href="${mediaUrl}" target="_blank" rel="noopener noreferrer" download class="btn btn-sm btn-icon btn-primary rounded-circle shadow-sm flex-shrink-0" title="View / Download Document">
+                          <i class="icon-base ri ri-download-2-line icon-18px"></i>
                         </a>
                       </div>
                     `;
