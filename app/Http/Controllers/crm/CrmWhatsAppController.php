@@ -823,13 +823,7 @@ class CrmWhatsAppController extends Controller
                 return response($challenge, 200);
             }
             $rawJson = $request->getContent();
-            $aac = $request->all();
-            $log = CrmWhatsAppLog::create([
-                'mobile_number' => 999999999,
-                'request' => $rawJson,
-                'responce_send' => $aac,
-                'whatsapp_msg_template_id' => '',
-            ]);
+
             // Extract exact incoming payload JSON data from Gupshup webhook POST request
             $rawPayload = $request->all();
             if (empty($rawPayload)) {
@@ -872,45 +866,21 @@ class CrmWhatsAppController extends Controller
             $userText = $this->extractMessageText($rawPayload);
 
             // Construct response JSON structure stored in responce_send column
-            if (!empty($userText)) {
-                $responseText = "Hello! How can I assist you today with your logistics needs?\n\nYou can tell me if you'd like to:\n*   `pickup` an item\n*   `track <docket-number>` a shipment\n*   `pincode <6-digit-code>` to check serviceability\n*   View `my profile`";
 
-                $lowerText = strtolower(trim($userText));
-                if ($lowerText === 'yes') {
-                    $responseText = "Thank you for confirming! How can I assist you today with your logistics needs?\n\nYou can tell me if you'd like to:\n*   `pickup` an item\n*   `track <docket-number>` a shipment\n*   `pincode <6-digit-code>` to check serviceability\n*   View `my profile`";
-                } elseif (str_starts_with($lowerText, 'pickup')) {
-                    $responseText = "Package pickup request received. Please provide pickup address, recipient details, and package weight.";
-                } elseif (str_starts_with($lowerText, 'track')) {
-                    $responseText = "To track your shipment, please share your docket number or consignment ID.";
-                } elseif (str_starts_with($lowerText, 'pincode')) {
-                    $responseText = "Serviceability check: Please share the 6-digit origin and destination pincodes.";
-                }
-
-                $responceSend = [
-                    'text' => $responseText,
-                    'type' => 'text'
-                ];
-            } else {
-                $responceSend = [
-                    'status' => 'success',
-                    'message' => 'Webhook received successfully',
-                    'timestamp' => now()->toIso8601String()
-                ];
-            }
 
             // Store 1 row in crm_whatsapp_logs table:
             // 'request'       -> EXACT full incoming Gupshup webhook JSON payload
             // 'responce_send' -> Response JSON payload
             $log = CrmWhatsAppLog::create([
                 'mobile_number' => $mobileNumber,
-                'request' => $rawPayload,
-                'responce_send' => $responceSend,
+                'request' => $rawJson,
+                'responce_send' => '',
                 'whatsapp_msg_template_id' => (string) $templateId,
             ]);
 
             Log::info("WhatsApp Webhook Log Created ID #{$log->id} for Mobile {$mobileNumber} (Type: {$eventType})");
 
-            return response()->json($responceSend, 200);
+            return response()->json('', 200);
 
         } catch (\Exception $e) {
             Log::error('WhatsApp Webhook Exception: ' . $e->getMessage(), [
