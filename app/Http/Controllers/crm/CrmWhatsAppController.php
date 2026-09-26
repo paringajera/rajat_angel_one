@@ -293,6 +293,9 @@ class CrmWhatsAppController extends Controller
             $p = $req['payload'];
             if (isset($p['payload']) && is_array($p['payload'])) {
                 $inner = $p['payload'];
+                if (!empty($inner['caption']) && is_string($inner['caption'])) {
+                    return $inner['caption'];
+                }
                 if (!empty($inner['text']) && is_string($inner['text'])) {
                     return $inner['text'];
                 }
@@ -302,19 +305,16 @@ class CrmWhatsAppController extends Controller
                 if (!empty($inner['title']) && is_string($inner['title'])) {
                     return $inner['title'];
                 }
-                if (!empty($inner['caption']) && is_string($inner['caption'])) {
-                    return $inner['caption'];
-                }
                 if (!empty($inner['url']) && is_string($inner['url'])) {
-                    return '[Media/Document]: ' . $inner['url'];
+                    return ''; // Pure media payload with no text caption
                 }
             }
 
-            if (!empty($p['text']) && is_string($p['text'])) {
-                return $p['text'];
-            }
             if (!empty($p['caption']) && is_string($p['caption'])) {
                 return $p['caption'];
+            }
+            if (!empty($p['text']) && is_string($p['text'])) {
+                return $p['text'];
             }
         }
 
@@ -523,8 +523,16 @@ class CrmWhatsAppController extends Controller
                 foreach ($logsForMobile as $log) {
                     $req = $this->parseJsonData($log->request);
                     $snippetText = $this->extractMessageText($req);
+                    $mediaInfo = $this->extractMediaInfo($req);
+
                     if (!empty($snippetText)) {
                         $lastSnippet = $snippetText;
+                        $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
+                        $isUnread = $this->isIncomingPayload($req);
+                        break;
+                    } elseif (!empty($mediaInfo['url'])) {
+                        $typeLabel = ucfirst($mediaInfo['type'] ?: 'Media');
+                        $lastSnippet = ($mediaInfo['type'] === 'image' ? '📷 Photo' : ($mediaInfo['type'] === 'video' ? '🎥 Video' : '📄 ' . $typeLabel));
                         $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
                         $isUnread = $this->isIncomingPayload($req);
                         break;

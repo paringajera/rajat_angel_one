@@ -876,10 +876,16 @@
         const urlMatch = text.match(/(?:\[Media\/Document\]:|\[Image\]:|\[Document\]:)?\s*(https?:\/\/[^\s]+)/i);
         if (urlMatch) {
           mediaUrl = urlMatch[1];
-          text = text.replace(/\[Media\/Document\]:\s*https?:\/\/[^\s]+/gi, '')
-                     .replace(/\[Image\]:\s*https?:\/\/[^\s]+/gi, '')
-                     .replace(/\[Document\]:\s*https?:\/\/[^\s]+/gi, '')
-                     .trim();
+        }
+      }
+
+      // Always strip out raw media URL tags & raw URLs from message text
+      if (text) {
+        text = text.replace(/\[Media\/Document\]:\s*https?:\/\/[^\s]+/gi, '')
+                   .replace(/\[(Image|Document|Video|Audio|File)\]:\s*https?:\/\/[^\s]+/gi, '')
+                   .trim();
+        if (mediaUrl) {
+          text = text.replace(mediaUrl, '').trim();
         }
       }
 
