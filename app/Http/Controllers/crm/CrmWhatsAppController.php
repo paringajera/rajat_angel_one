@@ -527,13 +527,13 @@ class CrmWhatsAppController extends Controller
 
                     if (!empty($snippetText)) {
                         $lastSnippet = $snippetText;
-                        $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
+                        $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
                         $isUnread = $this->isIncomingPayload($req);
                         break;
                     } elseif (!empty($mediaInfo['url'])) {
                         $typeLabel = ucfirst($mediaInfo['type'] ?: 'Media');
                         $lastSnippet = ($mediaInfo['type'] === 'image' ? '📷 Photo' : ($mediaInfo['type'] === 'video' ? '🎥 Video' : '📄 ' . $typeLabel));
-                        $lastTime = $log->created_at ? $log->created_at->format('h:i A') : '';
+                        $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
                         $isUnread = $this->isIncomingPayload($req);
                         break;
                     }
@@ -583,8 +583,8 @@ class CrmWhatsAppController extends Controller
             $req = $this->parseJsonData($log->request);
             $resp = $this->parseJsonData($log->responce_send);
 
-            $time = $log->created_at ? $log->created_at->format('h:i A') : '';
-            $date = $log->created_at ? $log->created_at->format('d M Y') : '';
+            $time = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
+            $date = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('d M Y') : '';
 
             $reqText = $this->extractMessageText($req);
             $respText = $this->extractMessageText($resp);
