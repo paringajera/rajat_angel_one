@@ -857,11 +857,9 @@
       activeContact = { code: demat, name, phone, type, kyc, aum };
       updateHeaderAndDetails(activeContact);
 
-      // Highlight active in list
-      document.querySelectorAll('.wa-chat-item').forEach(el => el.classList.remove('active'));
-      if (window.event && window.event.currentTarget) {
-        window.event.currentTarget.classList.add('active');
-      }
+      // Load chat timeline from crm_whatsapp_logs table!
+      loadChatMessagesFromDb(phone);
+    }
 
     function renderMessageBubbleContent(msg) {
       const isSent = (msg.direction === 'sent');
@@ -1444,7 +1442,7 @@
             .then(res => res.json())
             .then(data => {
               if (data.status === 'success' && data.messages && data.messages.length) {
-                const timeline = document.getElementById('chatTimeline');
+                const timeline = document.getElementById('waTimeline');
                 if (!timeline) return;
                 
                 // Compare existing count to avoid unnecessary DOM reflows if unchanged
