@@ -191,11 +191,9 @@
                   <i class="icon-base ri ri-inbox-archive-line me-2 text-primary"></i>
                   <span class="align-middle">Inbox</span>
                 </a>
-                @if($counts['unread'] > 0)
-                  <span class="badge bg-danger rounded-pill">{{ $counts['unread'] }}</span>
-                @else
-                  <span class="badge bg-label-secondary rounded-pill">{{ $counts['inbox'] }}</span>
-                @endif
+                <span id="unreadCountBadge" class="badge {{ $counts['unread'] > 0 ? 'bg-danger' : 'bg-label-secondary' }} rounded-pill">
+                  {{ $counts['unread'] > 0 ? $counts['unread'] : $counts['inbox'] }}
+                </span>
               </li>
               <li
                 class="email-folder-item {{ strtolower($folder) === 'sent' ? 'active' : '' }} d-flex justify-content-between align-items-center mb-1 px-4 py-2">
@@ -287,7 +285,7 @@
                       $dateFormatted = $msg->message_date ? ($msg->message_date->isToday() ? $msg->message_date->format('h:i A') : $msg->message_date->format('d M Y')) : '';
                       $hasAttachments = $msg->attachments->isNotEmpty();
                     @endphp
-                    <li
+                    <li id="email-item-{{ $msg->id }}"
                       class="email-list-item {{ $isUnread ? 'unread' : 'email-marked-read' }} d-flex align-items-center p-3 border-bottom cursor-pointer"
                       onclick="openMessageModal({{ $msg->id }})">
                       <div class="d-flex align-items-center w-100 overflow-hidden">
@@ -612,6 +610,39 @@
           .then(data => {
             if (data.status === 'success' && data.message) {
               const msg = data.message;
+
+              // Live AJAX update for unread counter badge in sidebar
+              if (typeof data.unread_count !== 'undefined') {
+                const badge = document.getElementById('unreadCountBadge');
+                if (badge) {
+                  if (data.unread_count > 0) {
+                    badge.textContent = data.unread_count;
+                    badge.className = 'badge bg-danger rounded-pill';
+                  } else {
+                    badge.textContent = '0';
+                    badge.className = 'badge bg-label-secondary rounded-pill';
+                  }
+                }
+              }
+
+              // Live AJAX update for clicked email list item (mark as read UI)
+              const listItem = document.getElementById('email-item-' + messageId);
+              if (listItem) {
+                listItem.classList.remove('unread');
+                listItem.classList.add('email-marked-read');
+
+                const avatarSpan = listItem.querySelector('.avatar-initial');
+                if (avatarSpan) {
+                  avatarSpan.classList.remove('bg-primary');
+                  avatarSpan.classList.add('bg-label-secondary');
+                }
+
+                const unreadDot = listItem.querySelector('.badge.bg-primary.rounded-pill');
+                if (unreadDot) {
+                  unreadDot.remove();
+                }
+              }
+
               document.getElementById('paneSubject').innerText = msg.subject || '(No Subject)';
               document.getElementById('paneFrom').innerText = (msg.sender_name ? `${msg.sender_name} <${msg.sender}>` : msg.sender);
               document.getElementById('paneTo').innerText = msg.recipients || 'N/A';

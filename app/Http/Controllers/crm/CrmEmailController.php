@@ -255,10 +255,12 @@ class CrmEmailController extends Controller
         }
 
         $sanitizedHtml = ImapService::sanitizeHtml($message->body_html);
+        $unreadCount = EmailMessage::where('email_account_id', $account->id)->where('is_read', false)->count();
 
         return response()->json([
             'status' => 'success',
             'message' => $message,
+            'unread_count' => $unreadCount,
             'sanitized_body_html' => ImapService::ensureValidUtf8($sanitizedHtml),
         ]);
     }

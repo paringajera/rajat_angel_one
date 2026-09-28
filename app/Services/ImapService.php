@@ -319,7 +319,7 @@ class ImapService
                 'body_text' => '',
                 'body_html' => '',
                 'message_date' => self::parseDate($date),
-                'is_read' => true,
+                'is_read' => false,
                 'attachments' => [],
             ];
         }
