@@ -45,4 +45,14 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+
+    public function gmailAccounts()
+    {
+        return $this->hasMany(\App\Models\Crm\GmailAccount::class, 'user_id');
+    }
+
+    public function emailAccounts()
+    {
+        return $this->hasMany(\App\Models\Crm\EmailAccount::class, 'user_id');
+    }
 }

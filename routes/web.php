@@ -313,6 +313,22 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/whatsapp/send', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendMessage'])->name('whatsapp.send');
         Route::post('/whatsapp/template/send', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendTemplateMessage'])->name('whatsapp.send_template');
         Route::post('/whatsapp/broadcast', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendBroadcast'])->name('whatsapp.broadcast');
+
+        // IMAP Email Communication
+        Route::get('/email', [\App\Http\Controllers\crm\CrmEmailController::class, 'index'])->name('email.index');
+        Route::post('/email/connect', [\App\Http\Controllers\crm\CrmEmailController::class, 'connect'])->name('email.connect');
+        Route::post('/email/test-connection', [\App\Http\Controllers\crm\CrmEmailController::class, 'testConnection'])->name('email.test');
+        Route::post('/email/sync', [\App\Http\Controllers\crm\CrmEmailController::class, 'sync'])->name('email.sync');
+        Route::get('/email/message/{id}', [\App\Http\Controllers\crm\CrmEmailController::class, 'showMessage'])->name('email.message');
+        Route::get('/email/attachment/{id}/download', [\App\Http\Controllers\crm\CrmEmailController::class, 'downloadAttachment'])->name('email.attachment');
+        Route::post('/email/disconnect', [\App\Http\Controllers\crm\CrmEmailController::class, 'disconnect'])->name('email.disconnect');
+
+        // Gmail route aliases pointing to IMAP CrmEmailController
+        Route::get('/gmail', [\App\Http\Controllers\crm\CrmEmailController::class, 'index'])->name('gmail.index');
+        Route::post('/gmail/sync', [\App\Http\Controllers\crm\CrmEmailController::class, 'sync'])->name('gmail.sync');
+        Route::get('/gmail/message/{id}', [\App\Http\Controllers\crm\CrmEmailController::class, 'showMessage'])->name('gmail.message');
+        Route::get('/gmail/attachment/{id}/download', [\App\Http\Controllers\crm\CrmEmailController::class, 'downloadAttachment'])->name('gmail.attachment');
+        Route::post('/gmail/disconnect', [\App\Http\Controllers\crm\CrmEmailController::class, 'disconnect'])->name('gmail.disconnect');
     });
 
     // Layouts
@@ -336,7 +352,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/front-pages/help-center-article', [HelpCenterArticle::class, 'index'])->name('front-pages-help-center-article');
 
     // Apps
-    Route::get('/app/email', [Email::class, 'index'])->name('app-email');
+    Route::get('/app/email', [\App\Http\Controllers\crm\CrmEmailController::class, 'index'])->name('app-email');
     Route::get('/app/chat', [Chat::class, 'index'])->name('app-chat');
     Route::get('/app/calendar', [Calendar::class, 'index'])->name('app-calendar');
     Route::get('/app/kanban', [Kanban::class, 'index'])->name('app-kanban');

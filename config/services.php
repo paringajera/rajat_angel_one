@@ -42,4 +42,10 @@ return [
         'app_id' => env('GUPSHUP_APP_ID', 'fd370ea6-9f66-49dd-b578-6673edbf1985'),
     ],
 
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect_uri' => env('GOOGLE_REDIRECT_URI', env('APP_URL', 'http://localhost:8000') . '/gmail/callback'),
+    ],
+
 ];
