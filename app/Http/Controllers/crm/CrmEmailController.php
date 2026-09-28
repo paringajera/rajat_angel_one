@@ -302,30 +302,68 @@ class CrmEmailController extends Controller
     /**
      * Internal helper to sync messages
      */
-    protected function syncMessagesForAccount(EmailAccount $account): int
+    protected function syncMessagesForAccount(EmailAccount $account, int $limit = 30): int
     {
-        $fetched = $this->imapService->fetchMessages($account, 'INBOX', 30);
+        $fetched = $this->imapService->fetchMessages($account, 'INBOX', $limit);
         $savedCount = 0;
 
         foreach ($fetched as $item) {
-            $dbMsg = EmailMessage::updateOrCreate(
-                [
-                    'email_account_id' => $account->id,
-                    'message_uid' => $item['uid'],
-                ],
-                [
-                    'folder' => $item['folder'],
-                    'sender' => $item['sender'],
-                    'sender_name' => $item['sender_name'],
-                    'recipients' => $item['recipients'],
-                    'subject' => $item['subject'],
-                    'snippet' => $item['snippet'],
-                    'body_text' => $item['body_text'],
-                    'body_html' => $item['body_html'],
-                    'message_date' => $item['message_date'],
-                    'is_read' => $item['is_read'],
-                ]
-            );
+            $sender = ImapService::ensureValidUtf8($item['sender'] ?? '');
+            $senderName = ImapService::ensureValidUtf8($item['sender_name'] ?? '');
+            $recipients = ImapService::ensureValidUtf8($item['recipients'] ?? '');
+            $subject = ImapService::ensureValidUtf8($item['subject'] ?? '');
+
+            // Check if this message is already present in DB
+            $existingMsg = EmailMessage::where('email_account_id', $account->id)
+                ->where(function ($q) use ($item, $subject, $sender) {
+                    $q->where('message_uid', (string)$item['uid'])
+                      ->orWhere(function ($sub) use ($item, $subject, $sender) {
+                          $sub->where('subject', $subject)
+                              ->where('sender', $sender)
+                              ->where('message_date', $item['message_date']);
+                      });
+                })->first();
+
+            $bodyText = $item['body_text'] ?? '';
+            $bodyHtml = $item['body_html'] ?? '';
+
+            // If body is missing in fetched item, fetch it now during sync
+            if (empty($bodyText) && empty($bodyHtml)) {
+                $bodyData = $this->imapService->fetchMessageBody($account, $item['folder'], (string)$item['uid']);
+                $bodyText = $bodyData['body_text'] ?? '';
+                $bodyHtml = $bodyData['body_html'] ?? '';
+            }
+
+            $bodyText = ImapService::ensureValidUtf8($bodyText);
+            $bodyHtml = ImapService::ensureValidUtf8($bodyHtml);
+            $snippet = ImapService::ensureValidUtf8(!empty($item['snippet']) ? $item['snippet'] : mb_substr(strip_tags($bodyText ?: $bodyHtml), 0, 150));
+
+            if ($existingMsg) {
+                // Already in DB: Update body & snippet if they were previously empty, but do NOT re-insert duplicate row
+                if (empty($existingMsg->body_text) && empty($existingMsg->body_html)) {
+                    $existingMsg->body_text = $bodyText;
+                    $existingMsg->body_html = $bodyHtml;
+                    $existingMsg->snippet = $snippet;
+                    $existingMsg->save();
+                }
+                continue;
+            }
+
+            // New Email: Insert into DB
+            $dbMsg = EmailMessage::create([
+                'email_account_id' => $account->id,
+                'message_uid' => (string)$item['uid'],
+                'folder' => strtoupper($item['folder']),
+                'sender' => $sender,
+                'sender_name' => $senderName,
+                'recipients' => $recipients,
+                'subject' => $subject,
+                'snippet' => $snippet,
+                'body_text' => $bodyText,
+                'body_html' => $bodyHtml,
+                'message_date' => $item['message_date'],
+                'is_read' => $item['is_read'],
+            ]);
 
             // Save attachments if any
             if (!empty($item['attachments'])) {

@@ -329,6 +329,30 @@ class ImapService
 
     public function fetchMessageBody(EmailAccount $account, string $folder, string $uid): array
     {
+        if (function_exists('imap_open')) {
+            $encryption = strtolower($account->imap_encryption ?: 'ssl');
+            $flag = "/imap/{$encryption}/novalidate-cert";
+            $server = "{{$account->imap_host}:{$account->imap_port}{$flag}}{$folder}";
+
+            $mbox = @imap_open($server, $account->imap_username, $account->imap_password, 0, 1);
+            if ($mbox) {
+                $msgNum = imap_msgno($mbox, intval($uid));
+                if ($msgNum > 0) {
+                    $structure = imap_fetchstructure($mbox, $msgNum);
+                    $bodyText = '';
+                    $bodyHtml = '';
+                    $attachments = [];
+                    $this->parseExtImapStructure($mbox, $msgNum, $structure, "", $bodyText, $bodyHtml, $attachments);
+                    @imap_close($mbox);
+                    return [
+                        'body_text' => self::ensureValidUtf8(trim($bodyText)),
+                        'body_html' => self::ensureValidUtf8(trim($bodyHtml)),
+                    ];
+                }
+                @imap_close($mbox);
+            }
+        }
+
         $prefix = ($account->imap_encryption === 'ssl') ? 'ssl://' : (($account->imap_encryption === 'tls') ? 'tls://' : '');
         $remote = $prefix . $account->imap_host . ':' . $account->imap_port;
 
