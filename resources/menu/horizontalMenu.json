@@ -38,6 +38,43 @@
       ]
     },
     {
+      "name": "Angel One",
+      "icon": "menu-icon icon-base ri ri-funds-line",
+      "slug": "angel",
+      "submenu": [
+        {
+          "url": "angel/dashboard",
+          "name": "Dashboard / Overview",
+          "icon": "menu-icon icon-base ri ri-dashboard-line",
+          "slug": "angel.dashboard"
+        },
+        {
+          "url": "angel/clients",
+          "name": "Clients & MTF",
+          "icon": "menu-icon icon-base ri ri-user-star-line",
+          "slug": "angel.clients"
+        },
+        {
+          "url": "angel/holdings",
+          "name": "Holdings",
+          "icon": "menu-icon icon-base ri ri-pie-chart-2-line",
+          "slug": "angel.holdings"
+        },
+        {
+          "url": "angel/revenue",
+          "name": "Revenue Reports",
+          "icon": "menu-icon icon-base ri ri-money-dollar-circle-line",
+          "slug": "angel.revenue"
+        },
+        {
+          "url": "angel/import",
+          "name": "Data Import Center",
+          "icon": "menu-icon icon-base ri ri-upload-cloud-2-line",
+          "slug": "angel.import"
+        }
+      ]
+    },
+    {
       "name": "Layouts",
       "icon": "menu-icon icon-base ri ri-layout-2-line",
       "slug": "layouts",

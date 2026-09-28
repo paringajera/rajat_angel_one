@@ -161,6 +161,41 @@
       ]
     },
     {
+      "menuHeader": "Angel One"
+    },
+    {
+      "name": "Angel One",
+      "icon": "menu-icon icon-base ri ri-funds-line",
+      "slug": "angel",
+      "submenu": [
+        {
+          "url": "angel/dashboard",
+          "name": "Dashboard / Overview",
+          "slug": "angel.dashboard"
+        },
+        {
+          "url": "angel/clients",
+          "name": "Clients & MTF",
+          "slug": "angel.clients"
+        },
+        {
+          "url": "angel/holdings",
+          "name": "Holdings (DP & MF)",
+          "slug": "angel.holdings"
+        },
+        {
+          "url": "angel/revenue",
+          "name": "Revenue Reports",
+          "slug": "angel.revenue"
+        },
+        {
+          "url": "angel/import",
+          "name": "Data Import Center",
+          "slug": "angel.import"
+        }
+      ]
+    },
+    {
       "menuHeader": "Communication"
     },
     {

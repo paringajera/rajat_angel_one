@@ -331,6 +331,17 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/gmail/disconnect', [\App\Http\Controllers\crm\CrmEmailController::class, 'disconnect'])->name('gmail.disconnect');
     });
 
+    // Angel One Sub-broker Management Route Group
+    Route::prefix('angel')->name('angel.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\crm\AngelController::class, 'dashboard'])->name('dashboard');
+        Route::get('/dashboard', [\App\Http\Controllers\crm\AngelController::class, 'dashboard'])->name('overview');
+        Route::get('/clients', [\App\Http\Controllers\crm\AngelController::class, 'clients'])->name('clients');
+        Route::get('/holdings', [\App\Http\Controllers\crm\AngelController::class, 'holdings'])->name('holdings');
+        Route::get('/revenue', [\App\Http\Controllers\crm\AngelController::class, 'revenue'])->name('revenue');
+        Route::get('/import', [\App\Http\Controllers\crm\AngelController::class, 'import'])->name('import');
+        Route::post('/import/upload', [\App\Http\Controllers\crm\AngelController::class, 'upload'])->name('import.upload');
+    });
+
     // Layouts
     Route::get('/layouts/collapsed-menu', [CollapsedMenu::class, 'index'])->name('layouts-collapsed-menu');
     Route::get('/layouts/content-navbar', [ContentNavbar::class, 'index'])->name('layouts-content-navbar');
