@@ -951,6 +951,25 @@
       </div>
     </div>
   </div>
+
+  <!-- Floating In-App WhatsApp Notification Toast Banner (100% Mobile & Desktop Compatible) -->
+  <div id="waInAppToast" class="position-fixed top-0 start-50 translate-middle-x p-3" style="z-index: 9999; max-width: 95%; width: 420px; display: none; transition: all 0.3s ease;">
+    <div class="card bg-dark text-white shadow-lg border border-success rounded-3 p-3">
+      <div class="d-flex align-items-center justify-content-between mb-1">
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge bg-success rounded-circle p-1"><i class="ri-whatsapp-line text-white"></i></span>
+          <strong id="toastTitle" class="text-truncate" style="max-width: 240px;">New WhatsApp Message</strong>
+        </div>
+        <button type="button" class="btn-close btn-close-white btn-sm" onclick="hideInAppToast()"></button>
+      </div>
+      <p id="toastBody" class="small mb-2 text-white-50 text-truncate"></p>
+      <div class="text-end">
+        <button id="toastActionBtn" class="btn btn-sm btn-success py-1 px-3 fs-tiny">
+          <i class="ri-chat-1-line me-1"></i> Open Chat
+        </button>
+      </div>
+    </div>
+  </div>
 @endsection
 
 @section('page-script')
@@ -1678,49 +1697,51 @@
       if (modal) modal.hide();
     }
 
-    // Set to track message IDs so we only fire desktop notification & audio chime once per new incoming message
-    const seenMsgIds = new Set();
+    // Global Mobile Audio Context & User Gesture Tracker
+    let globalAudioCtx = null;
+    let userInteracted = false;
+    let toastTimer = null;
 
-    function updateNotificationBtnUI() {
-      const btn = document.getElementById('btnNotification');
-      if (!btn) return;
-      if ("Notification" in window && Notification.permission === "granted") {
-        btn.className = "btn btn-outline-success d-flex align-items-center gap-1";
-        btn.innerHTML = '<i class="icon-base ri ri-notification-fill icon-18px"></i> Notifications Active';
-      } else if ("Notification" in window && Notification.permission === "denied") {
-        btn.className = "btn btn-outline-secondary d-flex align-items-center gap-1";
-        btn.innerHTML = '<i class="icon-base ri ri-notification-off-line icon-18px"></i> Notifications Blocked';
-      }
-    }
-
-    function requestNotificationPermission() {
-      if (!("Notification" in window)) {
-        alert("Desktop notifications are not supported in this browser.");
-        return;
-      }
-      Notification.requestPermission().then(permission => {
-        updateNotificationBtnUI();
-        if (permission === "granted") {
-          playNotificationChime();
-          new Notification("Matsya WhatsApp CRM", {
-            body: "Desktop notifications enabled! You will be alerted when new incoming WhatsApp messages arrive.",
-            icon: "https://cdn-icons-png.flaticon.com/512/733/733585.png"
-          });
+    function unlockAudioOnMobile() {
+      if (!userInteracted) {
+        userInteracted = true;
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            if (!globalAudioCtx) {
+              globalAudioCtx = new AudioContextClass();
+            }
+            if (globalAudioCtx.state === 'suspended') {
+              globalAudioCtx.resume();
+            }
+          }
+        } catch (e) {
+          console.log('Mobile audio unlock exception:', e);
         }
-      });
+      }
     }
+
+    // Attach silent unlock listeners on first user gesture anywhere on mobile screen
+    document.addEventListener('touchstart', unlockAudioOnMobile, { once: true, passive: true });
+    document.addEventListener('click', unlockAudioOnMobile, { once: true, passive: true });
 
     function playNotificationChime() {
       try {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext) return;
-        const ctx = new AudioContext();
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!globalAudioCtx) {
+          globalAudioCtx = new AudioContextClass();
+        }
+        if (globalAudioCtx.state === 'suspended') {
+          globalAudioCtx.resume();
+        }
+        const ctx = globalAudioCtx;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1); // A5
-        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5 note
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1); // A5 note
+        gain.gain.setValueAtTime(0.2, ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
         osc.connect(gain);
         gain.connect(ctx.destination);
@@ -1731,20 +1752,158 @@
       }
     }
 
-    function fireDesktopNotification(title, bodyText, convData) {
+    function showInAppNotificationBanner(title, bodyText, convData) {
+      const toast = document.getElementById('waInAppToast');
+      const titleEl = document.getElementById('toastTitle');
+      const bodyEl = document.getElementById('toastBody');
+      const actionBtn = document.getElementById('toastActionBtn');
+
+      if (!toast || !titleEl || !bodyEl) return;
+
+      titleEl.innerText = title;
+      bodyEl.innerText = bodyText;
+
+      if (actionBtn && convData) {
+        actionBtn.style.display = 'inline-block';
+        actionBtn.onclick = function() {
+          hideInAppToast();
+          selectChat(convData.code || convData.mobile, convData.name, convData.code || convData.mobile, convData.mobile, (convData.type || 'whatsapp').toLowerCase(), convData.kyc || 'Verified', convData.aum || 'N/A');
+        };
+      } else if (actionBtn) {
+        actionBtn.style.display = 'none';
+      }
+
+      toast.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideInAppToast, 6000);
+    }
+
+    function hideInAppToast() {
+      const toast = document.getElementById('waInAppToast');
+      if (toast) {
+        toast.style.display = 'none';
+      }
+    }
+
+    function updateNotificationBtnUI() {
+      const btn = document.getElementById('btnNotification');
+      if (!btn) return;
       if ("Notification" in window && Notification.permission === "granted") {
-        const notif = new Notification(title, {
+        btn.className = "btn btn-outline-success d-flex align-items-center gap-1";
+        btn.innerHTML = '<i class="icon-base ri ri-notification-fill icon-18px"></i> Notifications Active';
+      } else if ("Notification" in window && Notification.permission === "denied") {
+        btn.className = "btn btn-outline-secondary d-flex align-items-center gap-1";
+        btn.innerHTML = '<i class="icon-base ri ri-notification-off-line icon-18px"></i> Notifications Blocked';
+      } else {
+        btn.className = "btn btn-outline-warning d-flex align-items-center gap-1";
+        btn.innerHTML = '<i class="icon-base ri ri-notification-3-line icon-18px"></i> Notifications';
+      }
+    }
+
+    let swRegistration = null;
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register("{{ asset('sw.js') }}").then(reg => {
+          swRegistration = reg;
+          console.log('WhatsApp CRM Service Worker Registered successfully:', reg);
+        }).catch(err => {
+          console.log('Service Worker Registration error:', err);
+        });
+      });
+
+      navigator.serviceWorker.addEventListener('message', event => {
+        if (event.data && event.data.type === 'SELECT_CONVERSATION' && event.data.convData) {
+          const convData = event.data.convData;
+          selectChat(convData.code || convData.mobile, convData.name, convData.code || convData.mobile, convData.mobile, (convData.type || 'whatsapp').toLowerCase(), convData.kyc || 'Verified', convData.aum || 'N/A');
+        }
+      });
+    }
+
+    function requestNotificationPermission() {
+      unlockAudioOnMobile();
+      playNotificationChime();
+
+      if ("vibrate" in navigator) {
+        try { navigator.vibrate([200, 100, 200]); } catch (e) {}
+      }
+
+      if ("Notification" in window) {
+        Notification.requestPermission().then(permission => {
+          updateNotificationBtnUI();
+          if (permission === 'granted' && swRegistration && swRegistration.showNotification) {
+            swRegistration.showNotification("WhatsApp Notifications Activated!", {
+              body: "System & background mobile notifications enabled for new messages.",
+              icon: "https://cdn-icons-png.flaticon.com/512/733/733585.png",
+              badge: "https://cdn-icons-png.flaticon.com/512/733/733585.png",
+              vibrate: [200, 100, 200]
+            });
+          } else {
+            showInAppNotificationBanner(
+              "WhatsApp Notifications Activated!",
+              "Live sound, vibration, and top alert banners are enabled for new WhatsApp messages.",
+              null
+            );
+          }
+        });
+      } else {
+        showInAppNotificationBanner(
+          "WhatsApp Notifications Active",
+          "Live sound and in-app alert banners are enabled.",
+          null
+        );
+        updateNotificationBtnUI();
+      }
+    }
+
+    function fireDesktopNotification(title, bodyText, convData) {
+      // 1. In-App Mobile Toast Banner (Always visible when tab is active)
+      showInAppNotificationBanner(title, bodyText, convData);
+
+      // 2. Mobile Haptic Vibration
+      if ("vibrate" in navigator) {
+        try { navigator.vibrate([200, 100, 200]); } catch (e) {}
+      }
+
+      // 3. System & Mobile Background/Minimized OS Notification (via Service Worker)
+      if ("Notification" in window && Notification.permission === "granted") {
+        const notifOptions = {
           body: bodyText,
           icon: "https://cdn-icons-png.flaticon.com/512/733/733585.png",
+          badge: "https://cdn-icons-png.flaticon.com/512/733/733585.png",
           tag: convData ? (convData.raw_mobile || convData.mobile) : 'wa_msg',
-          renotify: true
-        });
+          renotify: true,
+          vibrate: [200, 100, 200],
+          data: {
+            url: window.location.href,
+            convData: convData
+          }
+        };
+
+        if (swRegistration && swRegistration.showNotification) {
+          swRegistration.showNotification(title, notifOptions);
+        } else if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+          navigator.serviceWorker.ready.then(reg => {
+            reg.showNotification(title, notifOptions);
+          }).catch(() => {
+            tryFallbackNotification(title, notifOptions, convData);
+          });
+        } else {
+          tryFallbackNotification(title, notifOptions, convData);
+        }
+      }
+    }
+
+    function tryFallbackNotification(title, notifOptions, convData) {
+      try {
+        const notif = new Notification(title, notifOptions);
         notif.onclick = function () {
           window.focus();
           if (convData) {
             selectChat(convData.code || convData.mobile, convData.name, convData.code || convData.mobile, convData.mobile, (convData.type || 'whatsapp').toLowerCase(), convData.kyc || 'Verified', convData.aum || 'N/A');
           }
         };
+      } catch (err) {
+        console.log('Mobile system notification fallback error:', err);
       }
     }
 
@@ -1784,9 +1943,8 @@
             if (hasNewIncoming) {
               playNotificationChime();
               // Auto-refresh active chat timeline if an active chat is open
-              const activeHeaderPhone = document.getElementById('chatHeaderMobile');
-              if (activeHeaderPhone && activeHeaderPhone.innerText) {
-                const cleanPhone = activeHeaderPhone.innerText.replace(/[^0-9]/g, '');
+              if (typeof activeContact !== 'undefined' && activeContact && activeContact.phone) {
+                const cleanPhone = activeContact.phone.replace(/[^0-9]/g, '');
                 if (cleanPhone && cleanPhone.length >= 10) {
                   loadChatMessagesFromDb(cleanPhone);
                 }
