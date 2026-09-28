@@ -218,19 +218,24 @@ alt='avatar' class='rounded-circle' />
     }
 
     // --------------------------------------------------------------------------------------------------
-    // AXIOS: fetchEvents
-    // * This will be called by fullCalendar to fetch events. Also this can be used to refetch events.
+    // AJAX: fetchEvents
     // --------------------------------------------------------------------------------------------------
     function fetchEvents(info, successCallback) {
       let calendars = selectedCalendars();
-      // We are reading event object from app-calendar-events.js file directly by including that file above app-calendar file.
-      // You should make an API call, look into above commented API call for reference
-      let selectedEvents = currentEvents.filter(function (event) {
-        return calendars.includes(event.extendedProps.calendar.toLowerCase());
+      $.ajax({
+        url: '/app/calendar/events',
+        type: 'GET',
+        data: {
+          calendars: calendars.join(',')
+        },
+        success: function (res) {
+          currentEvents = res;
+          successCallback(res);
+        },
+        error: function (err) {
+          console.error('Error fetching calendar events:', err);
+        }
       });
-      // if (selectedEvents.length > 0) {
-      successCallback(selectedEvents);
-      // }
     }
 
     // Init FullCalendar
@@ -261,7 +266,7 @@ alt='avatar' class='rounded-circle' />
         return ['bg-label-' + colorName];
       },
       dateClick: function (info) {
-        let date = moment(info.date).format('YYYY-MM-DD');
+        let date = moment(info.date).format('YYYY-MM-DD HH:mm:ss');
         resetValues();
         bsAddEventSidebar.show();
 
@@ -278,6 +283,48 @@ alt='avatar' class='rounded-circle' />
       },
       eventClick: function (info) {
         eventClick(info);
+      },
+      eventDrop: function (info) {
+        let event = info.event;
+        let startStr = moment(event.start).format('YYYY-MM-DD HH:mm:ss');
+        let endStr = event.end ? moment(event.end).format('YYYY-MM-DD HH:mm:ss') : startStr;
+        $.ajax({
+          url: '/app/calendar/events/' + event.id + '/drag',
+          type: 'POST',
+          headers: {
+            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+          },
+          data: {
+            start: startStr,
+            end: endStr,
+            allDay: event.allDay ? 1 : 0
+          },
+          error: function (err) {
+            console.error('Error updating drag:', err);
+            info.revert();
+          }
+        });
+      },
+      eventResize: function (info) {
+        let event = info.event;
+        let startStr = moment(event.start).format('YYYY-MM-DD HH:mm:ss');
+        let endStr = event.end ? moment(event.end).format('YYYY-MM-DD HH:mm:ss') : startStr;
+        $.ajax({
+          url: '/app/calendar/events/' + event.id + '/drag',
+          type: 'POST',
+          headers: {
+            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+          },
+          data: {
+            start: startStr,
+            end: endStr,
+            allDay: event.allDay ? 1 : 0
+          },
+          error: function (err) {
+            console.error('Error updating resize:', err);
+            info.revert();
+          }
+        });
       },
       datesSet: function () {
         modifyToggler();
@@ -352,114 +399,81 @@ alt='avatar' class='rounded-circle' />
     // Add Event
     // ------------------------------------------------
     function addEvent(eventData) {
-      // ? Add new event data to current events object and refetch it to display on calender
-      // ? You can write below code to AJAX call success response
-
-      currentEvents.push(eventData);
-      calendar.refetchEvents();
-
-      // ? To add event directly to calender (won't update currentEvents object)
-      // calendar.addEvent(eventData);
+      $.ajax({
+        url: '/app/calendar/events',
+        type: 'POST',
+        headers: {
+          'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+        },
+        data: eventData,
+        success: function (res) {
+          calendar.refetchEvents();
+          bsAddEventSidebar.hide();
+        },
+        error: function (err) {
+          console.error('Error adding event:', err);
+        }
+      });
     }
 
     // Update Event
     // ------------------------------------------------
     function updateEvent(eventData) {
-      // ? Update existing event data to current events object and refetch it to display on calender
-      // ? You can write below code to AJAX call success response
-      eventData.id = parseInt(eventData.id);
-      currentEvents[currentEvents.findIndex(el => el.id === eventData.id)] = eventData; // Update event by id
-      calendar.refetchEvents();
-
-      // ? To update event directly to calender (won't update currentEvents object)
-      // let propsToUpdate = ['id', 'title', 'url'];
-      // let extendedPropsToUpdate = ['calendar', 'guests', 'location', 'description'];
-
-      // updateEventInCalendar(eventData, propsToUpdate, extendedPropsToUpdate);
+      $.ajax({
+        url: '/app/calendar/events/' + eventData.id,
+        type: 'PUT',
+        headers: {
+          'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+        },
+        data: eventData,
+        success: function (res) {
+          calendar.refetchEvents();
+          bsAddEventSidebar.hide();
+        },
+        error: function (err) {
+          console.error('Error updating event:', err);
+        }
+      });
     }
 
     // Remove Event
     // ------------------------------------------------
-
     function removeEvent(eventId) {
-      // ? Delete existing event data to current events object and refetch it to display on calender
-      // ? You can write below code to AJAX call success response
-      currentEvents = currentEvents.filter(function (event) {
-        return event.id != eventId;
+      $.ajax({
+        url: '/app/calendar/events/' + eventId,
+        type: 'DELETE',
+        headers: {
+          'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+        },
+        success: function (res) {
+          calendar.refetchEvents();
+          bsAddEventSidebar.hide();
+        },
+        error: function (err) {
+          console.error('Error deleting event:', err);
+        }
       });
-      calendar.refetchEvents();
-
-      // ? To delete event directly to calender (won't update currentEvents object)
-      // removeEventInCalendar(eventId);
     }
 
-    // (Update Event In Calendar (UI Only)
-    // ------------------------------------------------
-    const updateEventInCalendar = (updatedEventData, propsToUpdate, extendedPropsToUpdate) => {
-      const existingEvent = calendar.getEventById(updatedEventData.id);
-
-      // --- Set event properties except date related ----- //
-      // ? Docs: https://fullcalendar.io/docs/Event-setProp
-      // dateRelatedProps => ['start', 'end', 'allDay']
-      // eslint-disable-next-line no-plusplus
-      for (var index = 0; index < propsToUpdate.length; index++) {
-        var propName = propsToUpdate[index];
-        existingEvent.setProp(propName, updatedEventData[propName]);
-      }
-
-      // --- Set date related props ----- //
-      // ? Docs: https://fullcalendar.io/docs/Event-setDates
-      existingEvent.setDates(updatedEventData.start, updatedEventData.end, {
-        allDay: updatedEventData.allDay
-      });
-
-      // --- Set event's extendedProps ----- //
-      // ? Docs: https://fullcalendar.io/docs/Event-setExtendedProp
-      // eslint-disable-next-line no-plusplus
-      for (var index = 0; index < extendedPropsToUpdate.length; index++) {
-        var propName = extendedPropsToUpdate[index];
-        existingEvent.setExtendedProp(propName, updatedEventData.extendedProps[propName]);
-      }
-    };
-
-    // Remove Event In Calendar (UI Only)
-    // ------------------------------------------------
-    function removeEventInCalendar(eventId) {
-      calendar.getEventById(eventId).remove();
-    }
-
-    // Add new event
+    // Add new event / Update event button handler
     // ------------------------------------------------
     btnSubmit.addEventListener('click', e => {
       if (btnSubmit.classList.contains('btn-add-event')) {
         if (isFormValid) {
           let newEvent = {
-            id: calendar.getEvents().length + 1,
             title: eventTitle.value,
             start: eventStartDate.value,
             end: eventEndDate.value,
-            startStr: eventStartDate.value,
-            endStr: eventEndDate.value,
-            display: 'block',
-            extendedProps: {
-              location: eventLocation.value,
-              guests: eventGuests.val(),
-              calendar: eventLabel.val(),
-              description: eventDescription.value
-            }
+            url: eventUrl.value,
+            calendar: eventLabel.val(),
+            location: eventLocation.value,
+            description: eventDescription.value,
+            guests: eventGuests.val(),
+            allDay: allDaySwitch.checked ? 1 : 0
           };
-          if (eventUrl.value) {
-            newEvent.url = eventUrl.value;
-          }
-          if (allDaySwitch.checked) {
-            newEvent.allDay = true;
-          }
           addEvent(newEvent);
-          bsAddEventSidebar.hide();
         }
       } else {
-        // Update event
-        // ------------------------------------------------
         if (isFormValid) {
           let eventData = {
             id: eventToUpdate.id,
@@ -467,27 +481,22 @@ alt='avatar' class='rounded-circle' />
             start: eventStartDate.value,
             end: eventEndDate.value,
             url: eventUrl.value,
-            extendedProps: {
-              location: eventLocation.value,
-              guests: eventGuests.val(),
-              calendar: eventLabel.val(),
-              description: eventDescription.value
-            },
-            display: 'block',
-            allDay: allDaySwitch.checked ? true : false
+            calendar: eventLabel.val(),
+            location: eventLocation.value,
+            description: eventDescription.value,
+            guests: eventGuests.val(),
+            allDay: allDaySwitch.checked ? 1 : 0
           };
-
           updateEvent(eventData);
-          bsAddEventSidebar.hide();
         }
       }
     });
 
     // Call removeEvent function
     btnDeleteEvent.addEventListener('click', e => {
-      removeEvent(parseInt(eventToUpdate.id));
-      // eventToUpdate.remove();
-      bsAddEventSidebar.hide();
+      if (eventToUpdate && eventToUpdate.id) {
+        removeEvent(eventToUpdate.id);
+      }
     });
 
     // Reset event form inputs values

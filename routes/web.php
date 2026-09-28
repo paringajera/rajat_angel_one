@@ -355,6 +355,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/app/email', [\App\Http\Controllers\crm\CrmEmailController::class, 'index'])->name('app-email');
     Route::get('/app/chat', [Chat::class, 'index'])->name('app-chat');
     Route::get('/app/calendar', [Calendar::class, 'index'])->name('app-calendar');
+    Route::get('/app/calendar/events', [Calendar::class, 'getEvents'])->name('app-calendar.events');
+    Route::post('/app/calendar/events', [Calendar::class, 'storeEvent'])->name('app-calendar.events.store');
+    Route::put('/app/calendar/events/{id}', [Calendar::class, 'updateEvent'])->name('app-calendar.events.update');
+    Route::post('/app/calendar/events/{id}/drag', [Calendar::class, 'dragEvent'])->name('app-calendar.events.drag');
+    Route::delete('/app/calendar/events/{id}', [Calendar::class, 'destroyEvent'])->name('app-calendar.events.destroy');
     Route::get('/app/kanban', [Kanban::class, 'index'])->name('app-kanban');
     Route::get('/app/ecommerce/dashboard', [EcommerceDashboard::class, 'index'])->name('app-ecommerce-dashboard');
     Route::get('/app/ecommerce/product/list', [EcommerceProductList::class, 'index'])->name('app-ecommerce-product-list');
