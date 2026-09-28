@@ -33,6 +33,68 @@
 'resources/assets/js/app-calendar-events.js',
 'resources/assets/js/app-calendar.js',
 ])
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const importIcsForm = document.getElementById('importIcsForm');
+  if (importIcsForm) {
+    importIcsForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const fileInput = document.getElementById('icsFileInput');
+      if (!fileInput.files || !fileInput.files[0]) {
+        alert('Please select an .ics file to upload.');
+        return;
+      }
+
+      const formData = new FormData(importIcsForm);
+      const btnUpload = document.getElementById('btnUploadIcs');
+      const alertBox = document.getElementById('importStatusAlert');
+
+      btnUpload.disabled = true;
+      btnUpload.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Importing...';
+      alertBox.classList.add('d-none');
+
+      fetch("{{ route('app-calendar.import-ics') }}", {
+        method: 'POST',
+        headers: {
+          'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+        },
+        body: formData
+      })
+      .then(res => res.json())
+      .then(res => {
+        btnUpload.disabled = false;
+        btnUpload.innerHTML = '<i class="icon-base ri ri-upload-2-line me-1"></i> Import Events';
+
+        if (res.status === 'success') {
+          alertBox.className = 'alert alert-success mt-3 mb-0 d-flex align-items-center';
+          alertBox.innerHTML = `<i class="icon-base ri ri-checkbox-circle-line me-2"></i> <div>${res.message}</div>`;
+          alertBox.classList.remove('d-none');
+
+          setTimeout(() => {
+            const modalEl = document.getElementById('importIcsModal');
+            const modal = bootstrap.Modal.getInstance(modalEl);
+            if (modal) modal.hide();
+            importIcsForm.reset();
+            alertBox.classList.add('d-none');
+            window.location.reload();
+          }, 1500);
+        } else {
+          alertBox.className = 'alert alert-danger mt-3 mb-0 d-flex align-items-center';
+          alertBox.innerHTML = `<i class="icon-base ri ri-error-warning-line me-2"></i> <div>${res.message || 'Import failed.'}</div>`;
+          alertBox.classList.remove('d-none');
+        }
+      })
+      .catch(err => {
+        btnUpload.disabled = false;
+        btnUpload.innerHTML = '<i class="icon-base ri ri-upload-2-line me-1"></i> Import Events';
+        alertBox.className = 'alert alert-danger mt-3 mb-0 d-flex align-items-center';
+        alertBox.innerHTML = `<i class="icon-base ri ri-error-warning-line me-2"></i> <div>An error occurred while uploading the file.</div>`;
+        alertBox.classList.remove('d-none');
+      });
+    });
+  }
+});
+</script>
 @endsection
 
 @section('content')
@@ -41,10 +103,14 @@
     <!-- Calendar Sidebar -->
     <div class="col app-calendar-sidebar border-end" id="app-calendar-sidebar">
       <div class="border-bottom my-sm-0 mb-4 p-5">
-        <button class="btn btn-primary btn-toggle-sidebar w-100" data-bs-toggle="offcanvas"
+        <button class="btn btn-primary btn-toggle-sidebar w-100 mb-3" data-bs-toggle="offcanvas"
           data-bs-target="#addEventSidebar" aria-controls="addEventSidebar">
           <i class="icon-base ri ri-add-line icon-16px me-1_5"></i>
           <span class="align-middle">Add Event</span>
+        </button>
+        <button class="btn btn-outline-primary w-100" data-bs-toggle="modal" data-bs-target="#importIcsModal">
+          <i class="icon-base ri ri-upload-cloud-2-line icon-16px me-1_5"></i>
+          <span class="align-middle">Import .ics File</span>
         </button>
       </div>
       <div class="px-4">
@@ -177,6 +243,39 @@
       </div>
     </div>
     <!-- /Calendar & Modal -->
+  </div>
+</div>
+
+<!-- Import ICS Modal -->
+<div class="modal fade" id="importIcsModal" tabindex="-1" aria-labelledby="importIcsModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-bottom">
+        <h5 class="modal-title" id="importIcsModalLabel">
+          <i class="icon-base ri ri-calendar-event-line me-1 text-primary"></i> Import Google Calendar (.ics)
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="importIcsForm" enctype="multipart/form-data">
+        @csrf
+        <div class="modal-body py-4">
+          <div class="mb-3">
+            <label for="icsFileInput" class="form-label font-weight-medium">Upload .ics File</label>
+            <input class="form-control" type="file" id="icsFileInput" name="ics_file" accept=".ics,text/calendar,text/plain" required />
+            <div class="form-text mt-2 text-muted">
+              Select an <code>.ics</code> file exported from Google Calendar or Apple iCal. Duplicate events will automatically be detected and skipped.
+            </div>
+          </div>
+          <div id="importStatusAlert" class="alert alert-info d-none mt-3 mb-0" role="alert"></div>
+        </div>
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" id="btnUploadIcs" class="btn btn-primary">
+            <i class="icon-base ri ri-upload-2-line me-1"></i> Import Events
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
 @endsection

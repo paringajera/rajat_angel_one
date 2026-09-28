@@ -275,4 +275,228 @@ class Calendar extends Controller
             CalendarEvent::create(array_merge(['user_id' => $userId], $sample));
         }
     }
+
+    /**
+     * Import events from a Google Calendar .ics file
+     */
+    public function importIcs(Request $request)
+    {
+        $request->validate([
+            'ics_file' => 'required|file|max:10240', // max 10MB
+        ]);
+
+        $user = Auth::user();
+        if (!$user) {
+            return response()->json(['status' => 'error', 'message' => 'Unauthorized.'], 401);
+        }
+
+        $file = $request->file('ics_file');
+        $content = file_get_contents($file->getRealPath());
+
+        if (empty($content)) {
+            return response()->json(['status' => 'error', 'message' => 'The uploaded file is empty.'], 422);
+        }
+
+        $events = $this->parseIcsContent($content);
+
+        if (empty($events)) {
+            return response()->json(['status' => 'error', 'message' => 'No valid calendar events found in the .ics file.'], 422);
+        }
+
+        $importedCount = 0;
+        $duplicateCount = 0;
+
+        foreach ($events as $evt) {
+            $title = trim($evt['title']);
+            $start = $evt['start'];
+            $end = $evt['end'];
+            $allDay = $evt['all_day'];
+            $calendar = $evt['calendar'];
+            $description = $evt['description'];
+            $location = $evt['location'];
+            $url = $evt['url'];
+
+            if (empty($title) || empty($start)) {
+                continue;
+            }
+
+            try {
+                $startDateObj = Carbon::parse($start);
+                $endDateObj = !empty($end) ? Carbon::parse($end) : $startDateObj->copy();
+            } catch (\Exception $e) {
+                continue;
+            }
+
+            // Check for duplicate entry: same user, title (case-insensitive), start date/time
+            $exists = CalendarEvent::where('user_id', $user->id)
+                ->whereRaw('LOWER(title) = ?', [mb_strtolower($title)])
+                ->where('start', $startDateObj->toDateTimeString())
+                ->exists();
+
+            if ($exists) {
+                $duplicateCount++;
+                continue;
+            }
+
+            CalendarEvent::create([
+                'user_id' => $user->id,
+                'title' => $title,
+                'start' => $startDateObj,
+                'end' => $endDateObj,
+                'all_day' => $allDay,
+                'calendar' => $calendar,
+                'description' => $description,
+                'location' => $location,
+                'url' => $url,
+            ]);
+
+            $importedCount++;
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => "Imported {$importedCount} event(s) successfully. Skipped {$duplicateCount} duplicate event(s).",
+            'imported_count' => $importedCount,
+            'duplicate_count' => $duplicateCount,
+        ]);
+    }
+
+    /**
+     * Parse iCalendar (.ics) string content into event array
+     */
+    protected function parseIcsContent(string $content): array
+    {
+        // Unfold folded lines (RFC 5545 section 3.1)
+        $unfolded = preg_replace("/\r?\n[ \t]/", "", $content);
+        $lines = preg_split("/\r?\n/", $unfolded);
+
+        $parsedEvents = [];
+        $currentEvent = null;
+        $inVevent = false;
+
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if (empty($line)) continue;
+
+            if (strtoupper($line) === 'BEGIN:VEVENT') {
+                $inVevent = true;
+                $currentEvent = [
+                    'title' => '',
+                    'start' => '',
+                    'end' => '',
+                    'all_day' => false,
+                    'calendar' => 'Business',
+                    'description' => null,
+                    'location' => null,
+                    'url' => null,
+                ];
+                continue;
+            }
+
+            if (strtoupper($line) === 'END:VEVENT') {
+                if ($inVevent && $currentEvent && !empty($currentEvent['start'])) {
+                    $parsedEvents[] = $currentEvent;
+                }
+                $inVevent = false;
+                $currentEvent = null;
+                continue;
+            }
+
+            if (!$inVevent || !$currentEvent) {
+                continue;
+            }
+
+            // Split line into property name/params and value
+            $colonPos = strpos($line, ':');
+            if ($colonPos === false) continue;
+
+            $prop = substr($line, 0, $colonPos);
+            $val = substr($line, $colonPos + 1);
+            $val = $this->unescapeIcsText($val);
+
+            // Property name before parameters (e.g. DTSTART;VALUE=DATE)
+            $propParts = explode(';', $prop);
+            $mainProp = strtoupper(trim($propParts[0]));
+            $params = array_slice($propParts, 1);
+
+            switch ($mainProp) {
+                case 'SUMMARY':
+                    $currentEvent['title'] = $val;
+                    break;
+                case 'DESCRIPTION':
+                    $currentEvent['description'] = $val;
+                    break;
+                case 'LOCATION':
+                    $currentEvent['location'] = $val;
+                    break;
+                case 'URL':
+                    $currentEvent['url'] = $val;
+                    break;
+                case 'CATEGORIES':
+                    $currentEvent['calendar'] = $this->mapIcsCategoryToLabel($val);
+                    break;
+                case 'DTSTART':
+                    $isAllDay = false;
+                    foreach ($params as $param) {
+                        if (str_contains(strtoupper($param), 'VALUE=DATE')) {
+                            $isAllDay = true;
+                        }
+                    }
+                    if (preg_match('/^\d{8}$/', trim($val))) {
+                        $isAllDay = true;
+                    }
+                    $currentEvent['all_day'] = $isAllDay;
+                    $currentEvent['start'] = $this->parseIcsDateTime($val);
+                    break;
+                case 'DTEND':
+                    $currentEvent['end'] = $this->parseIcsDateTime($val);
+                    break;
+            }
+        }
+
+        return $parsedEvents;
+    }
+
+    /**
+     * Parse ICS datetime string into standard YYYY-MM-DD HH:MM:SS format
+     */
+    protected function parseIcsDateTime(string $val): string
+    {
+        $val = trim($val);
+        // Format YYYYMMDD (e.g. 20260928)
+        if (preg_match('/^(\d{4})(\d{2})(\d{2})$/', $val, $m)) {
+            return "{$m[1]}-{$m[2]}-{$m[3]} 00:00:00";
+        }
+        // Format YYYYMMDDTHHMMSS or YYYYMMDDTHHMMSSZ (e.g. 20260928T143000Z)
+        if (preg_match('/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/', $val, $m)) {
+            return "{$m[1]}-{$m[2]}-{$m[3]} {$m[4]}:{$m[5]}:{$m[6]}";
+        }
+        try {
+            return Carbon::parse($val)->toDateTimeString();
+        } catch (\Exception $e) {
+            return $val;
+        }
+    }
+
+    /**
+     * Unescape ICS text formatting
+     */
+    protected function unescapeIcsText(string $text): string
+    {
+        $text = str_replace(['\\\\', '\\,', '\\;', '\\n', '\\N'], ['\\', ',', ';', "\n", "\n"], $text);
+        return trim($text);
+    }
+
+    /**
+     * Map ICS categories string to calendar label (Business, Personal, Family, Holiday, ETC)
+     */
+    protected function mapIcsCategoryToLabel(string $cat): string
+    {
+        $catLower = strtolower($cat);
+        if (str_contains($catLower, 'personal') || str_contains($catLower, 'private')) return 'Personal';
+        if (str_contains($catLower, 'family')) return 'Family';
+        if (str_contains($catLower, 'holiday') || str_contains($catLower, 'vacation')) return 'Holiday';
+        if (str_contains($catLower, 'work') || str_contains($catLower, 'business')) return 'Business';
+        return 'ETC';
+    }
 }

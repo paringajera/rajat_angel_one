@@ -371,6 +371,7 @@ Route::middleware(['auth'])->group(function () {
     Route::put('/app/calendar/events/{id}', [Calendar::class, 'updateEvent'])->name('app-calendar.events.update');
     Route::post('/app/calendar/events/{id}/drag', [Calendar::class, 'dragEvent'])->name('app-calendar.events.drag');
     Route::delete('/app/calendar/events/{id}', [Calendar::class, 'destroyEvent'])->name('app-calendar.events.destroy');
+    Route::post('/app/calendar/import-ics', [Calendar::class, 'importIcs'])->name('app-calendar.import-ics');
     Route::get('/app/kanban', [Kanban::class, 'index'])->name('app-kanban');
     Route::get('/app/ecommerce/dashboard', [EcommerceDashboard::class, 'index'])->name('app-ecommerce-dashboard');
     Route::get('/app/ecommerce/product/list', [EcommerceProductList::class, 'index'])->name('app-ecommerce-product-list');
