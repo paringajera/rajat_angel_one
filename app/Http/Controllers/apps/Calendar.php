@@ -21,6 +21,9 @@ class Calendar extends Controller
     /**
      * Fetch calendar events as JSON for FullCalendar
      */
+    /**
+     * Fetch calendar events as JSON for FullCalendar
+     */
     public function getEvents(Request $request)
     {
         $user = Auth::user();
@@ -46,24 +49,74 @@ class Calendar extends Controller
             }
         }
 
-        $events = $query->get()->map(function ($event) {
-            return [
-                'id' => (string) $event->id,
-                'url' => $event->url ?: '',
-                'title' => $event->title,
-                'start' => $event->start ? $event->start->toIso8601String() : '',
-                'end' => $event->end ? $event->end->toIso8601String() : ($event->start ? $event->start->toIso8601String() : ''),
-                'allDay' => (bool) $event->all_day,
-                'extendedProps' => [
-                    'calendar' => $event->calendar ?: 'Business',
-                    'location' => $event->location ?: '',
-                    'description' => $event->description ?: '',
-                    'guests' => $event->guests ?: [],
-                ]
-            ];
-        });
+        $viewStartYear = Carbon::now()->year - 1;
+        $viewEndYear = Carbon::now()->year + 3;
 
-        return response()->json($events);
+        if ($request->has('start') && !empty($request->input('start'))) {
+            try {
+                $viewStartYear = Carbon::parse($request->input('start'))->year;
+            } catch (\Exception $e) {}
+        }
+        if ($request->has('end') && !empty($request->input('end'))) {
+            try {
+                $viewEndYear = Carbon::parse($request->input('end'))->year;
+            } catch (\Exception $e) {}
+        }
+
+        $eventsList = [];
+
+        foreach ($query->get() as $event) {
+            if (!$event->start) continue;
+
+            $evtStartYear = $event->start->year;
+
+            // If event start year is outside current view window or is a yearly/birthday event, project to view years
+            if ($evtStartYear < $viewStartYear || $event->all_day || str_contains(strtolower($event->title), 'birthday')) {
+                for ($y = $viewStartYear; $y <= $viewEndYear; $y++) {
+                    $month = $event->start->month;
+                    $day = min($event->start->day, Carbon::create($y, $month, 1)->daysInMonth);
+                    $pStart = Carbon::create($y, $month, $day, $event->start->hour, $event->start->minute, $event->start->second);
+
+                    $durationDays = 0;
+                    if ($event->end && $event->end->greaterThanOrEqualTo($event->start)) {
+                        $durationDays = max(1, $event->start->diffInDays($event->end));
+                    }
+                    $pEnd = $pStart->copy()->addDays($durationDays);
+
+                    $eventsList[] = [
+                        'id' => $event->id . '_' . $y,
+                        'url' => $event->url ?: '',
+                        'title' => $event->title,
+                        'start' => $pStart->toIso8601String(),
+                        'end' => $pEnd->toIso8601String(),
+                        'allDay' => (bool) $event->all_day,
+                        'extendedProps' => [
+                            'calendar' => $event->calendar ?: 'Business',
+                            'location' => $event->location ?: '',
+                            'description' => $event->description ?: '',
+                            'guests' => $event->guests ?: [],
+                        ]
+                    ];
+                }
+            } else {
+                $eventsList[] = [
+                    'id' => (string) $event->id,
+                    'url' => $event->url ?: '',
+                    'title' => $event->title,
+                    'start' => $event->start->toIso8601String(),
+                    'end' => $event->end ? $event->end->toIso8601String() : $event->start->toIso8601String(),
+                    'allDay' => (bool) $event->all_day,
+                    'extendedProps' => [
+                        'calendar' => $event->calendar ?: 'Business',
+                        'location' => $event->location ?: '',
+                        'description' => $event->description ?: '',
+                        'guests' => $event->guests ?: [],
+                    ]
+                ];
+            }
+        }
+
+        return response()->json($eventsList);
     }
 
     /**
@@ -123,7 +176,8 @@ class Calendar extends Controller
      */
     public function updateEvent(Request $request, $id)
     {
-        $event = CalendarEvent::where('user_id', Auth::id())->where('id', $id)->first();
+        $realId = explode('_', $id)[0];
+        $event = CalendarEvent::where('user_id', Auth::id())->where('id', $realId)->first();
         if (!$event) {
             return response()->json(['status' => 'error', 'message' => 'Event not found.'], 404);
         }
@@ -177,7 +231,8 @@ class Calendar extends Controller
      */
     public function dragEvent(Request $request, $id)
     {
-        $event = CalendarEvent::where('user_id', Auth::id())->where('id', $id)->first();
+        $realId = explode('_', $id)[0];
+        $event = CalendarEvent::where('user_id', Auth::id())->where('id', $realId)->first();
         if (!$event) {
             return response()->json(['status' => 'error', 'message' => 'Event not found.'], 404);
         }
@@ -202,7 +257,8 @@ class Calendar extends Controller
      */
     public function destroyEvent($id)
     {
-        $event = CalendarEvent::where('user_id', Auth::id())->where('id', $id)->first();
+        $realId = explode('_', $id)[0];
+        $event = CalendarEvent::where('user_id', Auth::id())->where('id', $realId)->first();
         if (!$event) {
             return response()->json(['status' => 'error', 'message' => 'Event not found.'], 404);
         }
@@ -422,6 +478,14 @@ class Calendar extends Controller
             switch ($mainProp) {
                 case 'SUMMARY':
                     $currentEvent['title'] = $val;
+                    if (str_contains(strtolower($val), 'birthday')) {
+                        $currentEvent['calendar'] = 'Personal';
+                    }
+                    break;
+                case 'CLASS':
+                    if (strtoupper($val) === 'PRIVATE') {
+                        $currentEvent['calendar'] = 'Personal';
+                    }
                     break;
                 case 'DESCRIPTION':
                     $currentEvent['description'] = $val;
