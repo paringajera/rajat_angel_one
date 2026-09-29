@@ -67,6 +67,56 @@ class AngelExcelParser
     }
 
     /**
+     * Parse raw CSV content string
+     */
+    public function parseCsvString(string $csvContent): array
+    {
+        $rows = [];
+        $stream = fopen('php://memory', 'r+');
+        fwrite($stream, $csvContent);
+        rewind($stream);
+
+        while (($data = fgetcsv($stream, 4096, ',', '"', '\\')) !== false) {
+            if (empty(array_filter($data, 'strlen'))) {
+                continue;
+            }
+            $rows[] = array_map('trim', $data);
+        }
+        fclose($stream);
+
+        if (empty($rows)) {
+            return ['headers' => [], 'rows' => [], 'normalized_headers' => []];
+        }
+
+        $headers = array_shift($rows);
+        $normalizedHeaders = array_map([$this, 'normalizeHeader'], $headers);
+
+        $assocRows = [];
+        foreach ($rows as $row) {
+            $assoc = [];
+            $hasData = false;
+            foreach ($normalizedHeaders as $idx => $normKey) {
+                if ($normKey === '') continue;
+                $val = isset($row[$idx]) ? trim($row[$idx]) : null;
+                if ($val !== null && $val !== '') {
+                    $hasData = true;
+                }
+                $assoc[$normKey] = $val;
+            }
+            if ($hasData) {
+                $assocRows[] = $assoc;
+            }
+        }
+
+        return [
+            'headers' => $headers,
+            'normalized_headers' => $normalizedHeaders,
+            'rows' => $assocRows,
+        ];
+    }
+
+
+    /**
      * Parse XLSX file natively using ZipArchive and XML
      */
     protected function parseXlsx(string $filePath): array

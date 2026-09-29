@@ -336,10 +336,14 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/', [\App\Http\Controllers\crm\AngelController::class, 'dashboard'])->name('dashboard');
         Route::get('/dashboard', [\App\Http\Controllers\crm\AngelController::class, 'dashboard'])->name('overview');
         Route::get('/clients', [\App\Http\Controllers\crm\AngelController::class, 'clients'])->name('clients');
+        Route::get('/clients/{id}', [\App\Http\Controllers\crm\AngelController::class, 'showClient'])->name('clients.show');
+        Route::post('/clients/{id}/update', [\App\Http\Controllers\crm\AngelController::class, 'updateClient'])->name('clients.update');
         Route::get('/holdings', [\App\Http\Controllers\crm\AngelController::class, 'holdings'])->name('holdings');
         Route::get('/revenue', [\App\Http\Controllers\crm\AngelController::class, 'revenue'])->name('revenue');
         Route::get('/import', [\App\Http\Controllers\crm\AngelController::class, 'import'])->name('import');
         Route::post('/import/upload', [\App\Http\Controllers\crm\AngelController::class, 'upload'])->name('import.upload');
+        Route::post('/sync-google-sheet', [\App\Http\Controllers\crm\AngelController::class, 'syncGoogleSheet'])->name('sync-google-sheet');
+        Route::post('/clients/{id}/update', [\App\Http\Controllers\crm\AngelController::class, 'updateClient'])->name('clients.update');
     });
 
     // Layouts

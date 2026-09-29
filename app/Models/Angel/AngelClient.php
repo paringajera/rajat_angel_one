@@ -10,13 +10,11 @@ class AngelClient extends Model
     use HasFactory;
 
     protected $table = 'angel_clients';
-    protected $primaryKey = 'client_code';
-    public $incrementing = false;
-    protected $keyType = 'string';
 
     protected $fillable = [
         'client_code',
         'client_name',
+        'mobile',
         'status',
         'subscriptions',
         'pan_aadhaar_seeded',

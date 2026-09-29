@@ -34,7 +34,26 @@ $configData = Helper::appClasses();
       </div>
       <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
-    @endif
+    <!-- 1-Click Google Sheet Fetch Card -->
+    <div class="card mb-6 border-success border-2 shadow-sm">
+      <div class="card-body">
+        <div class="row align-items-center">
+          <div class="col-md-8 mb-3 mb-md-0">
+            <h5 class="mb-1 text-success fw-bold">
+              <i class="ri-google-fill me-2"></i>1-Click Fetch Data from Google Sheet (No API Key Required)
+            </h5>
+            <p class="text-muted small mb-0">
+              Fetch client entries directly from Google Sheet link (<code>https://docs.google.com/spreadsheets/d/1kgkx_ccLvwsCNmQerqJr3yF6UsXgEwiKksobDBd8Gqs/...</code>) and upsert into database instantly.
+            </p>
+          </div>
+          <div class="col-md-4 text-md-end">
+            <button type="button" class="btn btn-success btn-lg px-4" data-bs-toggle="modal" data-bs-target="#googleSheetModal">
+              <i class="ri-download-cloud-2-line me-1"></i> Sync Google Sheet
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <div class="row g-6">
       <!-- Upload Zone Card -->
@@ -193,6 +212,48 @@ $configData = Helper::appClasses();
   </div>
 </div>
 
+<!-- Fetch Google Sheet Modal -->
+<div class="modal fade" id="googleSheetModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title text-white">
+          <i class="ri-google-fill me-2"></i>Fetch & Ingest Clients from Google Sheet
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <p class="text-muted mb-3">
+          Fetch live client data directly from Google Sheets without Google API keys.
+          Make sure your Google Sheet access is set to <strong>"Anyone with the link can view"</strong> or published to web.
+        </p>
+
+        <div id="gsAlertBox" class="d-none alert alert-dismissible fade show" role="alert">
+          <span id="gsAlertMsg"></span>
+        </div>
+
+        <div class="mb-4">
+          <label for="googleSheetUrl" class="form-label fw-bold">Google Sheet URL</label>
+          <div class="input-group input-group-merge">
+            <span class="input-group-text"><i class="ri-link"></i></span>
+            <input type="url" id="googleSheetUrl" class="form-control" placeholder="https://docs.google.com/spreadsheets/d/..." value="https://docs.google.com/spreadsheets/d/1kgkx_ccLvwsCNmQerqJr3yF6UsXgEwiKksobDBd8Gqs/edit?gid=0#gid=0">
+          </div>
+          <div class="form-text mt-2">
+            Default Sheet: <code>https://docs.google.com/spreadsheets/d/1kgkx_ccLvwsCNmQerqJr3yF6UsXgEwiKksobDBd8Gqs/edit?gid=0#gid=0</code>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer bg-light">
+        <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="button" id="btnStartGsSync" class="btn btn-success px-4" onclick="syncFromGoogleSheet()">
+          <i class="ri-download-cloud-2-line me-1" id="gsSyncIcon"></i>
+          <span id="gsSyncText">Fetch Data & Insert in DB</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 function handleFileSelected(input) {
   if (input.files && input.files[0]) {
@@ -203,5 +264,64 @@ function handleFileSelected(input) {
     document.getElementById('selectedFileSize').textContent = (file.size / 1024).toFixed(1) + ' KB';
   }
 }
+
+function syncFromGoogleSheet() {
+  const url = document.getElementById('googleSheetUrl').value.trim();
+  const btn = document.getElementById('btnStartGsSync');
+  const icon = document.getElementById('gsSyncIcon');
+  const text = document.getElementById('gsSyncText');
+  const alertBox = document.getElementById('gsAlertBox');
+  const alertMsg = document.getElementById('gsAlertMsg');
+
+  if (!url) {
+    alertBox.className = 'alert alert-danger show';
+    alertMsg.innerText = 'Please enter a valid Google Sheet URL.';
+    alertBox.classList.remove('d-none');
+    return;
+  }
+
+  btn.disabled = true;
+  icon.className = 'ri-loader-4-line spinner-border spinner-border-sm me-1';
+  text.innerText = 'Fetching & Ingesting Data...';
+  alertBox.classList.add('d-none');
+
+  fetch("{{ route('angel.sync-google-sheet') }}", {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-TOKEN': '{{ csrf_token() }}',
+      'Accept': 'application/json'
+    },
+    body: JSON.stringify({ sheet_url: url })
+  })
+  .then(res => res.json())
+  .then(data => {
+    btn.disabled = false;
+    icon.className = 'ri-download-cloud-2-line me-1';
+    text.innerText = 'Fetch Data & Insert in DB';
+
+    alertBox.classList.remove('d-none');
+    if (data.status === 'success') {
+      alertBox.className = 'alert alert-success show';
+      alertMsg.innerHTML = '<i class="ri-checkbox-circle-fill me-1"></i> ' + data.message;
+      setTimeout(() => {
+        window.location.reload();
+      }, 1500);
+    } else {
+      alertBox.className = 'alert alert-danger show';
+      alertMsg.innerHTML = '<i class="ri-error-warning-fill me-1"></i> ' + (data.message || 'An error occurred while fetching the sheet.');
+    }
+  })
+  .catch(err => {
+    btn.disabled = false;
+    icon.className = 'ri-download-cloud-2-line me-1';
+    text.innerText = 'Fetch Data & Insert in DB';
+
+    alertBox.classList.remove('d-none');
+    alertBox.className = 'alert alert-danger show';
+    alertMsg.innerHTML = '<i class="ri-error-warning-fill me-1"></i> Connection error: ' + err.message;
+  });
+}
 </script>
 @endsection
+

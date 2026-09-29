@@ -13,8 +13,10 @@ return new class extends Migration
     {
         // 1. All Clients Table
         Schema::create('angel_clients', function (Blueprint $table) {
-            $table->string('client_code')->primary();
+            $table->id();
+            $table->string('client_code')->unique()->index();
             $table->string('client_name')->nullable();
+            $table->string('mobile')->nullable()->index();
             $table->string('status')->nullable();
             $table->string('subscriptions')->nullable();
             $table->string('pan_aadhaar_seeded')->nullable();

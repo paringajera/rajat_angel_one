@@ -11,6 +11,7 @@ use App\Models\Angel\AngelMfHolding;
 use App\Models\Angel\AngelRevenueDrilldown;
 use App\Services\AngelExcelParser;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Exception;
 
 class AngelController extends Controller
@@ -79,6 +80,7 @@ class AngelController extends Controller
             $clientsQuery->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
                   ->orWhere('client_name', 'like', "%{$search}%")
+                  ->orWhere('mobile', 'like', "%{$search}%")
                   ->orWhere('exchange', 'like', "%{$search}%");
             });
         }
@@ -278,7 +280,8 @@ class AngelController extends Controller
                     case 'clients':
                         $clientData = [
                             'client_name' => $clientName,
-                            'status' => $this->extractVal($row, ['status']),
+                            'mobile' => $this->extractVal($row, ['mobile', 'mobile_number', 'mobile_no', 'phone', 'phone_number', 'contact', 'contact_number']),
+                            'status' => $this->extractVal($row, ['status', 'client_status']),
                             'subscriptions' => $this->extractVal($row, ['subscriptions', 'subscription']),
                             'pan_aadhaar_seeded' => $this->extractVal($row, ['pan_aadhaar_seeded', 'panaadhaar_seeded', 'pan_aadhaar']),
                             'equity_aum' => $this->parser->cleanDecimal($this->extractVal($row, ['equity_aum', 'equityaum'])),
@@ -299,7 +302,7 @@ class AngelController extends Controller
                             'nominee_added' => $this->extractVal($row, ['nominee_added', 'nomineeadded']),
                         ];
 
-                        $existing = AngelClient::find($clientCode);
+                        $existing = AngelClient::where('client_code', $clientCode)->first();
                         if ($existing) {
                             $existing->update($clientData);
                             $updated++;
@@ -326,7 +329,7 @@ class AngelController extends Controller
                         }
 
                         // Also update or ensure client exists in master clients
-                        $masterClient = AngelClient::find($clientCode);
+                        $masterClient = AngelClient::where('client_code', $clientCode)->first();
                         if (!$masterClient) {
                             AngelClient::create([
                                 'client_code' => $clientCode,
@@ -458,4 +461,204 @@ class AngelController extends Controller
         }
         return null;
     }
+
+    /**
+     * Fetch & Ingest Client Data from Google Sheet (without Google API)
+     */
+    public function syncGoogleSheet(Request $request)
+    {
+        $sheetUrl = $request->input('sheet_url', 'https://docs.google.com/spreadsheets/d/1kgkx_ccLvwsCNmQerqJr3yF6UsXgEwiKksobDBd8Gqs/edit?gid=0#gid=0');
+
+        $spreadsheetId = null;
+        $gid = '0';
+
+        if (preg_match('/\/d\/([a-zA-Z0-9-_]+)/', $sheetUrl, $matches)) {
+            $spreadsheetId = $matches[1];
+        }
+        if (preg_match('/[?&]gid=([0-9]+)/', $sheetUrl, $matches)) {
+            $gid = $matches[1];
+        }
+
+        if (!$spreadsheetId) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid Google Sheet URL format. Please provide a valid Google Sheet URL.',
+            ], 422);
+        }
+
+        $exportUrls = [
+            "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/export?format=csv&gid={$gid}",
+            "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/gviz/tq?tqx=out:csv&gid={$gid}",
+            "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/pub?output=csv&gid={$gid}",
+        ];
+
+        $csvContent = null;
+        $lastErrorMessage = null;
+
+        foreach ($exportUrls as $url) {
+            try {
+                $response = Http::withHeaders([
+                    'User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                    'Accept' => 'text/csv,text/plain,*/*',
+                ])->withOptions([
+                    'allow_redirects' => true,
+                    'verify' => false,
+                    'timeout' => 15,
+                ])->get($url);
+
+                $body = $response->body();
+                if ($response->successful() && !empty($body) && !str_contains(strtolower($body), '<html') && !str_contains(strtolower($body), '<script')) {
+                    $csvContent = $body;
+                    break;
+                }
+            } catch (Exception $e) {
+                $lastErrorMessage = $e->getMessage();
+            }
+        }
+
+        if (!$csvContent) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Unable to fetch data from Google Sheet. If your sheet requires login, please set sharing access to "Anyone with the link can view" or publish to web (File -> Share -> Publish to web as CSV).',
+            ], 400);
+        }
+
+        $parsed = $this->parser->parseCsvString($csvContent);
+
+        if (empty($parsed['rows'])) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'No client rows found in the fetched Google Sheet data.',
+            ], 422);
+        }
+
+        $inserted = 0;
+        $updated = 0;
+        $skipped = 0;
+
+        DB::beginTransaction();
+        try {
+            foreach ($parsed['rows'] as $row) {
+                $clientCode = $this->extractVal($row, ['client_code', 'clientcode', 'code', 'party_code']);
+                if (!$clientCode) {
+                    $skipped++;
+                    continue;
+                }
+
+                $clientName = $this->extractVal($row, ['client_name', 'clientname', 'name', 'party_name']);
+
+                $clientData = [
+                    'client_name' => $clientName,
+                    'mobile' => $this->extractVal($row, ['mobile', 'mobile_number', 'mobile_no', 'phone', 'phone_number', 'contact', 'contact_number']),
+                    'status' => $this->extractVal($row, ['status', 'client_status']),
+                    'subscriptions' => $this->extractVal($row, ['subscriptions', 'subscription']),
+                    'pan_aadhaar_seeded' => $this->extractVal($row, ['pan_aadhaar_seeded', 'panaadhaar_seeded', 'pan_aadhaar']),
+                    'equity_aum' => $this->parser->cleanDecimal($this->extractVal($row, ['equity_aum', 'equityaum'])),
+                    'mf_aum' => $this->parser->cleanDecimal($this->extractVal($row, ['mf_aum', 'mfaum'])),
+                    'ledger_balance' => $this->parser->cleanDecimal($this->extractVal($row, ['ledger_balance', 'ledgerbalance'])),
+                    'accrual_charges' => $this->parser->cleanDecimal($this->extractVal($row, ['accrual_charges', 'accrualcharges'])),
+                    'first_traded_date' => $this->parser->cleanDate($this->extractVal($row, ['first_traded_date', 'firsttradeddate'])),
+                    'last_traded_date' => $this->parser->cleanDate($this->extractVal($row, ['last_traded_date', 'lasttradeddate'])),
+                    'client_code_generation_date' => $this->parser->cleanDateTime($this->extractVal($row, ['client_code_generation_date', 'clientcodegenerationdate'])),
+                    'exchange' => $this->extractVal($row, ['exchange']),
+                    'segment' => $this->extractVal($row, ['segment']),
+                    'intraday' => $this->extractVal($row, ['intraday']),
+                    'new_poa' => $this->extractVal($row, ['new_poa', 'poa']),
+                    'ddpi_status' => $this->extractVal($row, ['ddpi_status', 'ddpi']),
+                    'amc_scheme' => $this->extractVal($row, ['amc_scheme', 'amcscheme']),
+                    'account_type' => $this->extractVal($row, ['account_type', 'accounttype']),
+                    'deactivation_reason' => $this->extractVal($row, ['deactivation_reason', 'deactivationreason']),
+                    'nominee_added' => $this->extractVal($row, ['nominee_added', 'nomineeadded']),
+                ];
+
+                $existing = AngelClient::where('client_code', $clientCode)->first();
+                if ($existing) {
+                    $existing->update($clientData);
+                    $updated++;
+                } else {
+                    AngelClient::create(array_merge(['client_code' => $clientCode], $clientData));
+                    $inserted++;
+                }
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'status' => 'success',
+                'message' => "Successfully fetched & inserted into DB! Inserted: {$inserted}, Updated: {$updated}, Skipped: {$skipped}.",
+                'inserted' => $inserted,
+                'updated' => $updated,
+                'skipped' => $skipped,
+            ]);
+        } catch (Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Database ingestion error: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Update client profile details (Client Code is uneditable)
+     */
+    public function updateClient(Request $request, $id)
+    {
+        $client = AngelClient::findOrFail($id);
+
+        $validated = $request->validate([
+            'client_name' => 'nullable|string|max:255',
+            'mobile' => 'nullable|string|max:50',
+            'status' => 'nullable|string|max:100',
+            'subscriptions' => 'nullable|string|max:255',
+            'pan_aadhaar_seeded' => 'nullable|string|max:100',
+            'equity_aum' => 'nullable|numeric',
+            'mf_aum' => 'nullable|numeric',
+            'ledger_balance' => 'nullable|numeric',
+            'accrual_charges' => 'nullable|numeric',
+            'first_traded_date' => 'nullable|date',
+            'last_traded_date' => 'nullable|date',
+            'client_code_generation_date' => 'nullable',
+            'exchange' => 'nullable|string|max:100',
+            'segment' => 'nullable|string|max:100',
+            'intraday' => 'nullable|string|max:100',
+            'new_poa' => 'nullable|string|max:100',
+            'ddpi_status' => 'nullable|string|max:100',
+            'amc_scheme' => 'nullable|string|max:255',
+            'account_type' => 'nullable|string|max:100',
+            'deactivation_reason' => 'nullable|string',
+            'nominee_added' => 'nullable|string|max:100',
+        ]);
+
+        // Explicitly exclude client_code from update
+        $client->update($validated);
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => "Client profile {$client->client_code} updated successfully!",
+                'client' => $client
+            ]);
+        }
+
+        return redirect()->back()->with('success', "Client profile {$client->client_code} updated successfully!");
+    }
+
+    /**
+     * Display dedicated full-page Client Profile View
+     */
+    public function showClient($id)
+    {
+        $client = AngelClient::findOrFail($id);
+
+        $mtf = AngelMtfClient::where('client_code', $client->client_code)->first();
+        $dpHoldings = AngelDpHolding::where('client_code', $client->client_code)->get();
+        $mfHoldings = AngelMfHolding::where('client_code', $client->client_code)->get();
+        $revenues = AngelRevenueDrilldown::where('client_code', $client->client_code)->orderBy('report_date', 'desc')->get();
+
+        return view('content.angel.show-client', compact('client', 'mtf', 'dpHoldings', 'mfHoldings', 'revenues'));
+    }
 }
+
+
+
