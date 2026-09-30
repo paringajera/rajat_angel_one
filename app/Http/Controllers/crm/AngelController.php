@@ -9,9 +9,11 @@ use App\Models\Angel\AngelMtfClient;
 use App\Models\Angel\AngelDpHolding;
 use App\Models\Angel\AngelMfHolding;
 use App\Models\Angel\AngelRevenueDrilldown;
+use App\Models\Angel\AngelIpo;
 use App\Services\AngelExcelParser;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Exception;
 
 class AngelController extends Controller
@@ -79,9 +81,9 @@ class AngelController extends Controller
         if ($search) {
             $clientsQuery->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
-                  ->orWhere('client_name', 'like', "%{$search}%")
-                  ->orWhere('mobile', 'like', "%{$search}%")
-                  ->orWhere('exchange', 'like', "%{$search}%");
+                    ->orWhere('client_name', 'like', "%{$search}%")
+                    ->orWhere('mobile', 'like', "%{$search}%")
+                    ->orWhere('exchange', 'like', "%{$search}%");
             });
         }
         if ($status) {
@@ -93,7 +95,7 @@ class AngelController extends Controller
         if ($search) {
             $mtfQuery->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
-                  ->orWhere('client_name', 'like', "%{$search}%");
+                    ->orWhere('client_name', 'like', "%{$search}%");
             });
         }
         $mtfClients = $mtfQuery->orderBy('mtf_book_size', 'desc')->paginate(15, ['*'], 'mtf_page')->withQueryString();
@@ -115,9 +117,9 @@ class AngelController extends Controller
         if ($search) {
             $dpQuery->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
-                  ->orWhere('client_name', 'like', "%{$search}%")
-                  ->orWhere('scrip_name', 'like', "%{$search}%")
-                  ->orWhere('isin', 'like', "%{$search}%");
+                    ->orWhere('client_name', 'like', "%{$search}%")
+                    ->orWhere('scrip_name', 'like', "%{$search}%")
+                    ->orWhere('isin', 'like', "%{$search}%");
             });
         }
         $dpHoldings = $dpQuery->orderBy('holding_value', 'desc')->paginate(15, ['*'], 'dp_page')->withQueryString();
@@ -126,9 +128,9 @@ class AngelController extends Controller
         if ($search) {
             $mfQuery->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
-                  ->orWhere('client_name', 'like', "%{$search}%")
-                  ->orWhere('fund_name', 'like', "%{$search}%")
-                  ->orWhere('isin', 'like', "%{$search}%");
+                    ->orWhere('client_name', 'like', "%{$search}%")
+                    ->orWhere('fund_name', 'like', "%{$search}%")
+                    ->orWhere('isin', 'like', "%{$search}%");
             });
         }
         $mfHoldings = $mfQuery->orderBy('current_value', 'desc')->paginate(15, ['*'], 'mf_page')->withQueryString();
@@ -147,7 +149,7 @@ class AngelController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
-                  ->orWhere('client_name', 'like', "%{$search}%");
+                    ->orWhere('client_name', 'like', "%{$search}%");
             });
         }
 
@@ -358,8 +360,10 @@ class AngelController extends Controller
 
                         $existingDp = AngelDpHolding::where('client_code', $clientCode)
                             ->where(function ($q) use ($isin, $scripName) {
-                                if ($isin) $q->where('isin', $isin);
-                                elseif ($scripName) $q->where('scrip_name', $scripName);
+                                if ($isin)
+                                    $q->where('isin', $isin);
+                                elseif ($scripName)
+                                    $q->where('scrip_name', $scripName);
                             })->first();
 
                         if ($existingDp) {
@@ -391,9 +395,12 @@ class AngelController extends Controller
 
                         $existingMf = AngelMfHolding::where('client_code', $clientCode)
                             ->where(function ($q) use ($schemeCode, $isin, $fundName) {
-                                if ($schemeCode) $q->where('scheme_code', $schemeCode);
-                                elseif ($isin) $q->where('isin', $isin);
-                                elseif ($fundName) $q->where('fund_name', $fundName);
+                                if ($schemeCode)
+                                    $q->where('scheme_code', $schemeCode);
+                                elseif ($isin)
+                                    $q->where('isin', $isin);
+                                elseif ($fundName)
+                                    $q->where('fund_name', $fundName);
                             })->first();
 
                         if ($existingMf) {
@@ -456,7 +463,7 @@ class AngelController extends Controller
         foreach ($candidates as $cand) {
             $normCand = $this->parser->normalizeHeader($cand);
             if (isset($row[$normCand]) && $row[$normCand] !== null && $row[$normCand] !== '') {
-                return (string)$row[$normCand];
+                return (string) $row[$normCand];
             }
         }
         return null;
@@ -501,10 +508,10 @@ class AngelController extends Controller
                     'User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                     'Accept' => 'text/csv,text/plain,*/*',
                 ])->withOptions([
-                    'allow_redirects' => true,
-                    'verify' => false,
-                    'timeout' => 15,
-                ])->get($url);
+                            'allow_redirects' => true,
+                            'verify' => false,
+                            'timeout' => 15,
+                        ])->get($url);
 
                 $body = $response->body();
                 if ($response->successful() && !empty($body) && !str_contains(strtolower($body), '<html') && !str_contains(strtolower($body), '<script')) {
@@ -658,7 +665,135 @@ class AngelController extends Controller
 
         return view('content.angel.show-client', compact('client', 'mtf', 'dpHoldings', 'mfHoldings', 'revenues'));
     }
+
+    /**
+     * Display Angel One IPOs list page & auto-sync if empty or requested
+     */
+    public function ipo(Request $request)
+    {
+        $this->syncIpos();
+        // Auto-fetch if table is empty or if ?sync=1 is passed
+        if (AngelIpo::count() === 0 || $request->has('sync')) {
+            $this->syncIpos();
+        }
+
+        $query = AngelIpo::query();
+
+        // Search filter
+        if ($request->filled('search')) {
+            $search = trim($request->search);
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('ipo_type', 'like', "%{$search}%")
+                    ->orWhere('price_range', 'like', "%{$search}%");
+            });
+        }
+
+        // Tag filter (Mainboard vs SME)
+        if ($request->filled('tag')) {
+            $tag = trim($request->tag);
+            $query->where('ipo_type_tag', 'like', "%{$tag}%");
+        }
+
+        // Summary metrics
+        $totalIpos = AngelIpo::count();
+        $smeCount = AngelIpo::where('ipo_type_tag', 'like', '%SME%')->count();
+        $mainboardCount = AngelIpo::where('ipo_type_tag', 'like', '%Mainboard%')->count();
+        $rawLastSynced = AngelIpo::max('updated_at');
+        $lastSyncedAt = $rawLastSynced ? \Illuminate\Support\Carbon::parse($rawLastSynced) : null;
+
+        $ipos = $query->orderBy('created_at', 'desc')->paginate(15)->withQueryString();
+
+        return view('content.angel.ipo', compact(
+            'ipos',
+            'totalIpos',
+            'smeCount',
+            'mainboardCount',
+            'lastSyncedAt'
+        ));
+    }
+
+    /**
+     * Fetch live IPO list from Angel One API & upsert into DB without duplicate records
+     */
+    public function syncIpos(?Request $request = null)
+    {
+        try {
+            $response = Http::withHeaders([
+                'Accept' => 'application/json',
+                'User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            ])->timeout(20)->get('https://kp-hl-httpapi-prod.angelone.in/ipo/list?type=recent_allotment&page=1&page_size=30');
+
+            if ($response->successful()) {
+                $json = $response->json();
+                $items = $json['data']['items'] ?? [];
+
+                $synced = 0;
+                foreach ($items as $item) {
+                    if (!empty($item['name'])) {
+                        AngelIpo::updateOrCreate(
+                            [
+                                'name' => trim($item['name']),
+                            ],
+                            [
+                                'url' => $item['url'] ?? null,
+                                'ipo_type' => $item['ipo_type'] ?? null,
+                                'ipo_type_tag' => $item['ipo_type_tag'] ?? [],
+                                'allotment_date' => $item['allotment_date'] ?? null,
+                                'issue_start_date' => $item['issue_start_date'] ?? null,
+                                'issue_end_date' => $item['issue_end_date'] ?? null,
+                                'issue_date' => $item['issue_date'] ?? null,
+                                'bidding_dates' => $item['bidding_dates'] ?? null,
+                                'price_range' => $item['price_range'] ?? null,
+                                'issue_size' => $item['issue_size'] ?? null,
+                                'subcription_last_item_total' => $item['subcription_last_item_total'] ?? null,
+                                'subscription' => $item['subscription'] ?? [],
+                            ]
+                        );
+                        $synced++;
+                    }
+                }
+
+                $msg = "Successfully fetched & updated {$synced} IPO records from Angel One!";
+
+                if ($request && ($request->wantsJson() || $request->ajax())) {
+                    return response()->json([
+                        'status' => 'success',
+                        'message' => $msg,
+                        'count' => $synced,
+                    ]);
+                }
+
+                if ($request) {
+                    return redirect()->back()->with('success', $msg);
+                }
+
+                return true;
+            }
+
+            $errMsg = "Angel One API returned HTTP status " . $response->status();
+            if ($request && ($request->wantsJson() || $request->ajax())) {
+                return response()->json(['status' => 'error', 'message' => $errMsg], 500);
+            }
+
+            if ($request) {
+                return redirect()->back()->with('error', $errMsg);
+            }
+
+            return false;
+
+        } catch (\Exception $e) {
+            Log::error('Angel One IPO Sync Error: ' . $e->getMessage());
+
+            if ($request && ($request->wantsJson() || $request->ajax())) {
+                return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+            }
+
+            if ($request) {
+                return redirect()->back()->with('error', 'Failed to fetch IPO data from Angel One: ' . $e->getMessage());
+            }
+
+            return false;
+        }
+    }
 }
-
-
-

@@ -350,7 +350,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/import', [\App\Http\Controllers\crm\AngelController::class, 'import'])->name('import');
         Route::post('/import/upload', [\App\Http\Controllers\crm\AngelController::class, 'upload'])->name('import.upload');
         Route::post('/sync-google-sheet', [\App\Http\Controllers\crm\AngelController::class, 'syncGoogleSheet'])->name('sync-google-sheet');
-        Route::post('/clients/{id}/update', [\App\Http\Controllers\crm\AngelController::class, 'updateClient'])->name('clients.update');
+        Route::get('/ipo', [\App\Http\Controllers\crm\AngelController::class, 'ipo'])->name('ipo');
+        Route::post('/ipo/sync', [\App\Http\Controllers\crm\AngelController::class, 'syncIpos'])->name('ipo.sync');
     });
 
     // Layouts

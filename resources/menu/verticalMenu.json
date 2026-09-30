@@ -192,6 +192,11 @@
           "url": "angel/import",
           "name": "Data Import Center",
           "slug": "angel.import"
+        },
+        {
+          "url": "angel/ipo",
+          "name": "IPO & Allotments",
+          "slug": "angel.ipo"
         }
       ]
     },

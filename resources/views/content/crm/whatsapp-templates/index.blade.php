@@ -7,21 +7,21 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
     <h4 class="fw-bold mb-1">
-      <i class="ri-whatsapp-line text-success me-2"></i>Gupshup WhatsApp Template Manager
+      <i class="icon-base ri ri-whatsapp-line text-success icon-24px me-2"></i>Gupshup WhatsApp Template Manager
     </h4>
     <p class="text-muted mb-0">Synchronize, inspect, and manage pre-approved WhatsApp message templates from Gupshup Gateway</p>
   </div>
   <div class="d-flex gap-2">
     <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#createTemplateModal">
-      <i class="ri-add-circle-line me-1"></i> Submit Template for Approval
+      <i class="icon-base ri ri-add-circle-line icon-18px me-1"></i> Submit Template for Approval
     </button>
     <a href="{{ route('crm.whatsapp.index') }}" class="btn btn-outline-secondary">
-      <i class="ri-chat-3-line me-1"></i> WhatsApp Inbox
+      <i class="icon-base ri ri-chat-3-line icon-18px me-1"></i> WhatsApp Inbox
     </a>
     <form action="{{ route('crm.whatsapp.templates.sync') }}" method="POST" id="syncAllForm" class="d-inline">
       @csrf
       <button type="submit" class="btn btn-primary" id="btnSyncAll">
-        <i class="ri-refresh-line me-1" id="iconSyncAll"></i> Sync Templates
+        <i class="icon-base ri ri-refresh-line icon-18px me-1" id="iconSyncAll"></i> Sync Templates
       </button>
     </form>
   </div>
@@ -30,14 +30,14 @@
 <!-- ALERTS -->
 @if(session('success'))
 <div class="alert alert-success alert-dismissible mb-4" role="alert">
-  <i class="ri-checkbox-circle-line me-2"></i>{{ session('success') }}
+  <i class="icon-base ri ri-checkbox-circle-line icon-20px me-2"></i>{{ session('success') }}
   <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
 </div>
 @endif
 
 @if(session('error'))
 <div class="alert alert-danger alert-dismissible mb-4" role="alert">
-  <i class="ri-error-warning-line me-2"></i>{{ session('error') }}
+  <i class="icon-base ri ri-error-warning-line icon-20px me-2"></i>{{ session('error') }}
   <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
 </div>
 @endif
@@ -49,7 +49,7 @@
       <div class="card-body">
         <div class="d-flex align-items-center mb-2">
           <div class="avatar me-3">
-            <span class="avatar-initial rounded bg-label-primary"><i class="ri-file-list-3-line fs-4"></i></span>
+            <span class="avatar-initial rounded bg-label-primary"><i class="icon-base ri ri-file-list-3-line icon-24px"></i></span>
           </div>
           <div>
             <h4 class="mb-0">{{ number_format($totalCount) }}</h4>
@@ -57,7 +57,7 @@
           </div>
         </div>
         <div class="text-muted fs-tiny mt-2">
-          <i class="ri-time-line me-1"></i>Last Synced: {{ $lastSyncedAt ? (is_string($lastSyncedAt) ? \Carbon\Carbon::parse($lastSyncedAt)->diffForHumans() : $lastSyncedAt->diffForHumans()) : 'Never' }}
+          <i class="icon-base ri ri-time-line icon-14px me-1"></i>Last Synced: {{ $lastSyncedAt ? (is_string($lastSyncedAt) ? \Carbon\Carbon::parse($lastSyncedAt)->diffForHumans() : $lastSyncedAt->diffForHumans()) : 'Never' }}
         </div>
       </div>
     </div>
@@ -68,7 +68,7 @@
       <div class="card-body">
         <div class="d-flex align-items-center mb-2">
           <div class="avatar me-3">
-            <span class="avatar-initial rounded bg-label-success"><i class="ri-checkbox-circle-line fs-4"></i></span>
+            <span class="avatar-initial rounded bg-label-success"><i class="icon-base ri ri-checkbox-circle-line icon-24px"></i></span>
           </div>
           <div>
             <h4 class="mb-0 text-success">{{ number_format($approvedCount) }}</h4>
@@ -85,7 +85,7 @@
       <div class="card-body">
         <div class="d-flex align-items-center mb-2">
           <div class="avatar me-3">
-            <span class="avatar-initial rounded bg-label-warning"><i class="ri-time-line fs-4"></i></span>
+            <span class="avatar-initial rounded bg-label-warning"><i class="icon-base ri ri-time-line icon-24px"></i></span>
           </div>
           <div>
             <h4 class="mb-0 text-warning">{{ number_format($pendingCount) }}</h4>
@@ -102,7 +102,7 @@
       <div class="card-body">
         <div class="d-flex align-items-center mb-2">
           <div class="avatar me-3">
-            <span class="avatar-initial rounded bg-label-danger"><i class="ri-close-circle-line fs-4"></i></span>
+            <span class="avatar-initial rounded bg-label-danger"><i class="icon-base ri ri-close-circle-line icon-24px"></i></span>
           </div>
           <div>
             <h4 class="mb-0 text-danger">{{ number_format($rejectedCount) }}</h4>
@@ -123,7 +123,7 @@
         <div class="col-md-4">
           <label class="form-label text-muted fs-tiny fw-semibold">Search Template</label>
           <div class="input-group">
-            <span class="input-group-text"><i class="ri-search-line"></i></span>
+            <span class="input-group-text"><i class="icon-base ri ri-search-line"></i></span>
             <input type="text" name="search" class="form-control" placeholder="Search by name, ID or body text..." value="{{ request('search') }}">
           </div>
         </div>
@@ -147,8 +147,8 @@
           </select>
         </div>
         <div class="col-md-2 d-flex align-items-end gap-2">
-          <button type="submit" class="btn btn-primary w-100"><i class="ri-filter-line me-1"></i> Filter</button>
-          <a href="{{ route('crm.whatsapp.templates.index') }}" class="btn btn-outline-secondary" title="Reset"><i class="ri-refresh-line"></i></a>
+          <button type="submit" class="btn btn-primary w-100"><i class="icon-base ri ri-filter-line me-1"></i> Filter</button>
+          <a href="{{ route('crm.whatsapp.templates.index') }}" class="btn btn-outline-secondary" title="Reset"><i class="icon-base ri ri-refresh-line"></i></a>
         </div>
       </div>
     </form>
@@ -183,7 +183,7 @@
           <td>
             <div class="d-flex align-items-center">
               <div class="avatar avatar-sm me-2">
-                <span class="avatar-initial rounded bg-label-success"><i class="ri-whatsapp-line"></i></span>
+                <span class="avatar-initial rounded bg-label-success"><i class="icon-base ri ri-whatsapp-line"></i></span>
               </div>
               <div>
                 <strong class="d-block text-dark">{{ $tpl->template_name }}</strong>
@@ -195,7 +195,7 @@
             <span class="badge bg-label-info">{{ $tpl->category ?: 'UTILITY' }}</span>
           </td>
           <td>
-            <span class="text-uppercase fw-semibold fs-tiny"><i class="ri-global-line me-1"></i>{{ $tpl->language_code ?: 'en' }}</span>
+            <span class="text-uppercase fw-semibold fs-tiny"><i class="icon-base ri ri-global-line me-1"></i>{{ $tpl->language_code ?: 'en' }}</span>
           </td>
           <td>
             <small class="text-muted">{{ $tpl->template_type ?: 'TEXT' }}</small>
@@ -225,12 +225,12 @@
           </td>
           <td class="text-end">
             <button type="button" class="btn btn-sm btn-outline-info me-1 btn-view-template" data-id="{{ $tpl->id }}" title="View Details">
-              <i class="ri-eye-line me-1"></i> View
+              <i class="icon-base ri ri-eye-line me-1"></i> View
             </button>
             <form action="{{ route('crm.whatsapp.templates.sync_one', $tpl->id) }}" method="POST" class="d-inline form-sync-one">
               @csrf
               <button type="submit" class="btn btn-sm btn-outline-secondary" title="Sync Single Template">
-                <i class="ri-refresh-line"></i>
+                <i class="icon-base ri ri-refresh-line"></i>
               </button>
             </form>
           </td>
@@ -238,13 +238,13 @@
         @empty
         <tr>
           <td colspan="9" class="text-center py-5">
-            <i class="ri-file-search-line fs-1 text-muted d-block mb-2"></i>
+            <i class="icon-base ri ri-file-search-line fs-1 text-muted d-block mb-2"></i>
             <h6 class="text-muted">No WhatsApp templates found in local database.</h6>
-            <p class="text-muted fs-small mb-3">Click the "Sync Templates from Gupshup" button above to fetch live templates from Gupshup Gateway.</p>
+            <p class="text-muted fs-small mb-3">Click the "Sync Templates" button above to fetch live templates from Gupshup Gateway.</p>
             <form action="{{ route('crm.whatsapp.templates.sync') }}" method="POST" class="d-inline">
               @csrf
               <button type="submit" class="btn btn-primary btn-sm">
-                <i class="ri-refresh-line me-1"></i> Sync Live Templates
+                <i class="icon-base ri ri-refresh-line me-1"></i> Sync Live Templates
               </button>
             </form>
           </td>
@@ -267,9 +267,9 @@
     <div class="modal-content">
       <div class="modal-header bg-light">
         <h5 class="modal-title fw-bold" id="modalTplTitle">
-          <i class="ri-whatsapp-line text-success me-2"></i>Template Details
+          <i class="icon-base ri ri-whatsapp-line text-success me-2"></i>Template Details
         </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
         <div id="modalLoadingSpinner" class="text-center py-4">
@@ -302,14 +302,14 @@
 
           <!-- REJECTION REASON IF PRESENT -->
           <div id="rejectionSection" class="alert alert-danger mb-4" style="display: none;">
-            <strong class="d-block mb-1"><i class="ri-error-warning-line me-1"></i> Rejection Reason from Meta / Gupshup:</strong>
+            <strong class="d-block mb-1"><i class="icon-base ri ri-error-warning-line me-1"></i> Rejection Reason from Meta / Gupshup:</strong>
             <span id="tplDetailRejectionReason">-</span>
           </div>
 
           <!-- TEMPLATE CONTENT CARD (PREVIEW) -->
           <div class="card bg-light border mb-4">
             <div class="card-header bg-white border-bottom py-2">
-              <small class="fw-semibold text-uppercase text-muted"><i class="ri-message-2-line me-1"></i> WhatsApp Message Preview</small>
+              <small class="fw-semibold text-uppercase text-muted"><i class="icon-base ri ri-message-2-line me-1"></i> WhatsApp Message Preview</small>
             </div>
             <div class="card-body py-3">
               <!-- HEADER -->
@@ -337,7 +337,7 @@
 
           <!-- VARIABLES DETECTED -->
           <div class="mb-4">
-            <h6 class="fw-bold mb-2"><i class="ri-code-s-slash-line me-1"></i> Detected Variable Placeholders</h6>
+            <h6 class="fw-bold mb-2"><i class="icon-base ri ri-code-s-slash-line me-1"></i> Detected Variable Placeholders</h6>
             <div id="tplVariablesContainer" class="d-flex flex-wrap gap-2">
               <span class="text-muted fs-tiny">No variable placeholders found in body.</span>
             </div>
@@ -346,8 +346,8 @@
           <!-- RAW GUPSHUP RESPONSE -->
           <div>
             <button class="btn btn-sm btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="collapse" data-bs-target="#collapseRawJson">
-              <span><i class="ri-code-box-line me-1"></i> Raw Gupshup API Response Object</span>
-              <i class="ri-arrow-down-s-line"></i>
+              <span><i class="icon-base ri ri-code-box-line me-1"></i> Raw Gupshup API Response Object</span>
+              <i class="icon-base ri ri-arrow-down-s-line"></i>
             </button>
             <div class="collapse mt-2" id="collapseRawJson">
               <pre class="bg-dark text-light p-3 rounded fs-tiny" style="max-height: 250px; overflow-y: auto;" id="tplRawJson"></pre>
@@ -370,13 +370,13 @@
         @csrf
         <div class="modal-header bg-success text-white">
           <h5 class="modal-title text-white fw-bold">
-            <i class="ri-add-circle-line me-2"></i>Submit New WhatsApp Template for Approval
+            <i class="icon-base ri ri-add-circle-line me-2"></i>Submit New WhatsApp Template for Approval
           </h5>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
           <div class="alert alert-info py-2 px-3 mb-3 fs-tiny">
-            <i class="ri-information-line me-1"></i> Templates are submitted directly to Meta / Gupshup Gateway for review. Approval usually takes 5-15 minutes.
+            <i class="icon-base ri ri-information-line me-1"></i> Templates are submitted directly to Meta / Gupshup Gateway for review. Approval usually takes 5-15 minutes.
           </div>
 
           <div class="row g-3 mb-3">
@@ -445,7 +445,7 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
           <button type="submit" class="btn btn-success" id="btnSubmitTpl">
-            <i class="ri-send-plane-fill me-1"></i> Submit to Gupshup
+            <i class="icon-base ri ri-send-plane-fill me-1"></i> Submit to Gupshup
           </button>
         </div>
       </form>
@@ -545,7 +545,7 @@ document.addEventListener('DOMContentLoaded', function() {
             t.buttons.forEach(b => {
               const bSpan = document.createElement('span');
               bSpan.className = 'btn btn-sm btn-outline-primary disabled';
-              bSpan.innerHTML = `<i class="ri-external-link-line me-1"></i>${b.text || b.title || 'Button'}`;
+              bSpan.innerHTML = `<i class="icon-base ri ri-external-link-line me-1"></i>${b.text || b.title || 'Button'}`;
               btnContainer.appendChild(bSpan);
             });
             btnBox.style.display = 'block';
@@ -560,7 +560,7 @@ document.addEventListener('DOMContentLoaded', function() {
             t.variables.forEach(v => {
               const vBadge = document.createElement('span');
               vBadge.className = 'badge bg-label-primary px-3 py-2 fs-6';
-              vBadge.innerHTML = `<i class="ri-code-line me-1"></i> Variable \{\{ ${v} \}\}`;
+              vBadge.innerHTML = `<i class="icon-base ri ri-code-line me-1"></i> Variable \{\{ ${v} \}\}`;
               varContainer.appendChild(vBadge);
             });
           } else {
