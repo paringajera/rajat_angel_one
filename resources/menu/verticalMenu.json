@@ -205,6 +205,12 @@
       "slug": "crm.whatsapp"
     },
     {
+      "url": "dashboard/crm/whatsapp-templates",
+      "name": "WhatsApp Templates",
+      "icon": "menu-icon icon-base ri ri-file-list-3-line",
+      "slug": "whatsapp.templates.index"
+    },
+    {
       "url": "app/email",
       "name": "Email",
       "icon": "menu-icon icon-base ri ri-mail-open-line",

@@ -314,6 +314,13 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/whatsapp/template/send', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendTemplateMessage'])->name('whatsapp.send_template');
         Route::post('/whatsapp/broadcast', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendBroadcast'])->name('whatsapp.broadcast');
 
+        // Gupshup WhatsApp Template Manager Module
+        Route::get('/whatsapp-templates', [\App\Http\Controllers\crm\WhatsAppTemplateController::class, 'index'])->name('whatsapp.templates.index');
+        Route::post('/whatsapp-templates/create', [\App\Http\Controllers\crm\WhatsAppTemplateController::class, 'store'])->name('whatsapp.templates.store');
+        Route::get('/whatsapp-templates/{id}', [\App\Http\Controllers\crm\WhatsAppTemplateController::class, 'show'])->name('whatsapp.templates.show');
+        Route::post('/whatsapp-templates/sync', [\App\Http\Controllers\crm\WhatsAppTemplateController::class, 'sync'])->name('whatsapp.templates.sync');
+        Route::post('/whatsapp-templates/{id}/sync', [\App\Http\Controllers\crm\WhatsAppTemplateController::class, 'syncOne'])->name('whatsapp.templates.sync_one');
+
         // IMAP Email Communication
         Route::get('/email', [\App\Http\Controllers\crm\CrmEmailController::class, 'index'])->name('email.index');
         Route::post('/email/connect', [\App\Http\Controllers\crm\CrmEmailController::class, 'connect'])->name('email.connect');
