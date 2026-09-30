@@ -15,6 +15,9 @@
     <div>
       <form action="{{ route('angel.ipo.sync') }}" method="POST" class="d-inline" id="syncIpoForm">
         @csrf
+        @if(request('type'))
+          <input type="hidden" name="type" value="{{ request('type') }}">
+        @endif
         <button type="submit" class="btn btn-primary" id="btnSyncIpo">
           <i class="icon-base ri ri-refresh-line icon-18px me-1" id="iconSyncIpo"></i> Sync Live IPO Data
         </button>
@@ -116,12 +119,51 @@
     </div>
   </div>
 
+  <!-- CATEGORY NAV PILLS -->
+  <div class="nav-align-top mb-4">
+    <ul class="nav nav-pills" role="tablist">
+      <li class="nav-item">
+        <a class="nav-link {{ !request('type') ? 'active' : '' }}" href="{{ route('angel.ipo', array_merge(request()->except('type', 'page'))) }}">
+          <i class="icon-base ri ri-apps-line me-1"></i> All IPOs
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {{ request('type') == 'current_ipos' ? 'active' : '' }}" href="{{ route('angel.ipo', array_merge(request()->except('page'), ['type' => 'current_ipos'])) }}">
+          <i class="icon-base ri ri-fire-line me-1"></i> Current IPOs
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {{ request('type') == 'recent_ipos' ? 'active' : '' }}" href="{{ route('angel.ipo', array_merge(request()->except('page'), ['type' => 'recent_ipos'])) }}">
+          <i class="icon-base ri ri-history-line me-1"></i> Recent IPOs
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {{ request('type') == 'upcoming_ipos' ? 'active' : '' }}" href="{{ route('angel.ipo', array_merge(request()->except('page'), ['type' => 'upcoming_ipos'])) }}">
+          <i class="icon-base ri ri-rocket-line me-1"></i> Upcoming IPOs
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {{ request('type') == 'recent_allotment' ? 'active' : '' }}" href="{{ route('angel.ipo', array_merge(request()->except('page'), ['type' => 'recent_allotment'])) }}">
+          <i class="icon-base ri ri-checkbox-circle-line me-1"></i> Recent Allotments
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {{ request('type') == 'upcoming_allotment' ? 'active' : '' }}" href="{{ route('angel.ipo', array_merge(request()->except('page'), ['type' => 'upcoming_allotment'])) }}">
+          <i class="icon-base ri ri-calendar-line me-1"></i> Upcoming Allotments
+        </a>
+      </li>
+    </ul>
+  </div>
+
   <!-- SEARCH & FILTERS -->
   <div class="card mb-4">
     <div class="card-body">
       <form method="GET" action="{{ route('angel.ipo') }}">
+        @if(request('type'))
+          <input type="hidden" name="type" value="{{ request('type') }}">
+        @endif
         <div class="row g-3">
-          <div class="col-md-5">
+          <div class="col-md-4">
             <label class="form-label text-muted fs-tiny fw-semibold">Search IPO</label>
             <div class="input-group">
               <span class="input-group-text"><i class="icon-base ri ri-search-line icon-20px"></i></span>
@@ -129,7 +171,18 @@
                 placeholder="Search by IPO name, price band or issue size..." value="{{ request('search') }}">
             </div>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-3">
+            <label class="form-label text-muted fs-tiny fw-semibold">Category Type</label>
+            <select name="type" class="form-select">
+              <option value="">All Categories</option>
+              <option value="current_ipos" {{ request('type') == 'current_ipos' ? 'selected' : '' }}>Current IPOs</option>
+              <option value="recent_ipos" {{ request('type') == 'recent_ipos' ? 'selected' : '' }}>Recent IPOs</option>
+              <option value="upcoming_ipos" {{ request('type') == 'upcoming_ipos' ? 'selected' : '' }}>Upcoming IPOs</option>
+              <option value="recent_allotment" {{ request('type') == 'recent_allotment' ? 'selected' : '' }}>Recent Allotment</option>
+              <option value="upcoming_allotment" {{ request('type') == 'upcoming_allotment' ? 'selected' : '' }}>Upcoming Allotment</option>
+            </select>
+          </div>
+          <div class="col-md-3">
             <label class="form-label text-muted fs-tiny fw-semibold">Segment Filter</label>
             <select name="tag" class="form-select">
               <option value="">All Segments (Mainboard & SME)</option>
@@ -137,7 +190,7 @@
               <option value="SME" {{ request('tag') == 'SME' ? 'selected' : '' }}>SME Segment</option>
             </select>
           </div>
-          <div class="col-md-3 d-flex align-items-end gap-2">
+          <div class="col-md-2 d-flex align-items-end gap-2">
             <button type="submit" class="btn btn-primary w-100"><i class="icon-base ri ri-filter-line icon-18px me-1"></i>
               Filter</button>
             <a href="{{ route('angel.ipo') }}" class="btn btn-icon btn-outline-secondary" title="Reset Filters"><i

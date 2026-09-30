@@ -16,6 +16,7 @@ class AngelIpo extends Model
         'url',
         'ipo_type',
         'ipo_type_tag',
+        'category',
         'allotment_date',
         'issue_start_date',
         'issue_end_date',
@@ -29,6 +30,7 @@ class AngelIpo extends Model
 
     protected $casts = [
         'ipo_type_tag' => 'array',
+        'category' => 'array',
         'subscription' => 'array',
     ];
 

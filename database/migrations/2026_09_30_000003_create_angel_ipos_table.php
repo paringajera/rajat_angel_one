@@ -17,6 +17,7 @@ return new class extends Migration
             $table->string('url')->nullable()->index();
             $table->string('ipo_type')->nullable();
             $table->json('ipo_type_tag')->nullable();
+            $table->json('category')->nullable();
             $table->string('allotment_date')->nullable();
             $table->string('issue_start_date')->nullable();
             $table->string('issue_end_date')->nullable();

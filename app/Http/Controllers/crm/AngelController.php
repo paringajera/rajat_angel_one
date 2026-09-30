@@ -695,6 +695,12 @@ class AngelController extends Controller
             $query->where('ipo_type_tag', 'like', "%{$tag}%");
         }
 
+        // Category/Type filter (current_ipos, recent_ipos, upcoming_ipos, recent_allotment, upcoming_allotment)
+        if ($request->filled('type')) {
+            $type = trim($request->type);
+            $query->where('category', 'like', "%{$type}%");
+        }
+
         // Summary metrics
         $totalIpos = AngelIpo::count();
         $smeCount = AngelIpo::where('ipo_type_tag', 'like', '%SME%')->count();
@@ -714,73 +720,94 @@ class AngelController extends Controller
     }
 
     /**
-     * Fetch live IPO list from Angel One API & upsert into DB without duplicate records
+     * Fetch live IPO list from Angel One API across all categories & upsert into DB without duplicate records
      */
     public function syncIpos(?Request $request = null)
     {
         try {
-            $response = Http::withHeaders([
-                'Accept' => 'application/json',
-                'User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            ])->timeout(20)->get('https://kp-hl-httpapi-prod.angelone.in/ipo/list?type=recent_allotment&page=1&page_size=30');
+            $targetType = $request ? $request->input('type') : null;
 
-            if ($response->successful()) {
-                $json = $response->json();
-                $items = $json['data']['items'] ?? [];
-
-                $synced = 0;
-                foreach ($items as $item) {
-                    if (!empty($item['name'])) {
-                        AngelIpo::updateOrCreate(
-                            [
-                                'name' => trim($item['name']),
-                            ],
-                            [
-                                'url' => $item['url'] ?? null,
-                                'ipo_type' => $item['ipo_type'] ?? null,
-                                'ipo_type_tag' => $item['ipo_type_tag'] ?? [],
-                                'allotment_date' => $item['allotment_date'] ?? null,
-                                'issue_start_date' => $item['issue_start_date'] ?? null,
-                                'issue_end_date' => $item['issue_end_date'] ?? null,
-                                'issue_date' => $item['issue_date'] ?? null,
-                                'bidding_dates' => $item['bidding_dates'] ?? null,
-                                'price_range' => $item['price_range'] ?? null,
-                                'issue_size' => $item['issue_size'] ?? null,
-                                'subcription_last_item_total' => $item['subcription_last_item_total'] ?? null,
-                                'subscription' => $item['subscription'] ?? [],
-                            ]
-                        );
-                        $synced++;
-                    }
-                }
-
-                $msg = "Successfully fetched & updated {$synced} IPO records from Angel One!";
-
-                if ($request && ($request->wantsJson() || $request->ajax())) {
-                    return response()->json([
-                        'status' => 'success',
-                        'message' => $msg,
-                        'count' => $synced,
-                    ]);
-                }
-
-                if ($request) {
-                    return redirect()->back()->with('success', $msg);
-                }
-
-                return true;
+            if ($targetType) {
+                $types = [$targetType];
+            } else {
+                $types = [
+                    'current_ipos',
+                    'recent_ipos',
+                    'upcoming_ipos',
+                    'recent_allotment',
+                    'upcoming_allotment',
+                ];
             }
 
-            $errMsg = "Angel One API returned HTTP status " . $response->status();
+            $totalSynced = 0;
+            $processedNames = [];
+
+            foreach ($types as $type) {
+                $response = Http::withHeaders([
+                    'Accept' => 'application/json',
+                    'User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                ])->timeout(20)->get("https://kp-hl-httpapi-prod.angelone.in/ipo/list?type={$type}&page=1&page_size=30");
+
+                if ($response->successful()) {
+                    $json = $response->json();
+                    $items = $json['data']['items'] ?? [];
+
+                    foreach ($items as $item) {
+                        if (!empty($item['name'])) {
+                            $name = trim($item['name']);
+
+                            $existing = AngelIpo::where('name', $name)->first();
+                            $existingCategories = $existing && is_array($existing->category) ? $existing->category : [];
+                            if (!in_array($type, $existingCategories)) {
+                                $existingCategories[] = $type;
+                            }
+
+                            AngelIpo::updateOrCreate(
+                                [
+                                    'name' => $name,
+                                ],
+                                [
+                                    'url' => $item['url'] ?? null,
+                                    'ipo_type' => $item['ipo_type'] ?? null,
+                                    'ipo_type_tag' => $item['ipo_type_tag'] ?? [],
+                                    'category' => array_values(array_unique($existingCategories)),
+                                    'allotment_date' => $item['allotment_date'] ?? null,
+                                    'issue_start_date' => $item['issue_start_date'] ?? null,
+                                    'issue_end_date' => $item['issue_end_date'] ?? null,
+                                    'issue_date' => $item['issue_date'] ?? null,
+                                    'bidding_dates' => $item['bidding_dates'] ?? null,
+                                    'price_range' => $item['price_range'] ?? null,
+                                    'issue_size' => $item['issue_size'] ?? null,
+                                    'subcription_last_item_total' => $item['subcription_last_item_total'] ?? null,
+                                    'subscription' => $item['subscription'] ?? [],
+                                ]
+                            );
+
+                            if (!in_array($name, $processedNames)) {
+                                $processedNames[] = $name;
+                                $totalSynced++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            $typeLabel = $targetType ? str_replace('_', ' ', strtoupper($targetType)) : 'All Categories';
+            $msg = "Successfully synced {$totalSynced} IPO records ({$typeLabel}) from Angel One!";
+
             if ($request && ($request->wantsJson() || $request->ajax())) {
-                return response()->json(['status' => 'error', 'message' => $errMsg], 500);
+                return response()->json([
+                    'status' => 'success',
+                    'message' => $msg,
+                    'count' => $totalSynced,
+                ]);
             }
 
             if ($request) {
-                return redirect()->back()->with('error', $errMsg);
+                return redirect()->back()->with('success', $msg);
             }
 
-            return false;
+            return true;
 
         } catch (\Exception $e) {
             Log::error('Angel One IPO Sync Error: ' . $e->getMessage());
@@ -790,10 +817,10 @@ class AngelController extends Controller
             }
 
             if ($request) {
-                return redirect()->back()->with('error', 'Failed to fetch IPO data from Angel One: ' . $e->getMessage());
+                return redirect()->back()->with('error', 'Angel One Sync Error: ' . $e->getMessage());
             }
 
-            return false;
+            throw $e;
         }
     }
 }
