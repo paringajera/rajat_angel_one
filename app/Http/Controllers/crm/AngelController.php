@@ -604,7 +604,7 @@ class AngelController extends Controller
      */
     public function updateClient(Request $request, $id)
     {
-        $client = AngelClient::findOrFail($id);
+        $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
 
         $validated = $request->validate([
             'client_name' => 'nullable|string|max:255',
@@ -649,7 +649,7 @@ class AngelController extends Controller
      */
     public function showClient($id)
     {
-        $client = AngelClient::findOrFail($id);
+        $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
 
         $mtf = AngelMtfClient::where('client_code', $client->client_code)->first();
         $dpHoldings = AngelDpHolding::where('client_code', $client->client_code)->get();

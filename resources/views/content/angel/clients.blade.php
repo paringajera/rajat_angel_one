@@ -90,12 +90,12 @@ $configData = Helper::appClasses();
               @forelse($clients as $c)
               <tr>
                 <td>
-                  <a href="{{ route('angel.clients.show', $c->id) }}" class="badge bg-label-dark font-monospace fw-bold text-decoration-none">
+                  <a href="{{ route('angel.clients.show', $c->id ?: $c->client_code) }}" class="badge bg-label-dark font-monospace fw-bold text-decoration-none">
                     {{ $c->client_code }}
                   </a>
                 </td>
                 <td class="fw-semibold">
-                  <a href="{{ route('angel.clients.show', $c->id) }}" class="text-body text-decoration-none d-block">
+                  <a href="{{ route('angel.clients.show', $c->id ?: $c->client_code) }}" class="text-body text-decoration-none d-block">
                     {{ $c->client_name ?? 'N/A' }}
                   </a>
                   @if($c->mobile)
@@ -132,7 +132,7 @@ $configData = Helper::appClasses();
                   @endif
                 </td>
                 <td class="text-center">
-                  <a href="{{ route('angel.clients.show', $c->id) }}" class="btn btn-sm btn-icon btn-label-primary rounded-circle" title="View Client Profile UI">
+                  <a href="{{ route('angel.clients.show', $c->id ?: $c->client_code) }}" class="btn btn-sm btn-icon btn-label-primary rounded-circle" title="View Client Profile UI">
                     <i class="ri-eye-line"></i>
                   </a>
                 </td>
