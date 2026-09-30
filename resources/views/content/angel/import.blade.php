@@ -18,7 +18,7 @@ $configData = Helper::appClasses();
     <!-- Alert Banner for Feedback -->
     @if(session('success'))
     <div class="alert alert-success alert-dismissible fade show d-flex align-items-center mb-4" role="alert">
-      <i class="ri-checkbox-circle-fill me-2 fs-4"></i>
+      <i class="icon-base ri ri-checkbox-circle-fill icon-24px me-2"></i>
       <div>
         <strong>Import Successful!</strong> {{ session('success') }}
       </div>
@@ -28,19 +28,20 @@ $configData = Helper::appClasses();
 
     @if(session('error'))
     <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center mb-4" role="alert">
-      <i class="ri-error-warning-fill me-2 fs-4"></i>
+      <i class="icon-base ri ri-error-warning-fill icon-24px me-2"></i>
       <div>
         <strong>Import Error:</strong> {{ session('error') }}
       </div>
       <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
+    @endif
     <!-- 1-Click Google Sheet Fetch Card -->
     <div class="card mb-6 border-success border-2 shadow-sm">
       <div class="card-body">
         <div class="row align-items-center">
           <div class="col-md-8 mb-3 mb-md-0">
             <h5 class="mb-1 text-success fw-bold">
-              <i class="ri-google-fill me-2"></i>1-Click Fetch Data from Google Sheet (No API Key Required)
+              <i class="icon-base ri ri-google-fill icon-24px me-2"></i>1-Click Fetch Data from Google Sheet (No API Key Required)
             </h5>
             <p class="text-muted small mb-0">
               Fetch client entries directly from Google Sheet link (<code>https://docs.google.com/spreadsheets/d/1kgkx_ccLvwsCNmQerqJr3yF6UsXgEwiKksobDBd8Gqs/...</code>) and upsert into database instantly.
@@ -48,7 +49,7 @@ $configData = Helper::appClasses();
           </div>
           <div class="col-md-4 text-md-end">
             <button type="button" class="btn btn-success btn-lg px-4" data-bs-toggle="modal" data-bs-target="#googleSheetModal">
-              <i class="ri-download-cloud-2-line me-1"></i> Sync Google Sheet
+              <i class="icon-base ri ri-download-cloud-2-line icon-18px me-1"></i> Sync Google Sheet
             </button>
           </div>
         </div>
@@ -60,7 +61,7 @@ $configData = Helper::appClasses();
       <div class="col-lg-7">
         <div class="card h-100">
           <div class="card-header border-bottom">
-            <h5 class="card-title mb-0"><i class="ri-file-upload-line me-2 text-primary"></i>Upload Angel One Report File</h5>
+            <h5 class="card-title mb-0"><i class="icon-base ri ri-file-upload-line icon-20px me-2 text-primary"></i>Upload Angel One Report File</h5>
           </div>
           <div class="card-body pt-5">
             <form id="angelUploadForm" action="{{ route('angel.import.upload') }}" method="POST" enctype="multipart/form-data">
@@ -86,13 +87,13 @@ $configData = Helper::appClasses();
                 <div id="dropZone" class="border-2 border-dashed border-primary rounded p-5 text-center bg-body-tertiary style-dropzone position-relative cursor-pointer">
                   <input type="file" name="report_file" id="report_file" class="position-absolute top-0 start-0 w-100 h-100 opacity-0 cursor-pointer" accept=".xlsx,.csv,.txt" required onchange="handleFileSelected(this)">
                   <div id="dropZoneContent">
-                    <i class="ri-upload-cloud-line display-4 text-primary mb-2"></i>
+                    <i class="icon-base ri ri-upload-cloud-line icon-42px text-primary mb-2"></i>
                     <h5 class="mb-1">Drag and drop your Angel One report file here</h5>
                     <p class="text-muted small mb-2">Supports <strong>.xlsx</strong> and <strong>.csv</strong> files up to 50MB</p>
                     <span class="btn btn-sm btn-outline-primary">Browse File</span>
                   </div>
                   <div id="selectedFileInfo" class="d-none">
-                    <i class="ri-file-excel-2-line display-4 text-success mb-2"></i>
+                    <i class="icon-base ri ri-file-excel-2-line icon-42px text-success mb-2"></i>
                     <h6 id="selectedFileName" class="fw-bold mb-1">file.xlsx</h6>
                     <p id="selectedFileSize" class="text-muted small mb-2">0 KB</p>
                     <span class="btn btn-sm btn-label-secondary">Change File</span>
@@ -103,9 +104,9 @@ $configData = Helper::appClasses();
               <!-- Submission Controls -->
               <div class="d-flex justify-content-between align-items-center">
                 <button type="submit" id="btnSubmit" class="btn btn-primary btn-lg px-5">
-                  <i class="ri-download-cloud-2-line me-2"></i> Start Ingestion & Sync
+                  <i class="icon-base ri ri-download-cloud-2-line icon-20px me-2"></i> Start Ingestion & Sync
                 </button>
-                <span class="text-muted small"><i class="ri-shield-check-line text-success me-1"></i>Upsert protection enabled</span>
+                <span class="text-muted small"><i class="icon-base ri ri-shield-check-line icon-16px text-success me-1"></i>Upsert protection enabled</span>
               </div>
             </form>
           </div>
@@ -116,7 +117,7 @@ $configData = Helper::appClasses();
       <div class="col-lg-5">
         <div class="card h-100">
           <div class="card-header border-bottom">
-            <h5 class="card-title mb-0"><i class="ri-file-info-line me-2 text-info"></i>Supported 5 Report Formats</h5>
+            <h5 class="card-title mb-0"><i class="icon-base ri ri-file-info-line icon-20px me-2 text-info"></i>Supported 5 Report Formats</h5>
           </div>
           <div class="card-body pt-4">
             <div class="accordion accordion-borderless" id="reportTypesAccordion">
@@ -124,7 +125,7 @@ $configData = Helper::appClasses();
               <div class="accordion-item mb-3 border rounded">
                 <h2 class="accordion-header" id="headingOne">
                   <button class="accordion-button collapsed py-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOne">
-                    <i class="ri-user-star-line me-2 text-primary"></i> 1. All Clients Report
+                    <i class="icon-base ri ri-user-star-line icon-18px me-2 text-primary"></i> 1. All Clients Report
                   </button>
                 </h2>
                 <div id="collapseOne" class="accordion-collapse collapse" data-bs-parent="#reportTypesAccordion">
@@ -138,7 +139,7 @@ $configData = Helper::appClasses();
               <div class="accordion-item mb-3 border rounded">
                 <h2 class="accordion-header" id="headingTwo">
                   <button class="accordion-button collapsed py-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseTwo">
-                    <i class="ri-line-chart-line me-2 text-warning"></i> 2. Active MTF Clients Report
+                    <i class="icon-base ri ri-line-chart-line icon-18px me-2 text-warning"></i> 2. Active MTF Clients Report
                   </button>
                 </h2>
                 <div id="collapseTwo" class="accordion-collapse collapse" data-bs-parent="#reportTypesAccordion">
@@ -152,7 +153,7 @@ $configData = Helper::appClasses();
               <div class="accordion-item mb-3 border rounded">
                 <h2 class="accordion-header" id="headingThree">
                   <button class="accordion-button collapsed py-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseThree">
-                    <i class="ri-stock-line me-2 text-info"></i> 3. Client DP Holdings Report
+                    <i class="icon-base ri ri-stock-line icon-18px me-2 text-info"></i> 3. Client DP Holdings Report
                   </button>
                 </h2>
                 <div id="collapseThree" class="accordion-collapse collapse" data-bs-parent="#reportTypesAccordion">
@@ -166,7 +167,7 @@ $configData = Helper::appClasses();
               <div class="accordion-item mb-3 border rounded">
                 <h2 class="accordion-header" id="headingFour">
                   <button class="accordion-button collapsed py-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseFour">
-                    <i class="ri-funds-line me-2 text-success"></i> 4. Scheme Holdings Report (MF)
+                    <i class="icon-base ri ri-funds-line icon-18px me-2 text-success"></i> 4. Scheme Holdings Report (MF)
                   </button>
                 </h2>
                 <div id="collapseFour" class="accordion-collapse collapse" data-bs-parent="#reportTypesAccordion">
@@ -180,7 +181,7 @@ $configData = Helper::appClasses();
               <div class="accordion-item mb-3 border rounded">
                 <h2 class="accordion-header" id="headingFive">
                   <button class="accordion-button collapsed py-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseFive">
-                    <i class="ri-money-dollar-circle-line me-2 text-danger"></i> 5. Revenue Report Drilldown
+                    <i class="icon-base ri ri-money-dollar-circle-line icon-18px me-2 text-danger"></i> 5. Revenue Report Drilldown
                   </button>
                 </h2>
                 <div id="collapseFive" class="accordion-collapse collapse" data-bs-parent="#reportTypesAccordion">
@@ -195,7 +196,7 @@ $configData = Helper::appClasses();
 
             <!-- Current Database Record Totals -->
             <div class="p-3 bg-body-tertiary rounded mt-4">
-              <h6 class="mb-2 fw-bold text-dark"><i class="ri-database-line me-1"></i>Current Database Inventory</h6>
+              <h6 class="mb-2 fw-bold text-dark"><i class="icon-base ri ri-database-line icon-18px me-1"></i>Current Database Inventory</h6>
               <div class="row g-2 text-muted small">
                 <div class="col-6">Clients: <strong>{{ number_format($stats['clients_count']) }}</strong></div>
                 <div class="col-6">MTF Accounts: <strong>{{ number_format($stats['mtf_count']) }}</strong></div>
@@ -218,7 +219,7 @@ $configData = Helper::appClasses();
     <div class="modal-content">
       <div class="modal-header bg-success text-white">
         <h5 class="modal-title text-white">
-          <i class="ri-google-fill me-2"></i>Fetch & Ingest Clients from Google Sheet
+          <i class="icon-base ri ri-google-fill icon-20px me-2"></i>Fetch & Ingest Clients from Google Sheet
         </h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
@@ -235,7 +236,7 @@ $configData = Helper::appClasses();
         <div class="mb-4">
           <label for="googleSheetUrl" class="form-label fw-bold">Google Sheet URL</label>
           <div class="input-group input-group-merge">
-            <span class="input-group-text"><i class="ri-link"></i></span>
+            <span class="input-group-text"><i class="icon-base ri ri-link icon-18px"></i></span>
             <input type="url" id="googleSheetUrl" class="form-control" placeholder="https://docs.google.com/spreadsheets/d/..." value="https://docs.google.com/spreadsheets/d/1kgkx_ccLvwsCNmQerqJr3yF6UsXgEwiKksobDBd8Gqs/edit?gid=0#gid=0">
           </div>
           <div class="form-text mt-2">
@@ -246,7 +247,7 @@ $configData = Helper::appClasses();
       <div class="modal-footer bg-light">
         <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Close</button>
         <button type="button" id="btnStartGsSync" class="btn btn-success px-4" onclick="syncFromGoogleSheet()">
-          <i class="ri-download-cloud-2-line me-1" id="gsSyncIcon"></i>
+          <i class="icon-base ri ri-download-cloud-2-line icon-18px me-1" id="gsSyncIcon"></i>
           <span id="gsSyncText">Fetch Data & Insert in DB</span>
         </button>
       </div>
