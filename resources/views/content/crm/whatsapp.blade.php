@@ -782,42 +782,139 @@
   <div class="modal fade" id="modalBroadcast" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
       <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title fw-bold"><i class="ri-broadcast-line text-success me-2"></i> Create Bulk WhatsApp
-            Broadcast</h5>
+        <div class="modal-header bg-label-primary py-3">
+          <h5 class="modal-title fw-bold text-primary">
+            <i class="ri-broadcast-line text-success me-2"></i> Create Bulk WhatsApp Broadcast
+          </h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
-        <form onsubmit="event.preventDefault(); sendBroadcast();">
+        <form id="formBulkBroadcast" onsubmit="event.preventDefault(); sendBroadcast();">
+          @csrf
+          <input type="hidden" id="broadcastGupshupTemplateId" name="template_id" value="">
           <div class="modal-body">
+            <!-- Row: Audience and Template selectors -->
             <div class="row g-3 mb-3">
               <div class="col-md-6">
-                <label class="form-label">Target Audience</label>
-                <select class="form-select">
-                  <option value="all_clients">All Active Demat Clients (1,450)</option>
-                  <option value="leads">All Active Leads (320)</option>
-                  <option value="pending_kyc">Clients Pending KYC (45)</option>
-                  <option value="high_aum">High AUM Clients (> ₹10 Lakhs)</option>
+                <label class="form-label fw-semibold" for="broadcastAudienceSelect">
+                  <i class="ri-group-line me-1 text-primary"></i> Target Audience <span class="text-danger">*</span>
+                </label>
+                <select class="form-select" id="broadcastAudienceSelect" onchange="loadAudienceRecipients(this.value)">
+                  <option value="all_clients" selected>All Active Demat Clients</option>
+                  <option value="leads">All Active Leads</option>
+                  <option value="all_contacts">All Contacts (Clients & Leads)</option>
+                  <option value="pending_kyc">Clients Pending KYC</option>
+                  <option value="high_aum">High AUM Clients (> ₹5 Lakhs)</option>
                 </select>
+                <small class="text-muted fs-tiny">Select audience to dynamically view & select phone numbers</small>
               </div>
               <div class="col-md-6">
-                <label class="form-label">Template</label>
-                <select class="form-select" onchange="loadBroadcastTemplate(this.value)">
-                  <option value="">Select Pre-approved WhatsApp Template...</option>
+                <label class="form-label fw-semibold" for="broadcastTemplateSelect">
+                  <i class="ri-layout-masonry-line me-1 text-primary"></i> WhatsApp Template <span class="text-danger">*</span>
+                </label>
+                <select class="form-select" id="broadcastTemplateSelect" onchange="onBroadcastTemplateChange(this.value)" required>
+                  <option value="">-- Select Pre-Approved Template --</option>
                   @foreach($templates as $t)
-                    <option value="{{ $t['id'] }}">{{ $t['title'] }}</option>
+                    <option value="{{ $t['id'] }}">
+                      {{ $t['title'] }} [{{ $t['category'] ?? 'UTILITY' }}]
+                    </option>
                   @endforeach
                 </select>
+                <small class="text-muted fs-tiny">Only approved Meta/Gupshup templates are dispatched</small>
               </div>
             </div>
-            <div class="mb-3">
-              <label class="form-label">Broadcast Message Content</label>
-              <textarea id="broadcastText" class="form-control" rows="5" placeholder="Type broadcast text..."></textarea>
+
+            <!-- COLLAPSIBLE AUDIENCE PHONE NUMBERS CARD (COLLEBS MODE) -->
+            <div class="card border border-primary-subtle shadow-xs mb-3" id="audienceRecipientsCard">
+              <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2">
+                  <span class="fw-semibold text-primary">
+                    <i class="ri-phone-line me-1"></i> Target Audience Phone Numbers
+                  </span>
+                  <span class="badge bg-primary" id="broadcastRecipientsBadge">0 Numbers</span>
+                </div>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#collapseRecipientsList" aria-expanded="true" aria-controls="collapseRecipientsList" id="btnToggleRecipientsCollapse">
+                  <i class="ri-arrow-down-s-line me-1"></i> Toggle Numbers (<span id="recipientCountShort">0</span>)
+                </button>
+              </div>
+              <div class="collapse show" id="collapseRecipientsList">
+                <div class="card-body p-2 bg-white border-top">
+                  <!-- Checklist Header Bar: Select All & Search -->
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+                    <div class="form-check mb-0">
+                      <input class="form-check-input" type="checkbox" id="checkSelectAllRecipients" checked onchange="toggleSelectAllRecipients(this.checked)">
+                      <label class="form-check-label fw-semibold fs-tiny cursor-pointer" for="checkSelectAllRecipients">
+                        Select All (<span id="selectedCountText">0 selected</span>)
+                      </label>
+                    </div>
+                    <div style="min-width: 200px;" class="ms-auto">
+                      <input type="text" id="filterRecipientsInput" class="form-control form-control-sm" placeholder="Filter name or number..." oninput="filterRecipientsList(this.value)">
+                    </div>
+                  </div>
+
+                  <!-- Scrollable Recipients Checklist -->
+                  <div id="recipientsListContainer" class="list-group list-group-flush border rounded" style="max-height: 180px; overflow-y: auto;">
+                    <div class="text-center py-3 text-muted fs-tiny">
+                      <span class="spinner-border spinner-border-sm me-1"></span> Loading numbers for audience...
+                    </div>
+                  </div>
+
+                  <!-- Add Custom / Test Number -->
+                  <div class="mt-2 pt-2 border-top d-flex gap-2">
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text bg-light text-muted">+91</span>
+                      <input type="text" id="addCustomRecipientInput" class="form-control" placeholder="Add custom mobile e.g. 9876543210" maxlength="12">
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" onclick="addCustomRecipientNumber()">
+                      <i class="ri-add-line"></i> Add Number
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
+
+            <!-- LIVE TEMPLATE PREVIEW & VARIABLES (LIKE SEND TEST MSG UI) -->
+            <div id="broadcastPreviewCard" class="card border border-info-subtle mb-3" style="display: none;">
+              <div class="card-header bg-label-info py-2 px-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold text-info">
+                  <i class="ri-message-2-line me-1"></i> WhatsApp Message Preview
+                </h6>
+                <div>
+                  <span class="badge bg-success me-1" id="broadcastPreviewBadge">APPROVED</span>
+                  <small class="text-muted">Gupshup ID: <code id="broadcastPreviewGupshupId">-</code></small>
+                </div>
+              </div>
+              <div class="card-body py-3">
+                <!-- Media Preview if applicable -->
+                <div id="broadcastPreviewMedia" class="mb-2 text-center" style="display: none;">
+                  <img id="broadcastPreviewImg" src="" class="img-fluid rounded border shadow-sm" style="max-height: 160px; max-width: 100%; object-fit: contain;" alt="Template Sample Image">
+                </div>
+
+                <!-- Template Message Text Bubble -->
+                <div class="p-3 bg-light rounded border mb-2 font-monospace fs-small text-dark" style="white-space: pre-wrap; line-height: 1.6;" id="broadcastPreviewBody">
+                  -
+                </div>
+
+                <!-- Template Variables Inputs -->
+                <div id="broadcastVarsWrapper" class="mt-3 pt-3 border-top" style="display: none;">
+                  <label class="form-label fw-semibold text-dark mb-1">
+                    <i class="ri-brackets-line me-1 text-primary"></i> Template Variables Values (Auto-Mapped)
+                  </label>
+                  <small class="text-muted d-block mb-2 fs-tiny">Enter parameter values for the template placeholders. You can use <code>{name}</code> to dynamically substitute each contact's real name.</small>
+                  <div id="broadcastVarsFields" class="row g-2">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Alert Box -->
+            <div id="broadcastAlertBox" class="alert py-2 px-3 fs-tiny mb-2" style="display: none;"></div>
           </div>
-          <div class="modal-footer">
+          <div class="modal-footer d-flex justify-content-between align-items-center">
             <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="submit" class="btn btn-success"><i class="ri-send-plane-fill me-1"></i> Dispatch Broadcast
-              Message</button>
+            <button type="submit" id="btnDispatchBroadcast" class="btn btn-success">
+              <i class="ri-send-plane-fill me-1"></i> Dispatch Broadcast Message (<span id="btnDispatchCount">0</span>)
+            </button>
           </div>
         </form>
       </div>
@@ -1420,41 +1517,346 @@
       if (modal) modal.hide();
     }
 
-    function sendBroadcast() {
-      const text = document.getElementById('broadcastText').value.trim();
-      if (!text) {
-        alert('Please enter broadcast message text.');
+    // ==========================================
+    // BULK WHATSAPP BROADCAST LOGIC (TEMPLATE-BASED)
+    // ==========================================
+
+    function loadAudienceRecipients(audience) {
+      const container = document.getElementById('recipientsListContainer');
+      const countBadge = document.getElementById('broadcastRecipientsBadge');
+      const countShort = document.getElementById('recipientCountShort');
+      const selectedCountText = document.getElementById('selectedCountText');
+
+      if (!container) return;
+      container.innerHTML = '<div class="text-center py-3 text-muted fs-tiny"><span class="spinner-border spinner-border-sm me-1" role="status"></span> Loading recipient numbers...</div>';
+
+      fetch(`{{ route('crm.whatsapp.broadcast.recipients') }}?audience=${audience}`, {
+        headers: {
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === 'success' && Array.isArray(data.recipients)) {
+          renderRecipientsList(data.recipients);
+        } else {
+          container.innerHTML = '<div class="text-center py-3 text-danger fs-tiny">Unable to load recipients list.</div>';
+          updateRecipientCount();
+        }
+      })
+      .catch(err => {
+        console.error('Recipients load error:', err);
+        container.innerHTML = '<div class="text-center py-3 text-danger fs-tiny">Error fetching recipient numbers from server.</div>';
+        updateRecipientCount();
+      });
+    }
+
+    function renderRecipientsList(recipients) {
+      const container = document.getElementById('recipientsListContainer');
+      if (!container) return;
+
+      if (!recipients || recipients.length === 0) {
+        container.innerHTML = '<div class="text-center py-3 text-muted fs-tiny"><i class="ri-information-line me-1"></i>No contact numbers found for this audience.</div>';
+        updateRecipientCount();
         return;
       }
+
+      container.innerHTML = '';
+      recipients.forEach(r => {
+        const item = document.createElement('label');
+        item.className = 'list-group-item list-group-item-action d-flex align-items-center py-2 px-3 recipient-row cursor-pointer';
+        item.innerHTML = `
+          <input class="form-check-input me-3 recipient-checkbox" type="checkbox" checked value="${r.phone}" data-name="${r.name || ''}" data-type="${r.type || ''}" onchange="updateRecipientCount()">
+          <div class="flex-grow-1">
+            <div class="d-flex align-items-center justify-content-between">
+              <span class="fw-semibold text-dark">${r.name || 'Unnamed'}</span>
+              <span class="badge ${r.type && r.type.includes('Client') ? 'bg-label-primary' : 'bg-label-info'} fs-tiny">${r.type || 'Contact'}</span>
+            </div>
+            <div class="d-flex align-items-center justify-content-between mt-1">
+              <code class="text-primary fw-bold">+${r.phone}</code>
+              <small class="text-muted fs-tiny">${r.code ? 'ID: ' + r.code : ''} ${r.status ? '&bull; ' + r.status : ''}</small>
+            </div>
+          </div>
+        `;
+        container.appendChild(item);
+      });
+
+      updateRecipientCount();
+    }
+
+    function filterRecipientsList(query) {
+      const q = (query || '').toLowerCase().trim();
+      const rows = document.querySelectorAll('#recipientsListContainer .recipient-row');
+      rows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        row.style.display = text.includes(q) ? 'flex' : 'none';
+      });
+    }
+
+    function toggleSelectAllRecipients(checked) {
+      document.querySelectorAll('#recipientsListContainer .recipient-checkbox').forEach(cb => {
+        cb.checked = checked;
+      });
+      updateRecipientCount();
+    }
+
+    function updateRecipientCount() {
+      const all = document.querySelectorAll('#recipientsListContainer .recipient-checkbox');
+      const checked = document.querySelectorAll('#recipientsListContainer .recipient-checkbox:checked');
+      const total = all.length;
+      const selected = checked.length;
+
+      const countBadge = document.getElementById('broadcastRecipientsBadge');
+      const countShort = document.getElementById('recipientCountShort');
+      const selectedCountText = document.getElementById('selectedCountText');
+      const btnDispatchCount = document.getElementById('btnDispatchCount');
+
+      if (countBadge) countBadge.textContent = `${selected} of ${total} Numbers`;
+      if (countShort) countShort.textContent = `${selected}/${total}`;
+      if (selectedCountText) selectedCountText.textContent = `${selected} of ${total} selected`;
+      if (btnDispatchCount) btnDispatchCount.textContent = `${selected}`;
+
+      const selectAll = document.getElementById('checkSelectAllRecipients');
+      if (selectAll) {
+        selectAll.checked = total > 0 && selected === total;
+        selectAll.indeterminate = selected > 0 && selected < total;
+      }
+    }
+
+    function addCustomRecipientNumber() {
+      const input = document.getElementById('addCustomRecipientInput');
+      if (!input) return;
+      const raw = input.value.trim().replace(/[^0-9]/g, '');
+      if (!raw || raw.length < 10) {
+        alert('Please enter a valid 10-digit mobile number.');
+        return;
+      }
+      const phone = raw.length === 10 ? '91' + raw : raw;
+      const container = document.getElementById('recipientsListContainer');
+
+      const existing = container.querySelector(`input[value="${phone}"]`);
+      if (existing) {
+        existing.checked = true;
+        alert('Number already in list! It has been checked.');
+        updateRecipientCount();
+        input.value = '';
+        return;
+      }
+
+      const item = document.createElement('label');
+      item.className = 'list-group-item list-group-item-action d-flex align-items-center py-2 px-3 recipient-row bg-label-success cursor-pointer';
+      item.innerHTML = `
+        <input class="form-check-input me-3 recipient-checkbox" type="checkbox" checked value="${phone}" data-name="Manual Recipient" data-type="Custom" onchange="updateRecipientCount()">
+        <div class="flex-grow-1">
+          <div class="d-flex align-items-center justify-content-between">
+            <span class="fw-semibold text-dark">Custom Added Number</span>
+            <span class="badge bg-success fs-tiny">Manual</span>
+          </div>
+          <div class="mt-1">
+            <code class="text-success fw-bold">+${phone}</code>
+          </div>
+        </div>
+      `;
+      container.prepend(item);
+      input.value = '';
+      updateRecipientCount();
+    }
+
+    function onBroadcastTemplateChange(templateId) {
+      const previewCard = document.getElementById('broadcastPreviewCard');
+      const varsWrapper = document.getElementById('broadcastVarsWrapper');
+      const varsFields = document.getElementById('broadcastVarsFields');
+      const previewBody = document.getElementById('broadcastPreviewBody');
+      const previewMedia = document.getElementById('broadcastPreviewMedia');
+      const previewImg = document.getElementById('broadcastPreviewImg');
+      const previewGupshupId = document.getElementById('broadcastPreviewGupshupId');
+      const previewBadge = document.getElementById('broadcastPreviewBadge');
+      const hiddenGupshupId = document.getElementById('broadcastGupshupTemplateId');
+
+      if (!templateId) {
+        if (previewCard) previewCard.style.display = 'none';
+        if (varsWrapper) varsWrapper.style.display = 'none';
+        if (hiddenGupshupId) hiddenGupshupId.value = '';
+        return;
+      }
+
+      const templates = @json($templates);
+      const found = templates.find(t => t.id === templateId || t.gupshup_id === templateId || String(t.db_id) === String(templateId));
+
+      if (!found) {
+        if (previewCard) previewCard.style.display = 'none';
+        if (varsWrapper) varsWrapper.style.display = 'none';
+        return;
+      }
+
+      const gupshupId = found.gupshup_id || found.id;
+      if (hiddenGupshupId) hiddenGupshupId.value = gupshupId;
+
+      if (previewCard) previewCard.style.display = 'block';
+      if (previewGupshupId) previewGupshupId.textContent = gupshupId;
+
+      // Status badge
+      const status = (found.status || 'APPROVED').toUpperCase();
+      if (previewBadge) {
+        previewBadge.textContent = status;
+        previewBadge.className = `badge ${status === 'APPROVED' ? 'bg-success' : 'bg-warning text-dark'}`;
+      }
+
+      // Media preview
+      const mediaUrl = found.media_url;
+      const tplType = (found.type || 'TEXT').toUpperCase();
+      if (previewMedia && previewImg) {
+        if (mediaUrl && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(tplType)) {
+          previewMedia.style.display = 'block';
+          if (tplType === 'IMAGE') {
+            previewImg.src = mediaUrl;
+            previewImg.style.display = 'block';
+          } else {
+            previewImg.style.display = 'none';
+          }
+        } else {
+          previewMedia.style.display = 'none';
+        }
+      }
+
+      // Body text
+      const bodyStr = found.text || found.body || '';
+      if (previewBody) previewBody.textContent = bodyStr;
+
+      // Variables detection & inputs rendering
+      let varsList = [];
+      if (Array.isArray(found.variables) && found.variables.length > 0) {
+        varsList = found.variables;
+      } else if (bodyStr) {
+        const matches = bodyStr.match(/\{\{(\d+)\}\}/g);
+        if (matches) {
+          varsList = [...new Set(matches.map(m => m.replace(/[\{\}]/g, '').trim()))];
+        }
+      }
+
+      if (varsFields) {
+        varsFields.innerHTML = '';
+        if (varsList.length > 0) {
+          if (varsWrapper) varsWrapper.style.display = 'block';
+          varsList.forEach(v => {
+            const col = document.createElement('div');
+            col.className = 'col-md-6';
+            col.innerHTML = `
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-white fw-bold text-primary">\{\{${v}\}\}</span>
+                <input type="text" class="form-control broadcast-var-input" data-var="${v}" placeholder="Value for variable \{\{${v}\}\}" value="{name}">
+              </div>
+              <small class="text-muted fs-tiny ms-1">Use <code>{name}</code> to insert recipient's name</small>
+            `;
+            varsFields.appendChild(col);
+          });
+        } else {
+          if (varsWrapper) varsWrapper.style.display = 'block';
+          varsFields.innerHTML = '<div class="col-12 text-muted fs-tiny fst-italic"><i class="ri-check-line text-success me-1"></i>No variable placeholders required for this template.</div>';
+        }
+      }
+    }
+
+    function sendBroadcast() {
+      const gupshupTemplateId = document.getElementById('broadcastGupshupTemplateId').value.trim();
+      const alertBox = document.getElementById('broadcastAlertBox');
+      const btnSubmit = document.getElementById('btnDispatchBroadcast');
+
+      if (!gupshupTemplateId) {
+        alertBox.className = 'alert alert-warning py-2 px-3 fs-tiny mb-3';
+        alertBox.innerHTML = '<i class="ri-alert-line me-1"></i> Please select a valid pre-approved WhatsApp template before dispatching.';
+        alertBox.style.display = 'block';
+        return;
+      }
+
+      // Gather checked recipient numbers
+      const checkedBoxes = document.querySelectorAll('#recipientsListContainer .recipient-checkbox:checked');
+      if (checkedBoxes.length === 0) {
+        alertBox.className = 'alert alert-warning py-2 px-3 fs-tiny mb-3';
+        alertBox.innerHTML = '<i class="ri-alert-line me-1"></i> Please select at least one recipient number from the target audience list.';
+        alertBox.style.display = 'block';
+        return;
+      }
+
+      const recipients = [];
+      checkedBoxes.forEach(cb => {
+        recipients.push({
+          phone: cb.value,
+          name: cb.getAttribute('data-name') || ''
+        });
+      });
+
+      // Gather variable parameters
+      const varInputs = document.querySelectorAll('.broadcast-var-input');
+      const params = {};
+      varInputs.forEach(input => {
+        const vKey = input.getAttribute('data-var');
+        params[vKey] = input.value.trim();
+      });
+
+      btnSubmit.disabled = true;
+      const originalBtnHtml = btnSubmit.innerHTML;
+      btnSubmit.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status"></span> Dispatching to ${recipients.length} recipients...`;
+      alertBox.style.display = 'none';
 
       fetch("{{ route('crm.whatsapp.broadcast') }}", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-CSRF-TOKEN": "{{ csrf_token() }}"
+          "Accept": "application/json",
+          "X-CSRF-TOKEN": "{{ csrf_token() }}",
+          "X-Requested-With": "XMLHttpRequest"
         },
-        body: JSON.stringify({ audience: 'all_clients', message: text })
-      })
-        .then(res => res.json())
-        .then(data => {
-          alert(data.detail || 'Broadcast dispatched successfully via Gupshup!');
-          const modal = bootstrap.Modal.getInstance(document.getElementById('modalBroadcast'));
-          if (modal) modal.hide();
-          document.getElementById('broadcastText').value = '';
-          loadChatMessagesFromDb(activeContact.phone);
+        body: JSON.stringify({
+          template_id: gupshupTemplateId,
+          recipients: recipients,
+          params: params,
+          audience: document.getElementById('broadcastAudienceSelect').value
         })
-        .catch(err => {
-          alert('Broadcast dispatched to Gupshup queue & logged to database!');
-        });
+      })
+      .then(res => res.json())
+      .then(data => {
+        btnSubmit.disabled = false;
+        btnSubmit.innerHTML = originalBtnHtml;
+
+        if (data.status === 'success') {
+          alertBox.className = 'alert alert-success py-2 px-3 fs-tiny mb-3';
+          alertBox.innerHTML = `<strong><i class="ri-checkbox-circle-fill me-1"></i> Broadcast Sent!</strong> ${data.detail || 'Messages submitted successfully via Gupshup Template API!'}`;
+          alertBox.style.display = 'block';
+          setTimeout(() => {
+            const modal = bootstrap.Modal.getInstance(document.getElementById('modalBroadcast'));
+            if (modal) modal.hide();
+            alertBox.style.display = 'none';
+            if (activeContact && activeContact.phone) {
+              loadChatMessagesFromDb(activeContact.phone);
+            }
+          }, 3000);
+        } else {
+          alertBox.className = 'alert alert-danger py-2 px-3 fs-tiny mb-3';
+          alertBox.innerHTML = `<strong><i class="ri-error-warning-fill me-1"></i> Gateway Notice:</strong> ${data.detail || data.message || 'Dispatch failed.'}`;
+          alertBox.style.display = 'block';
+        }
+      })
+      .catch(err => {
+        console.error('Broadcast error:', err);
+        btnSubmit.disabled = false;
+        btnSubmit.innerHTML = originalBtnHtml;
+        alertBox.className = 'alert alert-danger py-2 px-3 fs-tiny mb-3';
+        alertBox.innerHTML = '<strong><i class="ri-wifi-off-line me-1"></i> Network Error:</strong> Could not reach broadcast dispatch endpoint.';
+        alertBox.style.display = 'block';
+      });
     }
 
-    function loadBroadcastTemplate(templateId) {
-      if (!templateId) return;
-      const templates = @json($templates);
-      const found = templates.find(t => t.id === templateId);
-      if (found) {
-        document.getElementById('broadcastText').value = found.text;
-      }
+    // Modal show event to initialize audience recipients
+    const modalBroadcastEl = document.getElementById('modalBroadcast');
+    if (modalBroadcastEl) {
+      modalBroadcastEl.addEventListener('show.bs.modal', function() {
+        const audSelect = document.getElementById('broadcastAudienceSelect');
+        if (audSelect) {
+          loadAudienceRecipients(audSelect.value);
+        }
+      });
     }
 
     function sendDirectSingleMsg() {

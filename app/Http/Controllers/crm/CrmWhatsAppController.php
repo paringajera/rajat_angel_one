@@ -75,15 +75,24 @@ class CrmWhatsAppController extends Controller
             $dbTemplates = \App\Models\Crm\WhatsAppTemplate::whereIn('status', ['APPROVED', 'PENDING'])->get()->map(function($tpl) {
                 return [
                     'id' => $tpl->gupshup_template_id ?: ('tpl_' . $tpl->id),
-                    'title' => (!empty($tpl->media_url) ? "🖼️ " : "💬 ") . $tpl->template_name,
-                    'category' => $tpl->category ?: 'General',
+                    'db_id' => $tpl->id,
+                    'gupshup_id' => $tpl->gupshup_template_id,
+                    'template_name' => $tpl->template_name,
+                    'title' => (!empty($tpl->media_url) ? "🖼️ " : "💬 ") . $tpl->template_name . " (" . strtoupper($tpl->status) . ")",
+                    'status' => strtoupper($tpl->status),
+                    'category' => $tpl->category ?: 'UTILITY',
                     'text' => $tpl->body ?: $tpl->template_name,
                     'media_url' => $tpl->media_url,
                     'type' => $tpl->template_type ?: 'TEXT',
+                    'variables' => $tpl->variable_list,
+                    'header' => $tpl->header,
+                    'footer' => $tpl->footer,
+                    'buttons' => $tpl->buttons,
                 ];
             })->toArray();
 
-            $templates = array_merge($templates, $dbTemplates);
+            // Put DB templates first so approved templates are prioritized
+            $templates = array_merge($dbTemplates, $templates);
         } catch (\Exception $e) {
             // DB fallback
         }
@@ -1131,90 +1140,303 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
-     * Send Bulk WhatsApp Broadcast via Gupshup.io API & save JSON logs
+     * Get list of recipients for a given audience segment
+     */
+    public function getBroadcastRecipients(Request $request)
+    {
+        $audience = $request->input('audience', 'all_clients');
+        $recipients = [];
+
+        if ($audience === 'all_clients') {
+            $clients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->get();
+            foreach ($clients as $c) {
+                $raw = preg_replace('/[^0-9]/', '', $c->mobile);
+                if (strlen($raw) === 10) $raw = '91' . $raw;
+                $recipients[] = [
+                    'id' => 'client_' . $c->id,
+                    'name' => $c->name,
+                    'phone' => $raw,
+                    'display_phone' => $c->mobile,
+                    'type' => 'Client',
+                    'code' => $c->client_code,
+                    'status' => $c->status ?? 'Active',
+                ];
+            }
+        } elseif ($audience === 'leads') {
+            $leads = CrmLead::whereNotNull('mobile')->where('mobile', '!=', '')->get();
+            foreach ($leads as $l) {
+                $raw = preg_replace('/[^0-9]/', '', $l->mobile);
+                if (strlen($raw) === 10) $raw = '91' . $raw;
+                $recipients[] = [
+                    'id' => 'lead_' . $l->id,
+                    'name' => $l->name,
+                    'phone' => $raw,
+                    'display_phone' => $l->mobile,
+                    'type' => 'Lead',
+                    'code' => $l->lead_number,
+                    'status' => $l->status ?? 'New',
+                ];
+            }
+        } elseif ($audience === 'pending_kyc') {
+            $clients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')
+                ->where(function($q) {
+                    $q->whereNull('kyc_status')
+                      ->orWhere('kyc_status', '!=', 'Verified');
+                })->get();
+            foreach ($clients as $c) {
+                $raw = preg_replace('/[^0-9]/', '', $c->mobile);
+                if (strlen($raw) === 10) $raw = '91' . $raw;
+                $recipients[] = [
+                    'id' => 'client_' . $c->id,
+                    'name' => $c->name,
+                    'phone' => $raw,
+                    'display_phone' => $c->mobile,
+                    'type' => 'Client (Pending KYC)',
+                    'code' => $c->client_code,
+                    'status' => $c->status ?? 'Active',
+                ];
+            }
+        } elseif ($audience === 'high_aum') {
+            $clients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')
+                ->where('total_aum', '>=', 500000)->get();
+            if ($clients->isEmpty()) {
+                $clients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->get();
+            }
+            foreach ($clients as $c) {
+                $raw = preg_replace('/[^0-9]/', '', $c->mobile);
+                if (strlen($raw) === 10) $raw = '91' . $raw;
+                $recipients[] = [
+                    'id' => 'client_' . $c->id,
+                    'name' => $c->name,
+                    'phone' => $raw,
+                    'display_phone' => $c->mobile,
+                    'type' => 'High AUM Client',
+                    'code' => $c->client_code,
+                    'status' => $c->status ?? 'Active',
+                ];
+            }
+        } elseif ($audience === 'all_contacts') {
+            $clients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->get();
+            foreach ($clients as $c) {
+                $raw = preg_replace('/[^0-9]/', '', $c->mobile);
+                if (strlen($raw) === 10) $raw = '91' . $raw;
+                $recipients[] = [
+                    'id' => 'client_' . $c->id,
+                    'name' => $c->name,
+                    'phone' => $raw,
+                    'display_phone' => $c->mobile,
+                    'type' => 'Client',
+                    'code' => $c->client_code,
+                    'status' => $c->status ?? 'Active',
+                ];
+            }
+            $leads = CrmLead::whereNotNull('mobile')->where('mobile', '!=', '')->get();
+            foreach ($leads as $l) {
+                $raw = preg_replace('/[^0-9]/', '', $l->mobile);
+                if (strlen($raw) === 10) $raw = '91' . $raw;
+                $recipients[] = [
+                    'id' => 'lead_' . $l->id,
+                    'name' => $l->name,
+                    'phone' => $raw,
+                    'display_phone' => $l->mobile,
+                    'type' => 'Lead',
+                    'code' => $l->lead_number,
+                    'status' => $l->status ?? 'New',
+                ];
+            }
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'audience' => $audience,
+            'count' => count($recipients),
+            'recipients' => $recipients,
+        ]);
+    }
+
+    /**
+     * Send Bulk WhatsApp Broadcast via Gupshup Template API & save JSON logs
      */
     public function sendBroadcast(Request $request)
     {
         $request->validate([
-            'audience' => 'required|string',
-            'message' => 'required|string',
+            'template_id' => 'required',
+            'recipients' => 'nullable',
+            'audience' => 'nullable|string',
+            'params' => 'nullable',
         ]);
 
         $apiKey = config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3');
         $sourcePhone = config('services.gupshup.source_phone', '919328282633');
         $appName = config('services.gupshup.app_name', 'matsyaService');
 
-        $recipients = [];
-        if ($request->audience === 'all_clients') {
-            $recipients = CrmClient::whereNotNull('mobile')->pluck('mobile')->toArray();
-        } else if ($request->audience === 'leads') {
-            $recipients = CrmLead::whereNotNull('mobile')->pluck('mobile')->toArray();
-        } else {
-            $recipients = CrmClient::latest()->take(10)->pluck('mobile')->toArray();
+        $templateInput = trim($request->template_id);
+        $dbTemplate = \App\Models\Crm\WhatsAppTemplate::where('gupshup_template_id', $templateInput)
+            ->orWhere('id', $templateInput)
+            ->orWhere('template_name', $templateInput)
+            ->first();
+
+        $gupshupId = $dbTemplate ? $dbTemplate->gupshup_template_id : $templateInput;
+
+        // Process base parameters
+        $baseParams = $request->input('params', []);
+        if (is_string($baseParams)) {
+            $decoded = json_decode($baseParams, true);
+            $baseParams = is_array($decoded) ? $decoded : ($baseParams !== '' ? [$baseParams] : []);
+        }
+        if (is_array($baseParams)) {
+            ksort($baseParams);
         }
 
-        if (empty($recipients)) {
-            $recipients = ['+91 98200 11223', '+91 98211 44556', '+91 98333 77889'];
+        // Media support
+        $mediaUrl = $request->input('media_url')
+            ?: ($dbTemplate->media_url ?? ($dbTemplate->header['media_url'] ?? ($dbTemplate->header['url'] ?? null)));
+        $templateType = strtoupper($request->input('template_type') ?: ($dbTemplate->template_type ?? 'TEXT'));
+        $isMedia = in_array($templateType, ['IMAGE', 'VIDEO', 'DOCUMENT']) && !empty($mediaUrl);
+
+        // Parse recipients list
+        $rawRecipients = $request->input('recipients', []);
+        if (is_string($rawRecipients)) {
+            $decoded = json_decode($rawRecipients, true);
+            $rawRecipients = is_array($decoded) ? $decoded : explode(',', $rawRecipients);
+        }
+
+        // If no explicit recipients provided, fallback to audience query
+        if (empty($rawRecipients)) {
+            $audience = $request->input('audience', 'all_clients');
+            if ($audience === 'leads') {
+                $rawRecipients = CrmLead::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
+            } elseif ($audience === 'all_contacts') {
+                $cMobiles = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
+                $lMobiles = CrmLead::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
+                $rawRecipients = array_merge($cMobiles, $lMobiles);
+            } else {
+                $rawRecipients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
+            }
         }
 
         $sentCount = 0;
-        foreach ($recipients as $phone) {
+        $failedCount = 0;
+        $results = [];
+
+        foreach ($rawRecipients as $item) {
+            $phone = is_array($item) ? ($item['phone'] ?? ($item['mobile'] ?? '')) : (is_string($item) ? $item : '');
+            $name = is_array($item) ? ($item['name'] ?? '') : '';
+
             $rawPhone = preg_replace('/[^0-9]/', '', $phone);
             if (strlen($rawPhone) === 10) {
                 $rawPhone = '91' . $rawPhone;
             }
 
-            if (!empty($rawPhone)) {
-                $requestPayload = [
-                    'direction' => 'sent',
-                    'channel' => 'whatsapp',
-                    'source' => $sourcePhone,
-                    'destination' => $rawPhone,
-                    'message' => [
-                        'type' => 'text',
-                        'text' => trim($request->message)
-                    ],
-                    'src.name' => $appName,
-                    'type' => 'broadcast'
-                ];
+            if (strlen($rawPhone) < 10) {
+                continue;
+            }
 
-                try {
-                    $response = Http::withHeaders([
-                        'Cache-Control' => 'no-cache',
-                        'apikey' => $apiKey,
-                    ])->asForm()->post('https://api.gupshup.io/wa/api/v1/msg', [
-                                'channel' => 'whatsapp',
-                                'source' => $sourcePhone,
-                                'destination' => $rawPhone,
-                                'message' => json_encode([
-                                    'type' => 'text',
-                                    'text' => trim($request->message)
-                                ]),
-                                'src.name' => $appName,
-                            ]);
-
-                    $respData = $response->json() ?? ['status' => 'submitted'];
-                } catch (\Exception $e) {
-                    $respData = ['status' => 'queued', 'error' => $e->getMessage()];
+            // Map params, replacing placeholder {name} with recipient's actual name if available
+            $itemParams = [];
+            foreach ($baseParams as $key => $pVal) {
+                $strVal = (string) $pVal;
+                if (($strVal === '{name}' || $strVal === '') && !empty($name)) {
+                    $itemParams[] = $name;
+                } else {
+                    $itemParams[] = $strVal;
                 }
+            }
 
+            $templateObj = [
+                'id' => $gupshupId,
+                'params' => array_values($itemParams),
+            ];
+
+            $postParams = [
+                'channel' => 'whatsapp',
+                'source' => $sourcePhone,
+                'destination' => $rawPhone,
+                'src.name' => $appName,
+                'template' => json_encode($templateObj),
+            ];
+
+            $messagePayload = [
+                'type' => $isMedia ? strtolower($templateType) : 'template',
+                'text' => $dbTemplate->body ?? "Broadcast Template [{$gupshupId}]",
+            ];
+
+            if ($isMedia) {
+                $mediaKey = strtolower($templateType);
+                $mediaData = ['link' => $mediaUrl];
+                if ($templateType === 'DOCUMENT') {
+                    $mediaData['filename'] = basename(parse_url($mediaUrl, PHP_URL_PATH)) ?: 'Document.pdf';
+                }
+                $postParams['message'] = json_encode([
+                    'type' => $mediaKey,
+                    $mediaKey => $mediaData
+                ]);
+                $messagePayload['media_url'] = $mediaUrl;
+                $messagePayload[$mediaKey] = $mediaData;
+            }
+
+            $requestPayload = [
+                'direction' => 'broadcast',
+                'channel' => 'whatsapp',
+                'source' => $sourcePhone,
+                'destination' => $rawPhone,
+                'src.name' => $appName,
+                'template' => $templateObj,
+                'media_url' => $mediaUrl,
+                'media_type' => $isMedia ? strtolower($templateType) : null,
+                'recipient_name' => $name,
+                'client_ip' => $request->ip(),
+                'timestamp' => now()->toIso8601String(),
+            ];
+
+            try {
+                $response = Http::withHeaders([
+                    'Cache-Control' => 'no-cache',
+                    'apikey' => $apiKey,
+                ])->asForm()->post('https://api.gupshup.io/wa/api/v1/template/msg', $postParams);
+
+                $respData = $response->json() ?? ['status' => 'submitted', 'raw_body' => $response->body()];
+
+                if ($response->successful() && !isset($respData['error']) && ($respData['status'] ?? '') !== 'error') {
+                    $sentCount++;
+                } else {
+                    $failedCount++;
+                }
+            } catch (\Exception $e) {
+                $respData = ['status' => 'error', 'error' => $e->getMessage()];
+                $failedCount++;
+            }
+
+            try {
                 CrmWhatsAppLog::create([
                     'mobile_number' => $rawPhone,
                     'request' => $requestPayload,
                     'responce_send' => $respData,
-                    'whatsapp_msg_template_id' => $request->input('template_id', 'BROADCAST'),
+                    'whatsapp_msg_template_id' => $gupshupId,
                 ]);
-
-                $sentCount++;
+            } catch (\Exception $logEx) {
+                Log::warning('Broadcast log error: ' . $logEx->getMessage());
             }
+
+            $results[] = [
+                'phone' => $rawPhone,
+                'status' => $respData['status'] ?? 'unknown',
+                'message_id' => $respData['messageId'] ?? null
+            ];
         }
 
+        $templateTitle = $dbTemplate->template_name ?? $gupshupId;
+
         return response()->json([
-            'status' => 'success',
-            'provider' => 'Gupshup.io Bulk WhatsApp Gateway',
+            'status' => $sentCount > 0 ? 'success' : 'error',
+            'provider' => 'Gupshup.io WhatsApp Template Gateway',
+            'total_selected' => count($rawRecipients),
             'total_sent' => $sentCount,
-            'source' => $sourcePhone,
-            'detail' => "Broadcast successfully dispatched to {$sentCount} contacts via Gupshup WhatsApp API and recorded in crm_whatsapp_logs table."
+            'total_failed' => $failedCount,
+            'template_id' => $gupshupId,
+            'template_name' => $templateTitle,
+            'detail' => "Broadcast dispatched: {$sentCount} sent successfully, {$failedCount} failed using template '{$templateTitle}' (ID: {$gupshupId}).",
+            'results' => $results,
         ]);
     }
 
