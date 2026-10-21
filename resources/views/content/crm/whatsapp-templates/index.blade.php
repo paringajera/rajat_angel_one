@@ -199,6 +199,11 @@
           </td>
           <td>
             <small class="text-muted">{{ $tpl->template_type ?: 'TEXT' }}</small>
+            @if(!empty($tpl->media_url))
+              <a href="{{ $tpl->media_url }}" target="_blank" class="badge bg-label-success ms-1 fs-tiny" title="View Template Image / Media">
+                <i class="icon-base ri ri-image-line"></i> Media
+              </a>
+            @endif
           </td>
           <td>
             <span class="badge {{ $tpl->status_badge_class }}">
@@ -223,7 +228,12 @@
           <td>
             <small class="text-muted">{{ $tpl->last_synced_at ? $tpl->last_synced_at->format('M d, Y h:i A') : 'N/A' }}</small>
           </td>
-          <td class="text-end">
+          <td class="text-end text-nowrap">
+            @if(strtoupper($tpl->status) === 'APPROVED')
+              <button type="button" class="btn btn-sm btn-success me-1 btn-test-template" data-id="{{ $tpl->id }}" title="Send Test Message to a Phone Number">
+                <i class="icon-base ri ri-send-plane-fill me-1"></i> Test
+              </button>
+            @endif
             <button type="button" class="btn btn-sm btn-outline-info me-1 btn-view-template" data-id="{{ $tpl->id }}" title="View Details">
               <i class="icon-base ri ri-eye-line me-1"></i> View
             </button>
@@ -312,7 +322,17 @@
               <small class="fw-semibold text-uppercase text-muted"><i class="icon-base ri ri-message-2-line me-1"></i> WhatsApp Message Preview</small>
             </div>
             <div class="card-body py-3">
-              <!-- HEADER -->
+              <!-- HEADER MEDIA (IMAGE / VIDEO / DOCUMENT) -->
+              <div id="tplMediaHeaderBox" class="mb-3 text-center" style="display: none;">
+                <img id="tplHeaderImg" src="" class="img-fluid rounded border shadow-sm" style="max-height: 220px; max-width: 100%; object-fit: contain;" alt="Template Image">
+                <video id="tplHeaderVideo" controls class="rounded border w-100" style="max-height: 220px; display: none;"></video>
+                <div id="tplHeaderDoc" class="p-3 bg-white border rounded text-start" style="display: none;">
+                  <i class="icon-base ri ri-file-pdf-line text-danger fs-3 me-2 align-middle"></i>
+                  <a href="#" id="tplHeaderDocLink" target="_blank" class="fw-semibold text-primary align-middle">View Sample Document</a>
+                </div>
+              </div>
+
+              <!-- HEADER TEXT -->
               <div id="tplHeaderBox" class="fw-bold mb-2 text-dark" style="display: none;">
                 <span id="tplHeaderText"></span>
               </div>
@@ -343,6 +363,77 @@
             </div>
           </div>
 
+          <!-- SEND TEST MESSAGE CARD (FOR APPROVED TEMPLATES) -->
+          <div class="card border border-primary shadow-xs mb-4" id="tplTestSendCard">
+            <div class="card-header bg-label-primary py-2 d-flex justify-content-between align-items-center">
+              <h6 class="mb-0 fw-bold text-primary">
+                <i class="icon-base ri ri-send-plane-2-fill me-1"></i> Send Test Message to Single Number
+              </h6>
+              <span class="badge bg-success" id="testBadgeApprovedStatus">
+                <i class="icon-base ri ri-checkbox-circle-line me-1"></i>Ready for Testing
+              </span>
+            </div>
+            <div class="card-body py-3">
+              <!-- Warning when not approved -->
+              <div id="testNotApprovedWarning" class="alert alert-warning py-2 px-3 fs-tiny mb-3" style="display: none;">
+                <i class="icon-base ri ri-information-line me-1"></i>
+                <strong>Notice:</strong> Only templates with <code>APPROVED</code> status from Meta can be delivered to recipients. Current status: <span id="testTplStatusText" class="badge bg-label-secondary">UNKNOWN</span>.
+              </div>
+
+              <form id="formSendTestMessage">
+                @csrf
+                <input type="hidden" id="testTplId" name="template_id" value="">
+
+                <div class="row g-3">
+                  <!-- Destination Phone Number -->
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="testPhoneInput">
+                      Test Recipient Mobile Number <span class="text-danger">*</span>
+                    </label>
+                    <div class="input-group">
+                      <span class="input-group-text bg-light text-muted fw-semibold">+91</span>
+                      <input type="text" id="testPhoneInput" name="phone" class="form-control" placeholder="e.g. 9876543210" required maxlength="15" autocomplete="tel">
+                    </div>
+                    <small class="text-muted fs-tiny">10-digit mobile number (or include country code e.g. 919876543210)</small>
+                  </div>
+
+                  <!-- Attached Sample Media Notice if present -->
+                  <div class="col-md-6" id="testMediaIndicator" style="display: none;">
+                    <div class="p-2 rounded bg-label-success border border-success w-100 fs-tiny">
+                      <strong class="d-block text-success mb-1">
+                        <i class="icon-base ri ri-image-line me-1"></i> Attached Sample Media
+                      </strong>
+                      <span id="testMediaUrlText" class="text-truncate d-block text-dark font-monospace" style="max-width: 280px;"></span>
+                    </div>
+                  </div>
+
+                  <!-- Template Variable Inputs (Dynamically populated) -->
+                  <div class="col-12" id="testVariablesWrapper">
+                    <label class="form-label fw-semibold">
+                      <i class="icon-base ri ri-brackets-line me-1"></i> Template Variables Values
+                    </label>
+                    <div id="testVariablesFields" class="row g-2">
+                      <!-- Populated via JavaScript -->
+                    </div>
+                  </div>
+
+                  <!-- Live Alert / Feedback Box -->
+                  <div class="col-12">
+                    <div id="testAlertBox" class="alert py-2 px-3 fs-tiny mb-2" style="display: none;"></div>
+                  </div>
+
+                  <!-- Submit Test Button -->
+                  <div class="col-12 d-flex align-items-center justify-content-between">
+                    <button type="submit" id="btnSubmitTestMessage" class="btn btn-primary">
+                      <i class="icon-base ri ri-send-plane-fill me-1"></i> Send Test Message Now
+                    </button>
+                    <small class="text-muted fs-tiny">Sent directly via Gupshup WhatsApp Enterprise Gateway</small>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+
           <!-- RAW GUPSHUP RESPONSE -->
           <div>
             <button class="btn btn-sm btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="collapse" data-bs-target="#collapseRawJson">
@@ -366,7 +457,7 @@
 <div class="modal fade" id="createTemplateModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
-      <form action="{{ route('crm.whatsapp.templates.store') }}" method="POST" id="createTemplateForm">
+      <form action="{{ route('crm.whatsapp.templates.store') }}" method="POST" id="createTemplateForm" enctype="multipart/form-data">
         @csrf
         <div class="modal-header bg-success text-white">
           <h5 class="modal-title text-white fw-bold">
@@ -409,7 +500,7 @@
             </div>
             <div class="col-md-6">
               <label class="form-label fw-semibold">Template Type <span class="text-danger">*</span></label>
-              <select name="template_type" class="form-select" required>
+              <select name="template_type" id="createTplTypeSelect" class="form-select" required>
                 <option value="TEXT" selected>TEXT</option>
                 <option value="IMAGE">IMAGE</option>
                 <option value="VIDEO">VIDEO</option>
@@ -418,9 +509,49 @@
             </div>
           </div>
 
-          <div class="mb-3">
+          <!-- HEADER TEXT (Shown for TEXT templates) -->
+          <div class="mb-3" id="headerTextWrapper">
             <label class="form-label fw-semibold">Header Text <small class="text-muted">(Optional)</small></label>
-            <input type="text" name="header_text" class="form-control" placeholder="e.g. Matsya Financial Services">
+            <input type="text" name="header_text" id="headerTextInput" class="form-control" placeholder="e.g. Matsya Financial Services">
+          </div>
+
+          <!-- SAMPLE MEDIA HEADER (Shown when IMAGE, VIDEO, or DOCUMENT is selected) -->
+          <div class="mb-3 p-3 bg-light rounded border border-success border-opacity-50" id="sampleMediaWrapper" style="display: none;">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label fw-bold text-success mb-0" id="sampleMediaLabel">
+                <i class="icon-base ri ri-image-add-line me-1"></i>Sample Image / Media Header <span class="text-danger">*</span>
+              </label>
+              <span class="badge bg-label-success fs-tiny">Auto-Send on Template Dispatch</span>
+            </div>
+            <p class="text-muted fs-tiny mb-3">
+              Meta requires sample media for approval. <strong>Jab aap ye template select karke customer ko bhejenge, yahi image/media automatically sath me send hogi.</strong>
+            </p>
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label fs-tiny fw-semibold text-dark">Option A: Upload File from Computer</label>
+                <input type="file" name="sample_media_file" id="sampleMediaFileInput" class="form-control form-control-sm" accept="image/*">
+                <small class="text-muted fs-tiny">Supports JPG, PNG, WebP (Max 10MB)</small>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fs-tiny fw-semibold text-dark">Option B: OR Direct Public Image URL</label>
+                <input type="url" name="sample_media_url" id="sampleMediaUrlInput" class="form-control form-control-sm" placeholder="https://example.com/banner.jpg">
+                <small class="text-muted fs-tiny">Public HTTPS URL link</small>
+              </div>
+            </div>
+
+            <!-- LIVE PREVIEW CONTAINER -->
+            <div id="sampleMediaPreviewBox" class="mt-3 text-center" style="display: none;">
+              <small class="text-muted d-block mb-1 fw-semibold">Live Preview of Selected Image / Media:</small>
+              <div class="d-inline-block position-relative border rounded p-2 bg-white shadow-sm" style="max-width: 100%;">
+                <img id="sampleImgPreview" src="" alt="Sample Media Preview" class="img-fluid rounded" style="max-height: 180px; max-width: 100%; object-fit: contain;">
+                <video id="sampleVideoPreview" controls class="rounded" style="max-height: 180px; max-width: 100%; display: none;"></video>
+                <div id="sampleDocPreview" class="p-3 text-center" style="display: none;">
+                  <i class="icon-base ri ri-file-pdf-line text-danger fs-1 d-block mb-1"></i>
+                  <span id="sampleDocTitle" class="fw-semibold text-dark fs-small"></span>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="mb-3">
@@ -514,10 +645,41 @@ document.addEventListener('DOMContentLoaded', function() {
             rejSection.style.display = 'none';
           }
 
-          // Header
+          // Header Media Preview
+          const mediaHeaderBox = document.getElementById('tplMediaHeaderBox');
+          const headerImg = document.getElementById('tplHeaderImg');
+          const headerVideo = document.getElementById('tplHeaderVideo');
+          const headerDoc = document.getElementById('tplHeaderDoc');
+          const headerDocLink = document.getElementById('tplHeaderDocLink');
+
+          const mediaUrl = t.media_url || (t.header && t.header.media_url ? t.header.media_url : null);
+          const tplType = (t.template_type || '').toUpperCase();
+
+          if (mediaUrl || ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(tplType)) {
+            mediaHeaderBox.style.display = 'block';
+            headerImg.style.display = 'none';
+            headerVideo.style.display = 'none';
+            headerDoc.style.display = 'none';
+
+            if (tplType === 'VIDEO' || (mediaUrl && /\.(mp4|webm|mov)$/i.test(mediaUrl))) {
+              headerVideo.src = mediaUrl || '';
+              headerVideo.style.display = 'block';
+            } else if (tplType === 'DOCUMENT' || (mediaUrl && /\.(pdf|doc|docx)$/i.test(mediaUrl))) {
+              headerDocLink.href = mediaUrl || '#';
+              headerDocLink.textContent = mediaUrl ? mediaUrl.split('/').pop() : 'Sample Document';
+              headerDoc.style.display = 'block';
+            } else if (mediaUrl) {
+              headerImg.src = mediaUrl;
+              headerImg.style.display = 'block';
+            }
+          } else {
+            mediaHeaderBox.style.display = 'none';
+          }
+
+          // Header Text
           const headerBox = document.getElementById('tplHeaderBox');
-          if (t.header && (t.header.text || t.header.type)) {
-            document.getElementById('tplHeaderText').textContent = t.header.text || t.header.type || '';
+          if (t.header && (t.header.text || (typeof t.header === 'string' && t.header))) {
+            document.getElementById('tplHeaderText').textContent = t.header.text || t.header;
             headerBox.style.display = 'block';
           } else {
             headerBox.style.display = 'none';
@@ -567,6 +729,76 @@ document.addEventListener('DOMContentLoaded', function() {
             varContainer.innerHTML = '<span class="text-muted fs-tiny">No variable placeholders found.</span>';
           }
 
+          // Populate Send Test Card
+          const isApproved = (t.status || '').toUpperCase() === 'APPROVED';
+          const testWarning = document.getElementById('testNotApprovedWarning');
+          const testStatusBadge = document.getElementById('testBadgeApprovedStatus');
+          const testSubmitBtn = document.getElementById('btnSubmitTestMessage');
+          const testTplId = document.getElementById('testTplId');
+          const testAlert = document.getElementById('testAlertBox');
+
+          testTplId.value = t.gupshup_template_id || t.id;
+          testAlert.style.display = 'none';
+          testAlert.innerHTML = '';
+
+          if (isApproved) {
+            testWarning.style.display = 'none';
+            testStatusBadge.className = 'badge bg-success';
+            testStatusBadge.innerHTML = '<i class="icon-base ri ri-checkbox-circle-line me-1"></i>Ready for Testing';
+            testSubmitBtn.disabled = false;
+          } else {
+            testWarning.style.display = 'block';
+            document.getElementById('testTplStatusText').textContent = (t.status || 'PENDING').toUpperCase();
+            testStatusBadge.className = 'badge bg-warning text-dark';
+            testStatusBadge.innerHTML = '<i class="icon-base ri ri-time-line me-1"></i>Awaiting Meta Approval';
+            testSubmitBtn.disabled = true;
+          }
+
+          // Variables population for test form
+          const testVarsWrapper = document.getElementById('testVariablesWrapper');
+          const testVarsFields = document.getElementById('testVariablesFields');
+          testVarsFields.innerHTML = '';
+
+          let varsList = [];
+          if (Array.isArray(data.variables) && data.variables.length > 0) {
+            varsList = data.variables;
+          } else if (Array.isArray(t.variables) && t.variables.length > 0) {
+            varsList = t.variables;
+          } else if (t.body) {
+            const matches = t.body.match(/\{\{(\d+)\}\}/g);
+            if (matches) {
+              varsList = [...new Set(matches.map(m => m.replace(/[\{\}]/g, '').trim()))];
+            }
+          }
+
+          if (varsList.length > 0) {
+            testVarsWrapper.style.display = 'block';
+            varsList.forEach(v => {
+              const col = document.createElement('div');
+              col.className = 'col-md-6';
+              col.innerHTML = `
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text bg-white fw-bold text-primary">\{\{${v}\}\}</span>
+                  <input type="text" class="form-control test-var-input" data-var="${v}" name="params[${v}]" placeholder="Value for variable \{\{${v}\}\}" required>
+                </div>
+              `;
+              testVarsFields.appendChild(col);
+            });
+          } else {
+            testVarsWrapper.style.display = 'block';
+            testVarsFields.innerHTML = '<div class="col-12 text-muted fs-tiny fst-italic"><i class="icon-base ri ri-check-line text-success me-1"></i>No variable placeholders required for this template.</div>';
+          }
+
+          // Media indicator for test form
+          const testMediaInd = document.getElementById('testMediaIndicator');
+          const testMediaUrlText = document.getElementById('testMediaUrlText');
+          if (mediaUrl) {
+            testMediaInd.style.display = 'block';
+            testMediaUrlText.textContent = mediaUrl;
+          } else {
+            testMediaInd.style.display = 'none';
+          }
+
           // Raw JSON
           document.getElementById('tplRawJson').textContent = JSON.stringify(t.gupshup_response || t, null, 2);
 
@@ -583,6 +815,209 @@ document.addEventListener('DOMContentLoaded', function() {
       });
     });
   });
+
+  // Handle Quick Test button from template table
+  document.querySelectorAll('.btn-test-template').forEach(btn => {
+    btn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      const tplId = this.getAttribute('data-id');
+      const viewBtn = document.querySelector(`.btn-view-template[data-id="${tplId}"]`);
+      if (viewBtn) {
+        viewBtn.click();
+        setTimeout(() => {
+          const testCard = document.getElementById('tplTestSendCard');
+          if (testCard) {
+            testCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const phoneInput = document.getElementById('testPhoneInput');
+            if (phoneInput) phoneInput.focus();
+          }
+        }, 500);
+      }
+    });
+  });
+
+  // Handle Send Test Message form submission
+  const formSendTest = document.getElementById('formSendTestMessage');
+  const btnSubmitTest = document.getElementById('btnSubmitTestMessage');
+  const testAlertBox = document.getElementById('testAlertBox');
+
+  if (formSendTest) {
+    formSendTest.addEventListener('submit', function(e) {
+      e.preventDefault();
+
+      const phone = document.getElementById('testPhoneInput').value.trim();
+      const templateId = document.getElementById('testTplId').value.trim();
+
+      if (!phone) {
+        testAlertBox.className = 'alert alert-warning py-2 px-3 fs-tiny mb-3';
+        testAlertBox.innerHTML = '<i class="icon-base ri ri-alert-line me-1"></i> Please enter a recipient mobile number.';
+        testAlertBox.style.display = 'block';
+        return;
+      }
+
+      // Collect variable parameters
+      const paramInputs = formSendTest.querySelectorAll('.test-var-input');
+      const params = {};
+      let hasEmptyParam = false;
+      paramInputs.forEach(input => {
+        const varKey = input.getAttribute('data-var');
+        const val = input.value.trim();
+        if (!val) {
+          hasEmptyParam = true;
+          input.classList.add('is-invalid');
+        } else {
+          input.classList.remove('is-invalid');
+        }
+        params[varKey] = val;
+      });
+
+      if (hasEmptyParam) {
+        testAlertBox.className = 'alert alert-warning py-2 px-3 fs-tiny mb-3';
+        testAlertBox.innerHTML = '<i class="icon-base ri ri-alert-line me-1"></i> Please fill in all template variable values before sending.';
+        testAlertBox.style.display = 'block';
+        return;
+      }
+
+      // Prepare UI for sending
+      btnSubmitTest.disabled = true;
+      const originalBtnHtml = btnSubmitTest.innerHTML;
+      btnSubmitTest.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Sending Test Message...';
+      testAlertBox.style.display = 'none';
+
+      fetch(`{{ route('crm.whatsapp.templates.test_send') }}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': '{{ csrf_token() }}',
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: JSON.stringify({
+          phone: phone,
+          template_id: templateId,
+          params: params
+        })
+      })
+      .then(res => res.json().then(data => ({ status: res.status, ok: res.ok, body: data })))
+      .then(({ ok, body }) => {
+        btnSubmitTest.disabled = false;
+        btnSubmitTest.innerHTML = originalBtnHtml;
+
+        if (ok && body.status === 'success') {
+          testAlertBox.className = 'alert alert-success py-2 px-3 fs-tiny mb-3';
+          testAlertBox.innerHTML = `<strong><i class="icon-base ri ri-checkbox-circle-fill me-1"></i> Success!</strong> ${body.message || 'Test message sent successfully.'}` + (body.message_id ? ` <br><small class="text-muted">Gupshup Message ID: <code>${body.message_id}</code></small>` : '');
+          testAlertBox.style.display = 'block';
+        } else {
+          testAlertBox.className = 'alert alert-danger py-2 px-3 fs-tiny mb-3';
+          testAlertBox.innerHTML = `<strong><i class="icon-base ri ri-error-warning-fill me-1"></i> Error:</strong> ${body.message || 'Failed to dispatch test message.'}`;
+          testAlertBox.style.display = 'block';
+        }
+      })
+      .catch(err => {
+        console.error('Test Send error:', err);
+        btnSubmitTest.disabled = false;
+        btnSubmitTest.innerHTML = originalBtnHtml;
+        testAlertBox.className = 'alert alert-danger py-2 px-3 fs-tiny mb-3';
+        testAlertBox.innerHTML = '<strong><i class="icon-base ri ri-wifi-off-line me-1"></i> Network Error:</strong> Could not connect to test send endpoint.';
+        testAlertBox.style.display = 'block';
+      });
+    });
+  }
+
+  // Handle Template Type switch & media preview in Create Modal
+  const createTypeSelect = document.getElementById('createTplTypeSelect');
+  const headerTextWrapper = document.getElementById('headerTextWrapper');
+  const sampleMediaWrapper = document.getElementById('sampleMediaWrapper');
+  const sampleMediaLabel = document.getElementById('sampleMediaLabel');
+  const sampleFileInput = document.getElementById('sampleMediaFileInput');
+  const sampleUrlInput = document.getElementById('sampleMediaUrlInput');
+  const samplePreviewBox = document.getElementById('sampleMediaPreviewBox');
+  const sampleImgPreview = document.getElementById('sampleImgPreview');
+  const sampleVideoPreview = document.getElementById('sampleVideoPreview');
+  const sampleDocPreview = document.getElementById('sampleDocPreview');
+  const sampleDocTitle = document.getElementById('sampleDocTitle');
+
+  if (createTypeSelect) {
+    createTypeSelect.addEventListener('change', function() {
+      const selectedType = this.value;
+      if (selectedType === 'TEXT') {
+        headerTextWrapper.style.display = 'block';
+        sampleMediaWrapper.style.display = 'none';
+        samplePreviewBox.style.display = 'none';
+      } else {
+        headerTextWrapper.style.display = 'none';
+        sampleMediaWrapper.style.display = 'block';
+
+        if (selectedType === 'IMAGE') {
+          sampleMediaLabel.innerHTML = '<i class="icon-base ri ri-image-add-line me-1"></i>Sample Image Header <span class="text-danger">*</span>';
+          sampleFileInput.accept = 'image/*';
+          sampleUrlInput.placeholder = 'https://example.com/banner.jpg';
+        } else if (selectedType === 'VIDEO') {
+          sampleMediaLabel.innerHTML = '<i class="icon-base ri ri-video-line me-1"></i>Sample Video Header <span class="text-danger">*</span>';
+          sampleFileInput.accept = 'video/*';
+          sampleUrlInput.placeholder = 'https://example.com/video.mp4';
+        } else if (selectedType === 'DOCUMENT') {
+          sampleMediaLabel.innerHTML = '<i class="icon-base ri ri-file-pdf-line me-1"></i>Sample Document Header <span class="text-danger">*</span>';
+          sampleFileInput.accept = '.pdf,.doc,.docx';
+          sampleUrlInput.placeholder = 'https://example.com/document.pdf';
+        }
+      }
+    });
+
+    // File input live preview
+    if (sampleFileInput) {
+      sampleFileInput.addEventListener('change', function() {
+        const file = this.files[0];
+        if (!file) return;
+
+        samplePreviewBox.style.display = 'block';
+        sampleImgPreview.style.display = 'none';
+        sampleVideoPreview.style.display = 'none';
+        sampleDocPreview.style.display = 'none';
+
+        if (file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = function(e) {
+            sampleImgPreview.src = e.target.result;
+            sampleImgPreview.style.display = 'block';
+          };
+          reader.readAsDataURL(file);
+        } else if (file.type.startsWith('video/')) {
+          sampleVideoPreview.src = URL.createObjectURL(file);
+          sampleVideoPreview.style.display = 'block';
+        } else {
+          sampleDocTitle.textContent = file.name;
+          sampleDocPreview.style.display = 'block';
+        }
+      });
+    }
+
+    // URL input live preview
+    if (sampleUrlInput) {
+      sampleUrlInput.addEventListener('input', function() {
+        const url = this.value.trim();
+        if (!url) {
+          samplePreviewBox.style.display = 'none';
+          return;
+        }
+        samplePreviewBox.style.display = 'block';
+        sampleImgPreview.style.display = 'none';
+        sampleVideoPreview.style.display = 'none';
+        sampleDocPreview.style.display = 'none';
+
+        if (/\.(mp4|webm|mov)$/i.test(url)) {
+          sampleVideoPreview.src = url;
+          sampleVideoPreview.style.display = 'block';
+        } else if (/\.(pdf|doc|docx)$/i.test(url)) {
+          sampleDocTitle.textContent = url.split('/').pop() || 'Sample Document';
+          sampleDocPreview.style.display = 'block';
+        } else {
+          sampleImgPreview.src = url;
+          sampleImgPreview.style.display = 'block';
+        }
+      });
+    }
+  }
 });
 </script>
 

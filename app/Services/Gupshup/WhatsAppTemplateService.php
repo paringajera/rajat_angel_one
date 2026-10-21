@@ -121,6 +121,11 @@ class WhatsAppTemplateService
         foreach ($templatesList as $tpl) {
             $normalized = $this->normalizeTemplateResponse($tpl);
             if (!empty($normalized['gupshup_template_id'])) {
+                $existing = WhatsAppTemplate::where('gupshup_template_id', $normalized['gupshup_template_id'])->first();
+                if ($existing && !empty($existing->media_url) && empty($normalized['media_url'])) {
+                    $normalized['media_url'] = $existing->media_url;
+                }
+
                 WhatsAppTemplate::updateOrCreate(
                     [
                         'gupshup_template_id' => $normalized['gupshup_template_id'],
@@ -157,6 +162,11 @@ class WhatsAppTemplateService
         }
 
         $normalized = $this->normalizeTemplateResponse($tplData);
+
+        $existing = WhatsAppTemplate::where('gupshup_template_id', $normalized['gupshup_template_id'])->first();
+        if ($existing && !empty($existing->media_url) && empty($normalized['media_url'])) {
+            $normalized['media_url'] = $existing->media_url;
+        }
 
         return WhatsAppTemplate::updateOrCreate(
             [
@@ -223,6 +233,17 @@ class WhatsAppTemplateService
         // Extract rejection reason
         $rejectionReason = $tpl['reason'] ?? $tpl['rejectionReason'] ?? $tpl['meta']['reason'] ?? null;
 
+        // Extract media url from response or containerMeta
+        $mediaUrl = $tpl['media_url'] ?? $tpl['exampleMedia'] ?? null;
+        if (empty($mediaUrl) && is_array($header) && !empty($header['media_url'])) {
+            $mediaUrl = $header['media_url'];
+        } elseif (empty($mediaUrl) && is_array($header) && !empty($header['url'])) {
+            $mediaUrl = $header['url'];
+        }
+        if (empty($mediaUrl) && isset($tpl['containerMeta']) && is_array($tpl['containerMeta']) && !empty($tpl['containerMeta']['sampleMedia'])) {
+            $mediaUrl = $tpl['containerMeta']['sampleMedia'];
+        }
+
         $variables = $this->extractVariables($body);
 
         return [
@@ -235,6 +256,7 @@ class WhatsAppTemplateService
             'status' => $status,
             'quality' => $quality,
             'header' => is_array($header) || is_object($header) ? (array)$header : ($header ? ['text' => (string)$header] : null),
+            'media_url' => $mediaUrl,
             'body' => $body,
             'footer' => is_string($footer) ? $footer : null,
             'buttons' => is_array($buttons) ? $buttons : null,
@@ -256,6 +278,9 @@ class WhatsAppTemplateService
         $url = "{$this->baseUrl}/{$this->appId}/template";
         $elementName = strtolower(trim($data['element_name']));
         $bodyText = trim($data['body_text']);
+        $templateType = strtoupper($data['template_type'] ?? 'TEXT');
+        $isMediaTemplate = in_array($templateType, ['IMAGE', 'VIDEO', 'DOCUMENT']);
+        $mediaUrl = !empty($data['media_url']) ? trim($data['media_url']) : null;
 
         // Construct sample text by substituting example variables into placeholders if provided
         $sampleText = $bodyText;
@@ -274,7 +299,7 @@ class WhatsAppTemplateService
             return "sample_" . $m[1];
         }, $sampleText);
 
-        $containerMeta = json_encode([
+        $metaArray = [
             'appId' => $this->appId,
             'data' => $bodyText,
             'sampleText' => $sampleText,
@@ -283,20 +308,30 @@ class WhatsAppTemplateService
             'addSecurityRecommendation' => false,
             'isCPR' => false,
             'cpr' => false,
-        ]);
+        ];
+
+        if ($isMediaTemplate && !empty($mediaUrl)) {
+            $metaArray['sampleMedia'] = $mediaUrl;
+            $metaArray['mediaType'] = $templateType;
+        }
+
+        $containerMeta = json_encode($metaArray);
 
         $payload = [
             'elementName' => $elementName,
             'languageCode' => $data['language_code'] ?? 'en',
             'category' => strtoupper($data['category'] ?? 'UTILITY'),
-            'templateType' => strtoupper($data['template_type'] ?? 'TEXT'),
+            'templateType' => $templateType,
             'vertical' => $elementName,
             'content' => $bodyText,
             'example' => $sampleText,
             'containerMeta' => $containerMeta,
         ];
 
-        if (!empty($data['header_text'])) {
+        if ($isMediaTemplate && !empty($mediaUrl)) {
+            $payload['exampleMedia'] = $mediaUrl;
+            $payload['header'] = $mediaUrl;
+        } elseif (!empty($data['header_text'])) {
             $payload['header'] = $data['header_text'];
         }
 
@@ -324,6 +359,17 @@ class WhatsAppTemplateService
                 $rawStatus = strtoupper((string)($raw['template']['status'] ?? $raw['status'] ?? 'PENDING'));
                 $status = ($rawStatus === 'SUCCESS' || $rawStatus === 'SUBMITTED') ? 'PENDING' : $rawStatus;
 
+                $headerData = null;
+                if ($isMediaTemplate && !empty($mediaUrl)) {
+                    $headerData = [
+                        'type' => $templateType,
+                        'media_url' => $mediaUrl,
+                        'text' => $data['header_text'] ?? null,
+                    ];
+                } elseif (!empty($data['header_text'])) {
+                    $headerData = ['text' => $data['header_text']];
+                }
+
                 $normalized = [
                     'gupshup_template_id' => $gupshupId,
                     'app_id' => $this->appId,
@@ -331,10 +377,11 @@ class WhatsAppTemplateService
                     'category' => strtoupper($data['category'] ?? 'UTILITY'),
                     'language' => $data['language_code'] ?? 'en',
                     'language_code' => $data['language_code'] ?? 'en',
-                    'template_type' => strtoupper($data['template_type'] ?? 'TEXT'),
+                    'template_type' => $templateType,
                     'status' => $status,
                     'quality' => 'GREEN',
-                    'header' => !empty($data['header_text']) ? ['text' => $data['header_text']] : null,
+                    'header' => $headerData,
+                    'media_url' => $mediaUrl,
                     'body' => $bodyText,
                     'footer' => $data['footer_text'] ?? null,
                     'buttons' => !empty($data['buttons']) ? $data['buttons'] : null,

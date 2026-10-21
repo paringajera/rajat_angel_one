@@ -4,8 +4,10 @@ namespace App\Http\Controllers\crm;
 
 use App\Http\Controllers\Controller;
 use App\Models\Crm\WhatsAppTemplate;
+use App\Models\Crm\CrmWhatsAppLog;
 use App\Services\Gupshup\WhatsAppTemplateService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Exception;
 
@@ -186,11 +188,32 @@ class WhatsAppTemplateController extends Controller
             'header_text' => 'nullable|string|max:512',
             'footer_text' => 'nullable|string|max:512',
             'example_vars' => 'nullable|string',
+            'sample_media_file' => 'nullable|file|mimes:jpeg,png,jpg,webp,gif,mp4,pdf|max:10240',
+            'sample_media_url' => 'nullable|url|max:1024',
         ], [
             'element_name.regex' => 'Template name must contain only lowercase letters, numbers, and underscores (e.g. order_update_v1).'
         ]);
 
         try {
+            $mediaUrl = null;
+            if ($request->hasFile('sample_media_file')) {
+                $path = $request->file('sample_media_file')->store('whatsapp/templates', 'public');
+                $mediaUrl = url('storage/' . $path);
+            } elseif ($request->filled('sample_media_url')) {
+                $mediaUrl = trim($request->sample_media_url);
+            }
+
+            $templateType = strtoupper($validated['template_type']);
+            if (in_array($templateType, ['IMAGE', 'VIDEO', 'DOCUMENT']) && empty($mediaUrl)) {
+                $errMsg = "Please provide a Sample Media file or URL for {$templateType} templates.";
+                if ($request->wantsJson() || $request->ajax()) {
+                    return response()->json(['status' => 'error', 'message' => $errMsg], 422);
+                }
+                return redirect()->back()->withInput()->with('error', $errMsg);
+            }
+
+            $validated['media_url'] = $mediaUrl;
+
             $template = $this->templateService->createTemplate($validated);
 
             $msg = "Template '{$template->template_name}' submitted to Gupshup for approval successfully!";
@@ -218,6 +241,160 @@ class WhatsAppTemplateController extends Controller
             }
 
             return redirect()->back()->withInput()->with('error', $errorMsg);
+        }
+    }
+
+    /**
+     * Send test WhatsApp template message to a single mobile number
+     */
+    public function sendTest(Request $request)
+    {
+        $request->validate([
+            'phone' => 'required|string',
+            'template_id' => 'required',
+            'params' => 'nullable',
+        ]);
+
+        $apiKey = config('services.gupshup.api_key', env('GUPSHUP_API_KEY', 'sk_2481c74218e347b8ac4a2a48552574f3'));
+        $sourcePhone = config('services.gupshup.source_phone', env('GUPSHUP_SOURCE_PHONE', '919328282633'));
+        $appName = config('services.gupshup.app_name', env('GUPSHUP_APP_NAME', 'matsyaService'));
+
+        // Format destination phone number to E.164 without leading plus
+        $rawPhone = preg_replace('/[^0-9]/', '', $request->phone);
+        if (strlen($rawPhone) === 10) {
+            $rawPhone = '91' . $rawPhone;
+        }
+
+        if (strlen($rawPhone) < 10) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid mobile number. Please provide a valid 10-digit mobile number with or without country code.'
+            ], 422);
+        }
+
+        $templateInput = trim($request->template_id);
+        $template = WhatsAppTemplate::where('id', $templateInput)
+            ->orWhere('gupshup_template_id', $templateInput)
+            ->orWhere('template_name', $templateInput)
+            ->first();
+
+        $gupshupId = $template ? $template->gupshup_template_id : $templateInput;
+
+        // Process variable parameters
+        $params = $request->input('params', []);
+        if (is_string($params)) {
+            $decoded = json_decode($params, true);
+            $params = is_array($decoded) ? $decoded : ($params !== '' ? [$params] : []);
+        }
+
+        // Clean params array into ordered list of string values
+        $orderedParams = [];
+        if (is_array($params)) {
+            ksort($params);
+            foreach ($params as $val) {
+                $orderedParams[] = (string) $val;
+            }
+        }
+
+        $templateObj = [
+            'id' => $gupshupId,
+            'params' => $orderedParams,
+        ];
+        $templateJson = json_encode($templateObj);
+
+        // Media support
+        $mediaUrl = $request->input('media_url')
+            ?: ($template->media_url ?? ($template->header['media_url'] ?? ($template->header['url'] ?? null)));
+
+        $templateType = strtoupper($request->input('template_type') ?: ($template->template_type ?? 'TEXT'));
+        $isMedia = in_array($templateType, ['IMAGE', 'VIDEO', 'DOCUMENT']) && !empty($mediaUrl);
+
+        $postParams = [
+            'channel' => 'whatsapp',
+            'source' => $sourcePhone,
+            'destination' => $rawPhone,
+            'src.name' => $appName,
+            'template' => $templateJson,
+        ];
+
+        $messagePayload = [
+            'type' => $isMedia ? strtolower($templateType) : 'template',
+            'text' => $template->body ?? "Test Template [{$gupshupId}]",
+        ];
+
+        if ($isMedia) {
+            $mediaKey = strtolower($templateType);
+            $mediaData = ['link' => $mediaUrl];
+            if ($templateType === 'DOCUMENT') {
+                $mediaData['filename'] = basename(parse_url($mediaUrl, PHP_URL_PATH)) ?: 'Document.pdf';
+            }
+            $postParams['message'] = json_encode([
+                'type' => $mediaKey,
+                $mediaKey => $mediaData
+            ]);
+            $messagePayload['media_url'] = $mediaUrl;
+            $messagePayload[$mediaKey] = $mediaData;
+        }
+
+        $requestPayload = [
+            'direction' => 'test_send',
+            'channel' => 'whatsapp',
+            'source' => $sourcePhone,
+            'destination' => $rawPhone,
+            'src.name' => $appName,
+            'template' => $templateObj,
+            'media_url' => $mediaUrl,
+            'media_type' => $isMedia ? strtolower($templateType) : null,
+            'message' => $messagePayload,
+            'client_ip' => $request->ip(),
+            'timestamp' => now()->toIso8601String(),
+        ];
+
+        try {
+            $response = Http::withHeaders([
+                'Cache-Control' => 'no-cache',
+                'apikey' => $apiKey,
+            ])->asForm()->post('https://api.gupshup.io/wa/api/v1/template/msg', $postParams);
+
+            $responseData = $response->json() ?? ['status' => 'submitted', 'raw_body' => $response->body()];
+
+            // Log entry in crm_whatsapp_logs
+            $logRecord = null;
+            try {
+                $logRecord = CrmWhatsAppLog::create([
+                    'mobile_number' => $rawPhone,
+                    'request' => $requestPayload,
+                    'responce_send' => $responseData,
+                    'whatsapp_msg_template_id' => $gupshupId,
+                ]);
+            } catch (Exception $logEx) {
+                Log::warning('Could not write test send to CrmWhatsAppLog: ' . $logEx->getMessage());
+            }
+
+            if ($response->successful() && !isset($responseData['error']) && ($responseData['status'] ?? '') !== 'error') {
+                $msgId = $responseData['messageId'] ?? ($responseData['response']['id'] ?? 'Sent');
+                return response()->json([
+                    'status' => 'success',
+                    'message' => "Test template message sent successfully to +{$rawPhone}!",
+                    'message_id' => $msgId,
+                    'response' => $responseData,
+                    'log_id' => $logRecord ? $logRecord->id : null,
+                ]);
+            } else {
+                $err = $responseData['message'] ?? ($responseData['reason'] ?? ($responseData['error']['message'] ?? ($responseData['raw_body'] ?? 'Gateway returned an error')));
+                return response()->json([
+                    'status' => 'error',
+                    'message' => "Gupshup Gateway Error: {$err}",
+                    'response' => $responseData,
+                ], 422);
+            }
+
+        } catch (Exception $e) {
+            Log::error('Test Template Send Error: ' . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Exception occurred while sending test template: ' . $e->getMessage(),
+            ], 500);
         }
     }
 }

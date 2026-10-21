@@ -22,6 +22,7 @@ class WhatsAppTemplate extends Model
         'status',
         'quality',
         'header',
+        'media_url',
         'body',
         'footer',
         'buttons',

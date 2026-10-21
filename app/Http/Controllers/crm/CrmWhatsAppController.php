@@ -70,6 +70,24 @@ class CrmWhatsAppController extends Controller
             ]
         ];
 
+        // Merge templates from local database including image/media templates
+        try {
+            $dbTemplates = \App\Models\Crm\WhatsAppTemplate::whereIn('status', ['APPROVED', 'PENDING'])->get()->map(function($tpl) {
+                return [
+                    'id' => $tpl->gupshup_template_id ?: ('tpl_' . $tpl->id),
+                    'title' => (!empty($tpl->media_url) ? "🖼️ " : "💬 ") . $tpl->template_name,
+                    'category' => $tpl->category ?: 'General',
+                    'text' => $tpl->body ?: $tpl->template_name,
+                    'media_url' => $tpl->media_url,
+                    'type' => $tpl->template_type ?: 'TEXT',
+                ];
+            })->toArray();
+
+            $templates = array_merge($templates, $dbTemplates);
+        } catch (\Exception $e) {
+            // DB fallback
+        }
+
         $gupshupConfig = [
             'api_key' => config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3'),
             'source_phone' => config('services.gupshup.source_phone', '919328282633'),
@@ -428,8 +446,42 @@ class CrmWhatsAppController extends Controller
             'caption' => null,
         ];
 
-        if (empty($req) || !is_array($req)) {
+        // 0. Outbound Sent Structure (media_url, image link, originalUrl)
+        if (!empty($req['media_url']) && is_string($req['media_url'])) {
+            $info['url'] = $req['media_url'];
+            $info['type'] = $req['media_type'] ?? $this->guessMediaTypeFromUrl($req['media_url'], null);
             return $info;
+        }
+        if (isset($req['message']) && is_array($req['message'])) {
+            $m = $req['message'];
+            if (!empty($m['image']['link'])) {
+                $info['url'] = $m['image']['link'];
+                $info['type'] = 'image';
+                $info['caption'] = $m['text'] ?? null;
+                return $info;
+            }
+            if (!empty($m['video']['link'])) {
+                $info['url'] = $m['video']['link'];
+                $info['type'] = 'video';
+                return $info;
+            }
+            if (!empty($m['document']['link'])) {
+                $info['url'] = $m['document']['link'];
+                $info['type'] = 'document';
+                $info['filename'] = $m['document']['filename'] ?? null;
+                return $info;
+            }
+            if (!empty($m['originalUrl'])) {
+                $info['url'] = $m['originalUrl'];
+                $info['type'] = $m['type'] ?? $this->guessMediaTypeFromUrl($m['originalUrl'], null);
+                $info['caption'] = $m['caption'] ?? null;
+                return $info;
+            }
+            if (!empty($m['media_url'])) {
+                $info['url'] = $m['media_url'];
+                $info['type'] = $this->guessMediaTypeFromUrl($m['media_url'], null);
+                return $info;
+            }
         }
 
         // 1. Gupshup v2 Inbound structure
@@ -850,7 +902,45 @@ class CrmWhatsAppController extends Controller
         ];
         $templateJson = json_encode($templateObj);
 
-        $displayText = $request->input('message') ?: ("Template [{$templateId}]");
+        // Fetch local template to find media_url and template_type if present
+        $dbTemplate = \App\Models\Crm\WhatsAppTemplate::where('gupshup_template_id', $templateId)
+            ->orWhere('template_name', $templateId)
+            ->first();
+
+        $mediaUrl = $request->input('media_url')
+            ?: ($dbTemplate->media_url ?? ($dbTemplate->header['media_url'] ?? ($dbTemplate->header['url'] ?? null)));
+
+        $templateType = strtoupper($request->input('template_type') ?: ($dbTemplate->template_type ?? 'TEXT'));
+        $isMedia = in_array($templateType, ['IMAGE', 'VIDEO', 'DOCUMENT']) && !empty($mediaUrl);
+
+        $displayText = $request->input('message') ?: ($dbTemplate->body ?? "Template [{$templateId}]");
+
+        $postParams = [
+            'channel' => 'whatsapp',
+            'source' => $sourcePhone,
+            'destination' => $rawPhone,
+            'src.name' => $appName,
+            'template' => $templateJson,
+        ];
+
+        $messagePayload = [
+            'type' => $isMedia ? strtolower($templateType) : 'template',
+            'text' => $displayText,
+        ];
+
+        if ($isMedia) {
+            $mediaKey = strtolower($templateType);
+            $mediaData = ['link' => $mediaUrl];
+            if ($templateType === 'DOCUMENT') {
+                $mediaData['filename'] = basename(parse_url($mediaUrl, PHP_URL_PATH)) ?: 'Document.pdf';
+            }
+            $postParams['message'] = json_encode([
+                'type' => $mediaKey,
+                $mediaKey => $mediaData
+            ]);
+            $messagePayload['media_url'] = $mediaUrl;
+            $messagePayload[$mediaKey] = $mediaData;
+        }
 
         $requestPayload = [
             'direction' => 'sent',
@@ -859,26 +949,19 @@ class CrmWhatsAppController extends Controller
             'destination' => $rawPhone,
             'src.name' => $appName,
             'template' => $templateObj,
-            'message' => [
-                'type' => 'template',
-                'text' => $displayText
-            ],
+            'media_url' => $mediaUrl,
+            'media_type' => $isMedia ? strtolower($templateType) : null,
+            'message' => $messagePayload,
             'client_ip' => $request->ip(),
             'timestamp' => now()->toIso8601String()
         ];
 
         try {
-            // Executing Gupshup Template API POST (https://api.gupshup.io/sm/api/v1/template/msg)
+            // Executing Gupshup Template API POST (https://api.gupshup.io/wa/api/v1/template/msg)
             $response = Http::withHeaders([
                 'Cache-Control' => 'no-cache',
                 'apikey' => $apiKey,
-            ])->asForm()->post('https://api.gupshup.io/sm/api/v1/template/msg', [
-                'channel' => 'whatsapp',
-                'source' => $sourcePhone,
-                'destination' => $rawPhone,
-                'src.name' => $appName,
-                'template' => $templateJson,
-            ]);
+            ])->asForm()->post('https://api.gupshup.io/wa/api/v1/template/msg', $postParams);
 
             $responseData = $response->json() ?? ['status' => 'submitted', 'raw_body' => $response->body()];
             $messageId = $responseData['messageId'] ?? ($responseData['response']['id'] ?? ('GUP_TPL_' . time() . '_' . rand(100, 999)));
@@ -900,6 +983,7 @@ class CrmWhatsAppController extends Controller
                 'destination' => $rawPhone,
                 'template_id' => $templateId,
                 'template_json' => $templateJson,
+                'media_url' => $mediaUrl,
                 'timestamp' => now()->format('h:i A'),
                 'gupshup_response' => $responseData,
                 'detail' => 'Template message submitted via Gupshup API & stored in crm_whatsapp_logs table.'
@@ -928,6 +1012,7 @@ class CrmWhatsAppController extends Controller
                 'source' => $sourcePhone,
                 'destination' => $rawPhone,
                 'template_id' => $templateId,
+                'media_url' => $mediaUrl,
                 'timestamp' => now()->format('h:i A'),
                 'detail' => 'Template message stored in crm_whatsapp_logs for dispatch to +' . $rawPhone
             ]);
@@ -1193,50 +1278,97 @@ class CrmWhatsAppController extends Controller
         $apiKey = config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3');
         $appId = config('services.gupshup.app_id', 'fd370ea6-9f66-49dd-b578-6673edbf1985');
 
+        $localTemplates = \App\Models\Crm\WhatsAppTemplate::all();
+        $localMap = $localTemplates->keyBy(function ($t) {
+            return $t->gupshup_template_id ?: $t->template_name;
+        });
+
         try {
             $response = Http::withHeaders([
                 'apikey' => $apiKey,
                 'accept' => 'application/json',
             ])->get("https://api.gupshup.io/wa/app/{$appId}/template");
 
+            $templates = [];
             if ($response->successful()) {
                 $raw = $response->json();
                 $templates = $raw['templates'] ?? [];
+            }
 
-                $formattedTemplates = collect($templates)->map(function ($tpl) {
-                    return [
-                        'id' => $tpl['id'] ?? ($tpl['elementName'] ?? 'tpl'),
-                        'elementName' => $tpl['elementName'] ?? 'template',
-                        'title' => 'Template: ' . ($tpl['elementName'] ?? 'Unnamed'),
-                        'category' => $tpl['category'] ?? 'UTILITY',
-                        'status' => $tpl['status'] ?? 'APPROVED',
-                        'language' => $tpl['languageCode'] ?? 'en',
-                        'text' => $tpl['data'] ?? ($tpl['containerMeta'] ?? ''),
-                        'meta' => $tpl['meta'] ?? null,
-                        'gupshup_raw' => $tpl
-                    ];
-                })->values()->toArray();
+            $formattedTemplates = collect($templates)->map(function ($tpl) use ($localMap) {
+                $tplId = $tpl['id'] ?? ($tpl['elementName'] ?? 'tpl');
+                $elementName = $tpl['elementName'] ?? 'template';
+                $local = $localMap->get($tplId) ?? $localMap->get($elementName);
 
-                return response()->json([
-                    'status' => 'success',
-                    'app_id' => $appId,
-                    'templates' => $formattedTemplates,
-                    'gupshup_raw' => $raw
-                ]);
+                $mediaUrl = $local ? $local->media_url : ($tpl['exampleMedia'] ?? null);
+                $templateType = $local ? ($local->template_type ?? 'TEXT') : ($tpl['templateType'] ?? 'TEXT');
+
+                return [
+                    'id' => $tplId,
+                    'elementName' => $elementName,
+                    'title' => 'Template: ' . $elementName,
+                    'category' => $tpl['category'] ?? ($local->category ?? 'UTILITY'),
+                    'status' => $tpl['status'] ?? ($local->status ?? 'APPROVED'),
+                    'language' => $tpl['languageCode'] ?? ($local->language_code ?? 'en'),
+                    'text' => $tpl['data'] ?? ($tpl['containerMeta'] ?? ($local->body ?? '')),
+                    'template_type' => strtoupper($templateType),
+                    'media_url' => $mediaUrl,
+                    'meta' => $tpl['meta'] ?? null,
+                    'gupshup_raw' => $tpl
+                ];
+            });
+
+            // Also merge any local templates that might not be in the immediate Gupshup response list
+            foreach ($localTemplates as $lt) {
+                $exists = $formattedTemplates->first(function ($x) use ($lt) {
+                    return $x['id'] === $lt->gupshup_template_id || $x['elementName'] === $lt->template_name;
+                });
+                if (!$exists) {
+                    $formattedTemplates->push([
+                        'id' => $lt->gupshup_template_id ?: ('tpl_' . $lt->id),
+                        'elementName' => $lt->template_name,
+                        'title' => 'Template: ' . $lt->template_name,
+                        'category' => $lt->category ?? 'UTILITY',
+                        'status' => $lt->status ?? 'APPROVED',
+                        'language' => $lt->language_code ?? 'en',
+                        'text' => $lt->body ?? '',
+                        'template_type' => strtoupper($lt->template_type ?? 'TEXT'),
+                        'media_url' => $lt->media_url ?? null,
+                        'meta' => null,
+                        'gupshup_raw' => $lt->gupshup_response
+                    ]);
+                }
             }
 
             return response()->json([
-                'status' => 'error',
-                'message' => 'Gupshup API Error',
-                'response' => $response->json()
-            ], $response->status());
+                'status' => 'success',
+                'app_id' => $appId,
+                'templates' => $formattedTemplates->values()->toArray(),
+            ]);
 
         } catch (\Exception $e) {
             Log::error('Gupshup Templates Exception: ' . $e->getMessage());
+
+            $fallback = $localTemplates->map(function ($lt) {
+                return [
+                    'id' => $lt->gupshup_template_id ?: ('tpl_' . $lt->id),
+                    'elementName' => $lt->template_name,
+                    'title' => 'Template: ' . $lt->template_name,
+                    'category' => $lt->category ?? 'UTILITY',
+                    'status' => $lt->status ?? 'APPROVED',
+                    'language' => $lt->language_code ?? 'en',
+                    'text' => $lt->body ?? '',
+                    'template_type' => strtoupper($lt->template_type ?? 'TEXT'),
+                    'media_url' => $lt->media_url ?? null,
+                    'meta' => null,
+                ];
+            });
+
             return response()->json([
-                'status' => 'error',
-                'message' => $e->getMessage()
-            ], 500);
+                'status' => 'success',
+                'app_id' => $appId,
+                'templates' => $fallback->values()->toArray(),
+            ]);
         }
     }
 

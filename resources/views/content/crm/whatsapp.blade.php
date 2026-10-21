@@ -479,9 +479,9 @@
                 </li>
                 @foreach($templates as $tmpl)
                   <li>
-                    <a class="dropdown-item cursor-pointer" onclick="insertTemplate(`{{ addslashes($tmpl['text']) }}`)">
+                    <a class="dropdown-item cursor-pointer" onclick="setSelectedTemplate('{{ $tmpl['id'] }}', '{{ addslashes($tmpl['title']) }}', `{{ addslashes($tmpl['text']) }}`, '{{ addslashes($tmpl['media_url'] ?? '') }}', '{{ $tmpl['type'] ?? 'TEXT' }}')">
                       <strong>{{ $tmpl['title'] }}</strong>
-                      <small class="d-block text-muted">{{ $tmpl['category'] }}</small>
+                      <small class="d-block text-muted">{{ $tmpl['category'] }} @if(!empty($tmpl['media_url']))<span class="badge bg-label-success ms-1 fs-tiny"><i class="ri-image-line"></i> Media</span>@endif</small>
                     </a>
                   </li>
                 @endforeach
@@ -508,6 +508,15 @@
           </div>
         </div>
 
+        <!-- Template Media Attachment Indicator -->
+        <div id="activeTemplateMediaBadge" class="px-3 py-1 bg-label-success rounded-top d-flex justify-content-between align-items-center border-top border-success" style="display: none !important;">
+          <small class="fw-semibold text-success d-flex align-items-center">
+            <i class="icon-base ri ri-image-line me-1"></i> Attached Template Image: <span id="activeTplMediaName" class="ms-1 fw-bold"></span>
+            <a href="#" id="activeTplMediaLink" target="_blank" class="ms-2 badge bg-success text-white py-0 fs-tiny"><i class="ri-eye-line me-1"></i>View Image</a>
+          </small>
+          <button type="button" class="btn-close btn-sm p-1" style="font-size: 0.65rem;" onclick="clearSelectedTemplate()" title="Remove Template Media"></button>
+        </div>
+
         <!-- Input Footer -->
         <div class="wa-input-footer gap-1">
           <div class="dropup">
@@ -517,11 +526,11 @@
             </button>
             <ul class="dropdown-menu shadow">
               <li><a class="dropdown-item" href="javascript:;" onclick="sendDocument('Portfolio_Statement.pdf')"><i
-                    class="icon-base ri ri-file-pdf-line me-2 text-danger"></i> Portfolio Statement PDF</a></li>
+                     class="icon-base ri ri-file-pdf-line me-2 text-danger"></i> Portfolio Statement PDF</a></li>
               <li><a class="dropdown-item" href="javascript:;" onclick="sendDocument('Demat_Account_Guide.pdf')"><i
-                    class="icon-base ri ri-file-text-line me-2 text-primary"></i> Demat Opening Guide</a></li>
+                     class="icon-base ri ri-file-text-line me-2 text-primary"></i> Demat Opening Guide</a></li>
               <li><a class="dropdown-item" href="javascript:;" onclick="sendDocument('KYC_Form_AngelBroking.pdf')"><i
-                    class="icon-base ri ri-file-user-line me-2 text-success"></i> KYC Form</a></li>
+                     class="icon-base ri ri-file-user-line me-2 text-success"></i> KYC Form</a></li>
             </ul>
           </div>
 
@@ -535,9 +544,9 @@
               @foreach($templates as $t)
                 <li>
                   <a class="dropdown-item py-2" href="javascript:;"
-                    onclick="insertTemplate('{{ addslashes($t['text']) }}')">
+                    onclick="setSelectedTemplate('{{ $t['id'] }}', '{{ addslashes($t['title']) }}', `{{ addslashes($t['text']) }}`, '{{ addslashes($t['media_url'] ?? '') }}', '{{ $t['type'] ?? 'TEXT' }}')">
                     <div class="fw-semibold text-truncate" style="max-width: 250px;">{{ $t['title'] }}</div>
-                    <small class="text-muted d-block fs-tiny">{{ $t['category'] }}</small>
+                    <small class="text-muted d-block fs-tiny">{{ $t['category'] }} @if(!empty($t['media_url']))<span class="badge bg-label-success ms-1 fs-tiny"><i class="ri-image-line"></i> Media</span>@endif</small>
                   </a>
                 </li>
               @endforeach
@@ -1275,9 +1284,64 @@
       input.value = '';
     }
 
+    window.selectedTemplateAttachment = null;
+
+    function setSelectedTemplate(id, name, text, mediaUrl, type) {
+      window.selectedTemplateAttachment = {
+        id: id,
+        name: name,
+        text: text,
+        media_url: mediaUrl,
+        type: type || 'TEXT'
+      };
+
+      insertTemplate(text);
+
+      const badge = document.getElementById('activeTemplateMediaBadge');
+      const nameEl = document.getElementById('activeTplMediaName');
+      const linkEl = document.getElementById('activeTplMediaLink');
+
+      if (badge) {
+        if (mediaUrl) {
+          nameEl.textContent = name || id;
+          linkEl.href = mediaUrl;
+          badge.style.removeProperty('display');
+          badge.style.display = 'flex';
+        } else {
+          badge.style.display = 'none';
+        }
+      }
+    }
+
+    function clearSelectedTemplate() {
+      window.selectedTemplateAttachment = null;
+      const badge = document.getElementById('activeTemplateMediaBadge');
+      if (badge) {
+        badge.style.display = 'none';
+      }
+    }
+
     function handleSendMsgText(msgText) {
       const msgId = 'msg_' + Date.now();
-      appendSentMessage(msgText, msgId);
+      const attachedTpl = window.selectedTemplateAttachment;
+      const mediaUrl = attachedTpl ? attachedTpl.media_url : null;
+      const templateId = attachedTpl ? (attachedTpl.id || attachedTpl.name) : null;
+
+      appendSentMessage(msgText, msgId, mediaUrl);
+
+      const payload = {
+        phone: activeContact.phone,
+        message: msgText
+      };
+      if (templateId) {
+        payload.template_id = templateId;
+      }
+      if (mediaUrl) {
+        payload.media_url = mediaUrl;
+      }
+
+      // Reset active template indicator
+      clearSelectedTemplate();
 
       // Send payload via AJAX to backend Gupshup controller
       fetch("{{ route('crm.whatsapp.send') }}", {
@@ -1286,7 +1350,7 @@
           "Content-Type": "application/json",
           "X-CSRF-TOKEN": "{{ csrf_token() }}"
         },
-        body: JSON.stringify({ phone: activeContact.phone, message: msgText })
+        body: JSON.stringify(payload)
       })
         .then(res => res.json())
         .then(data => {
@@ -1294,7 +1358,7 @@
           const icon = document.getElementById('icon_' + msgId);
           if (icon) {
             icon.className = 'ri-check-double-line text-primary';
-            icon.title = 'Saved to  (ID: #' + (data.log_id || 'OK') + ')';
+            icon.title = 'Saved to DB (ID: #' + (data.log_id || 'OK') + ')';
           }
           // Re-query database table to sync exact timeline state
           setTimeout(() => {
@@ -1306,13 +1370,23 @@
         });
     }
 
-    function appendSentMessage(msg, msgId = null) {
+    function appendSentMessage(msg, msgId = null, mediaUrl = null) {
       const timeline = document.getElementById('waTimeline');
       const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const idAttr = msgId ? `id="icon_${msgId}"` : '';
       const div = document.createElement('div');
       div.className = 'wa-bubble sent';
-      div.innerHTML = `${msg.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>')} <span class="wa-bubble-time">${time} <i ${idAttr} class="ri-check-line text-muted"></i></span>`;
+
+      let mediaHtml = '';
+      if (mediaUrl) {
+        mediaHtml = `
+          <div class="wa-media-preview mb-2 text-center">
+            <img src="${mediaUrl}" class="img-fluid rounded border shadow-sm" style="max-height: 220px; max-width: 100%; object-fit: cover;" alt="WhatsApp Media">
+          </div>
+        `;
+      }
+
+      div.innerHTML = `${mediaHtml}${msg.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br>')} <span class="wa-bubble-time">${time} <i ${idAttr} class="ri-check-line text-muted"></i></span>`;
       timeline.appendChild(div);
       timeline.scrollTop = timeline.scrollHeight;
     }
@@ -1651,26 +1725,44 @@
           .replace(/{amount}/g, '<span class="badge bg-label-warning">{amount}</span>')
           .replace(/{aum}/g, '<span class="badge bg-label-success">{aum}</span>');
 
+        const mediaPreviewHtml = t.media_url ? `
+          <div class="mb-2 text-center bg-white p-1 rounded border">
+            <img src="${escapeHtml(t.media_url)}" class="rounded img-fluid" style="max-height: 120px; max-width: 100%; object-fit: contain;" alt="Sample Image">
+            <small class="d-block text-success fw-semibold mt-1 fs-tiny"><i class="ri-image-line me-1"></i>Sample Image Attached</small>
+          </div>
+        ` : '';
+
+        const typeBadge = t.template_type && t.template_type !== 'TEXT'
+          ? `<span class="badge bg-label-info ms-1 fs-tiny">${escapeHtml(t.template_type)}</span>`
+          : '';
+
         col.innerHTML = `
-                              <div class="card h-100 border shadow-none">
-                                <div class="card-header pb-2 d-flex justify-content-between align-items-center bg-light">
-                                  <h6 class="mb-0 fw-bold text-truncate" style="max-width: 70%;">${escapeHtml(t.title || t.elementName || 'WhatsApp Template')}</h6>
-                                  <span class="badge bg-success fs-tiny"><i class="ri-checkbox-circle-fill me-1"></i> ${t.status || 'APPROVED'}</span>
-                                </div>
-                                <div class="card-body py-3">
-                                  <div class="d-flex justify-content-between mb-2">
-                                    <span class="badge bg-label-secondary fs-tiny">${escapeHtml(t.category || 'General')}</span>
-                                    <small class="text-muted font-monospace">${escapeHtml(t.elementName || t.id)}</small>
-                                  </div>
-                                  <div class="p-2 rounded bg-body font-monospace text-dark mb-3" style="font-size:0.82rem; white-space:pre-wrap; border:1px solid #e2e8f0;">${formattedPreview}</div>
-                                </div>
-                                <div class="card-footer pt-0 border-0 text-end">
-                                  <button class="btn btn-sm btn-primary w-100" onclick="useTemplateFromModal(\`${rawText.replace(/`/g, '\\`')}\`)">
-                                    <i class="ri-send-plane-fill me-1"></i> Use Template in Active Chat
-                                  </button>
-                                </div>
-                              </div>
-                            `;
+          <div class="card h-100 border shadow-none">
+            <div class="card-header pb-2 d-flex justify-content-between align-items-center bg-light">
+              <h6 class="mb-0 fw-bold text-truncate" style="max-width: 70%;">${escapeHtml(t.title || t.elementName || 'WhatsApp Template')} ${typeBadge}</h6>
+              <span class="badge bg-success fs-tiny"><i class="ri-checkbox-circle-fill me-1"></i> ${t.status || 'APPROVED'}</span>
+            </div>
+            <div class="card-body py-3">
+              <div class="d-flex justify-content-between mb-2">
+                <span class="badge bg-label-secondary fs-tiny">${escapeHtml(t.category || 'General')}</span>
+                <small class="text-muted font-monospace">${escapeHtml(t.elementName || t.id)}</small>
+              </div>
+              ${mediaPreviewHtml}
+              <div class="p-2 rounded bg-body font-monospace text-dark mb-3" style="font-size:0.82rem; white-space:pre-wrap; border:1px solid #e2e8f0;">${formattedPreview}</div>
+            </div>
+            <div class="card-footer pt-0 border-0 text-end">
+              <button class="btn btn-sm btn-primary w-100 btn-use-tpl" type="button">
+                <i class="ri-send-plane-fill me-1"></i> Use Template in Active Chat
+              </button>
+            </div>
+          </div>
+        `;
+
+        const btnUse = col.querySelector('.btn-use-tpl');
+        btnUse.addEventListener('click', function() {
+          useTemplateFromModal(t.id || t.elementName, t.elementName || t.title, rawText, t.media_url, t.template_type);
+        });
+
         container.appendChild(col);
       });
     }
@@ -1691,8 +1783,8 @@
       });
     }
 
-    function useTemplateFromModal(rawText) {
-      insertTemplate(rawText);
+    function useTemplateFromModal(id, name, rawText, mediaUrl, type) {
+      setSelectedTemplate(id, name, rawText, mediaUrl, type);
       const modal = bootstrap.Modal.getInstance(document.getElementById('modalTemplateList'));
       if (modal) modal.hide();
     }
