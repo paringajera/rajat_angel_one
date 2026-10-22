@@ -804,6 +804,7 @@
                   <option value="all_contacts">All Contacts (Clients & Leads)</option>
                   <option value="pending_kyc">Clients Pending KYC</option>
                   <option value="high_aum">High AUM Clients (> ₹5 Lakhs)</option>
+                  <option value="custom_only">Custom Numbers Only (Manual Add)</option>
                 </select>
                 <small class="text-muted fs-tiny">Select audience to dynamically view & select phone numbers</small>
               </div>
@@ -858,15 +859,27 @@
                     </div>
                   </div>
 
-                  <!-- Add Custom / Test Number -->
-                  <div class="mt-2 pt-2 border-top d-flex gap-2">
-                    <div class="input-group input-group-sm">
-                      <span class="input-group-text bg-light text-muted">+91</span>
-                      <input type="text" id="addCustomRecipientInput" class="form-control" placeholder="Add custom mobile e.g. 9876543210" maxlength="12">
+                  <!-- Add Custom / Test Number (Single or Comma-separated) -->
+                  <div class="mt-2 pt-2 border-top">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                      <label class="form-label fw-semibold text-dark mb-0 fs-tiny" for="addCustomRecipientInput">
+                        <i class="ri-phone-add-line text-primary me-1"></i> Add Custom Mobile Number(s)
+                      </label>
+                      <span id="customMobileCountBadge" class="badge bg-label-info fs-tiny" style="display: none;"></span>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" onclick="addCustomRecipientNumber()">
-                      <i class="ri-add-line"></i> Add Number
-                    </button>
+                    <div class="d-flex gap-2">
+                      <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-light text-muted fw-semibold">+91</span>
+                        <input type="text" id="addCustomRecipientInput" class="form-control" placeholder="Single: 9876543210 | Multiple: 9876543210, 9638688126...">
+                      </div>
+                      <button type="button" id="btnAddCustomRecipients" class="btn btn-sm btn-primary text-nowrap" onclick="addCustomRecipientNumber()">
+                        <i class="ri-add-line me-1"></i> Add Number(s)
+                      </button>
+                    </div>
+                    <small class="text-muted fs-tiny d-block mt-1">
+                      <i class="ri-information-line text-primary me-1"></i> 10 digits each. Single number requires no comma. For multiple numbers, separate by comma (e.g. <code>9876543210, 9638688126</code>).
+                    </small>
+                    <div id="customRecipientFeedback" class="alert py-1 px-2 fs-tiny mt-1 mb-0" style="display: none;"></div>
                   </div>
                 </div>
               </div>
@@ -1528,6 +1541,13 @@
       const selectedCountText = document.getElementById('selectedCountText');
 
       if (!container) return;
+
+      if (audience === 'custom_only') {
+        container.innerHTML = '<div class="text-center py-3 text-muted fs-tiny"><i class="ri-phone-line me-1 text-primary"></i> Target audience is set to <strong>Custom Numbers</strong>. Enter numbers in the box below and click <strong>Add Number(s)</strong>.</div>';
+        updateRecipientCount();
+        return;
+      }
+
       container.innerHTML = '<div class="text-center py-3 text-muted fs-tiny"><span class="spinner-border spinner-border-sm me-1" role="status"></span> Loading recipient numbers...</div>';
 
       fetch(`{{ route('crm.whatsapp.broadcast.recipients') }}?audience=${audience}`, {
@@ -1624,43 +1644,244 @@
       }
     }
 
+    let isDeletingCustomMobile = false;
+
+    // Formats mobile input so every 10 digits gets a comma separator, but a single number (<=10 digits) has NO trailing comma
+    function formatCustomMobileDigits(rawVal) {
+      if (!rawVal) return '';
+
+      // Split existing string by commas, newlines, or semicolons
+      const rawParts = rawVal.split(/[,;\n\r]+/);
+      const formattedParts = [];
+
+      for (let i = 0; i < rawParts.length; i++) {
+        let part = rawParts[i];
+        let digits = part.replace(/[^0-9]/g, '');
+
+        if (!digits) continue;
+
+        // If part starts with 91 and has 12 digits (e.g. pasted 919876543210), strip 91
+        if (digits.length === 12 && digits.startsWith('91')) {
+          digits = digits.substring(2);
+        }
+
+        // Break any segment longer than 10 digits into 10-digit chunks
+        while (digits.length > 10) {
+          formattedParts.push(digits.substring(0, 10));
+          digits = digits.substring(10);
+        }
+
+        if (digits.length > 0) {
+          formattedParts.push(digits);
+        }
+      }
+
+      let result = formattedParts.join(', ');
+
+      // If user explicitly typed a comma at the end, preserve it so they can type the next number smoothly
+      if (rawVal.trim().endsWith(',') && formattedParts.length > 0 && !result.endsWith(', ')) {
+        result += ', ';
+      }
+
+      return result;
+    }
+
+    function onCustomMobileInputEvent(input, isPaste = false) {
+      if (!input) return;
+      const rawVal = input.value;
+
+      if (!rawVal) {
+        updateCustomMobileBadge('');
+        return;
+      }
+
+      // If user is actively pressing backspace/delete, skip auto-reformatting to allow normal character deletion
+      if (isDeletingCustomMobile && !isPaste) {
+        updateCustomMobileBadge(rawVal);
+        return;
+      }
+
+      const formatted = formatCustomMobileDigits(rawVal);
+      if (formatted !== rawVal) {
+        const prevPos = input.selectionEnd;
+        input.value = formatted;
+        if (prevPos >= rawVal.length - 1) {
+          input.setSelectionRange(formatted.length, formatted.length);
+        }
+      }
+
+      updateCustomMobileBadge(input.value);
+    }
+
+    function updateCustomMobileBadge(val) {
+      const badge = document.getElementById('customMobileCountBadge');
+      if (!badge) return;
+
+      if (!val || !val.trim()) {
+        badge.style.display = 'none';
+        return;
+      }
+
+      const rawParts = val.split(',').map(s => s.replace(/[^0-9]/g, '')).filter(Boolean);
+      const completeNums = rawParts.filter(d => d.length === 10);
+      const totalParts = rawParts.length;
+
+      badge.style.display = 'inline-block';
+      if (totalParts === 0) {
+        badge.style.display = 'none';
+      } else if (totalParts === 1) {
+        if (rawParts[0].length === 10) {
+          badge.className = 'badge bg-label-success fs-tiny';
+          badge.innerHTML = '<i class="ri-check-line me-1"></i>1 Complete Number (10 Digits)';
+        } else {
+          badge.className = 'badge bg-label-secondary fs-tiny';
+          badge.textContent = `${rawParts[0].length}/10 digits`;
+        }
+      } else {
+        if (completeNums.length === totalParts) {
+          badge.className = 'badge bg-label-success fs-tiny';
+          badge.innerHTML = `<i class="ri-check-line me-1"></i>${completeNums.length} Complete Numbers`;
+        } else {
+          badge.className = 'badge bg-label-primary fs-tiny';
+          badge.textContent = `${completeNums.length} of ${totalParts} Complete (${totalParts} entered)`;
+        }
+      }
+    }
+
+    function initCustomMobileInput() {
+      const input = document.getElementById('addCustomRecipientInput');
+      if (!input || input.dataset.initialized === 'true') return;
+      input.dataset.initialized = 'true';
+
+      input.addEventListener('keydown', function(e) {
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          isDeletingCustomMobile = true;
+        } else {
+          isDeletingCustomMobile = false;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addCustomRecipientNumber();
+        }
+      });
+
+      input.addEventListener('input', function() {
+        onCustomMobileInputEvent(input, false);
+      });
+
+      input.addEventListener('paste', function() {
+        isDeletingCustomMobile = false;
+        setTimeout(() => {
+          onCustomMobileInputEvent(input, true);
+        }, 10);
+      });
+    }
+
     function addCustomRecipientNumber() {
       const input = document.getElementById('addCustomRecipientInput');
+      const feedback = document.getElementById('customRecipientFeedback');
       if (!input) return;
-      const raw = input.value.trim().replace(/[^0-9]/g, '');
-      if (!raw || raw.length < 10) {
-        alert('Please enter a valid 10-digit mobile number.');
+
+      const rawVal = input.value.trim();
+      if (!rawVal) {
+        if (feedback) {
+          feedback.className = 'alert alert-warning py-1 px-2 fs-tiny mt-1 mb-0';
+          feedback.innerHTML = '<i class="ri-alert-line me-1"></i> Please enter at least one 10-digit mobile number.';
+          feedback.style.display = 'block';
+        } else {
+          alert('Please enter at least one 10-digit mobile number.');
+        }
         return;
       }
-      const phone = raw.length === 10 ? '91' + raw : raw;
+
+      // Split by comma, semicolon, space, or newline
+      const tokens = rawVal.split(/[,;\s\n\r]+/).filter(Boolean);
       const container = document.getElementById('recipientsListContainer');
 
-      const existing = container.querySelector(`input[value="${phone}"]`);
-      if (existing) {
-        existing.checked = true;
-        alert('Number already in list! It has been checked.');
-        updateRecipientCount();
-        input.value = '';
-        return;
+      // Clear empty state if present
+      const emptyState = container.querySelector('.text-muted, .text-center');
+      if (emptyState && container.querySelectorAll('.recipient-row').length === 0) {
+        container.innerHTML = '';
       }
 
-      const item = document.createElement('label');
-      item.className = 'list-group-item list-group-item-action d-flex align-items-center py-2 px-3 recipient-row bg-label-success cursor-pointer';
-      item.innerHTML = `
-        <input class="form-check-input me-3 recipient-checkbox" type="checkbox" checked value="${phone}" data-name="Manual Recipient" data-type="Custom" onchange="updateRecipientCount()">
-        <div class="flex-grow-1">
-          <div class="d-flex align-items-center justify-content-between">
-            <span class="fw-semibold text-dark">Custom Added Number</span>
-            <span class="badge bg-success fs-tiny">Manual</span>
+      let addedNumbers = [];
+      let alreadySelected = [];
+      let invalidNumbers = [];
+
+      tokens.forEach(token => {
+        let digits = token.replace(/[^0-9]/g, '');
+
+        // If 12 digits starting with 91, strip country code
+        if (digits.length === 12 && digits.startsWith('91')) {
+          digits = digits.substring(2);
+        }
+        // If 11 digits starting with 0, strip leading 0
+        if (digits.length === 11 && digits.startsWith('0')) {
+          digits = digits.substring(1);
+        }
+
+        // Validate 10-digit mobile number
+        if (digits.length !== 10) {
+          invalidNumbers.push(token);
+          return;
+        }
+
+        const phone = '91' + digits;
+        const existing = container.querySelector(`input[value="${phone}"]`);
+        if (existing) {
+          existing.checked = true;
+          alreadySelected.push(digits);
+          return;
+        }
+
+        const item = document.createElement('label');
+        item.className = 'list-group-item list-group-item-action d-flex align-items-center justify-content-between py-2 px-3 recipient-row bg-label-success cursor-pointer';
+        item.innerHTML = `
+          <div class="d-flex align-items-center flex-grow-1">
+            <input class="form-check-input me-3 recipient-checkbox" type="checkbox" checked value="${phone}" data-name="Manual Recipient" data-type="Custom" onchange="updateRecipientCount()">
+            <div>
+              <div class="d-flex align-items-center gap-2">
+                <span class="fw-semibold text-dark">Custom Added Number</span>
+                <span class="badge bg-success fs-tiny">Manual</span>
+              </div>
+              <div class="mt-1">
+                <code class="text-success fw-bold">+91 ${digits}</code>
+              </div>
+            </div>
           </div>
-          <div class="mt-1">
-            <code class="text-success fw-bold">+${phone}</code>
-          </div>
-        </div>
-      `;
-      container.prepend(item);
+          <button type="button" class="btn btn-sm btn-icon btn-text-danger p-0 ms-2" onclick="event.preventDefault(); event.stopPropagation(); this.closest('label').remove(); updateRecipientCount();" title="Remove this number">
+            <i class="ri-delete-bin-line fs-small"></i>
+          </button>
+        `;
+        container.prepend(item);
+        addedNumbers.push(digits);
+      });
+
+      // Clear input and badge
       input.value = '';
+      updateCustomMobileBadge('');
       updateRecipientCount();
+
+      // Show feedback
+      if (feedback) {
+        if (addedNumbers.length > 0 && invalidNumbers.length === 0) {
+          feedback.className = 'alert alert-success py-1 px-2 fs-tiny mt-1 mb-0';
+          feedback.innerHTML = `<i class="ri-checkbox-circle-fill me-1"></i> Successfully added <strong>${addedNumbers.length}</strong> number(s): ${addedNumbers.map(n => '+91 ' + n).join(', ')}`;
+        } else if (addedNumbers.length > 0 && invalidNumbers.length > 0) {
+          feedback.className = 'alert alert-warning py-1 px-2 fs-tiny mt-1 mb-0';
+          feedback.innerHTML = `<i class="ri-alert-fill me-1"></i> Added <strong>${addedNumbers.length}</strong> number(s). Skipped invalid: <code>${invalidNumbers.join(', ')}</code> (must be 10 digits).`;
+        } else if (alreadySelected.length > 0 && invalidNumbers.length === 0) {
+          feedback.className = 'alert alert-info py-1 px-2 fs-tiny mt-1 mb-0';
+          feedback.innerHTML = `<i class="ri-information-line me-1"></i> ${alreadySelected.length} number(s) were already in the list (selected).`;
+        } else {
+          feedback.className = 'alert alert-danger py-1 px-2 fs-tiny mt-1 mb-0';
+          feedback.innerHTML = `<i class="ri-error-warning-line me-1"></i> Invalid number(s): <code>${invalidNumbers.join(', ')}</code>. Please enter valid 10-digit mobile numbers.`;
+        }
+        feedback.style.display = 'block';
+        setTimeout(() => {
+          feedback.style.display = 'none';
+        }, 5000);
+      }
     }
 
     function onBroadcastTemplateChange(templateId) {
@@ -1759,6 +1980,12 @@
     }
 
     function sendBroadcast() {
+      // Auto-add any numbers typed in custom input box before validating and sending
+      const customMobileIn = document.getElementById('addCustomRecipientInput');
+      if (customMobileIn && customMobileIn.value.trim().length >= 10) {
+        addCustomRecipientNumber();
+      }
+
       const gupshupTemplateId = document.getElementById('broadcastGupshupTemplateId').value.trim();
       const alertBox = document.getElementById('broadcastAlertBox');
       const btnSubmit = document.getElementById('btnDispatchBroadcast');
@@ -1848,10 +2075,18 @@
       });
     }
 
-    // Modal show event to initialize audience recipients
+    // Modal show event to initialize audience recipients and custom mobile inputs
     const modalBroadcastEl = document.getElementById('modalBroadcast');
     if (modalBroadcastEl) {
       modalBroadcastEl.addEventListener('show.bs.modal', function() {
+        initCustomMobileInput();
+        const customIn = document.getElementById('addCustomRecipientInput');
+        if (customIn) customIn.value = '';
+        const fb = document.getElementById('customRecipientFeedback');
+        if (fb) fb.style.display = 'none';
+        const bg = document.getElementById('customMobileCountBadge');
+        if (bg) bg.style.display = 'none';
+
         const audSelect = document.getElementById('broadcastAudienceSelect');
         if (audSelect) {
           loadAudienceRecipients(audSelect.value);
@@ -2450,6 +2685,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      initCustomMobileInput();
       updateNotificationBtnUI();
       // Run initial global poll after 1 second
       setTimeout(pollGlobalConversations, 1000);

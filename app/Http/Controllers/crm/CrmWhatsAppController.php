@@ -1244,6 +1244,8 @@ class CrmWhatsAppController extends Controller
                     'status' => $l->status ?? 'New',
                 ];
             }
+        } elseif ($audience === 'custom_only') {
+            $recipients = [];
         }
 
         return response()->json([
@@ -1310,6 +1312,8 @@ class CrmWhatsAppController extends Controller
                 $cMobiles = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
                 $lMobiles = CrmLead::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
                 $rawRecipients = array_merge($cMobiles, $lMobiles);
+            } elseif ($audience === 'custom_only') {
+                $rawRecipients = [];
             } else {
                 $rawRecipients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
             }
