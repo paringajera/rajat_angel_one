@@ -315,6 +315,10 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/whatsapp/broadcast/recipients', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getBroadcastRecipients'])->name('whatsapp.broadcast.recipients');
         Route::post('/whatsapp/broadcast/lookup-recipients', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'lookupRecipients'])->name('whatsapp.broadcast.lookup');
         Route::post('/whatsapp/broadcast', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendBroadcast'])->name('whatsapp.broadcast');
+        Route::get('/whatsapp/auto-replies', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getAutoReplies'])->name('whatsapp.auto_replies.index');
+        Route::post('/whatsapp/auto-replies', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'saveAutoReply'])->name('whatsapp.auto_replies.save');
+        Route::post('/whatsapp/auto-replies/{id}/toggle', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'toggleAutoReplyStatus'])->name('whatsapp.auto_replies.toggle');
+        Route::delete('/whatsapp/auto-replies/{id}', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'deleteAutoReply'])->name('whatsapp.auto_replies.delete');
 
         // Gupshup WhatsApp Template Manager Module
         Route::get('/whatsapp-templates', [\App\Http\Controllers\crm\WhatsAppTemplateController::class, 'index'])->name('whatsapp.templates.index');

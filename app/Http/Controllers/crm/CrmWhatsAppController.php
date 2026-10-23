@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 use App\Models\Crm\CrmClient;
 use App\Models\Crm\CrmLead;
 use App\Models\Crm\CrmWhatsAppLog;
+use App\Models\Crm\CrmWhatsAppAutoReply;
 use App\Models\Angel\AngelClient;
 
 class CrmWhatsAppController extends Controller
@@ -2035,12 +2036,25 @@ class CrmWhatsAppController extends Controller
 
                 $cleanIncoming = trim((string) $incomingText);
 
-                // Auto-reply when user message contains "more info" (case-insensitive: "more info", "More Info", "MORE INFO", "moreinfo", etc.)
-                if (!empty($cleanIncoming) && preg_match('/more[\s\-_.]*info/i', $cleanIncoming)) {
-                    $autoReplyText = "Matsya finance will contact you soon..\nor you can call on +91 8866044154 for more information";
-                    $replyResult = $this->sendAutoReplyMessage($mobileNumber, $autoReplyText, 'more info');
-                    if ($replyResult) {
-                        $log->update(['responce_send' => $replyResult]);
+                if (!empty($cleanIncoming)) {
+                    // Match against user-configured dynamic auto-reply rules
+                    $activeRules = CrmWhatsAppAutoReply::where('is_active', true)
+                        ->orderBy('priority', 'desc')
+                        ->orderBy('id', 'asc')
+                        ->get();
+
+                    foreach ($activeRules as $rule) {
+                        if ($rule->matchesText($cleanIncoming)) {
+                            $replyResult = $this->sendAutoReplyMessage($mobileNumber, $rule->reply_message, $rule->keyword);
+                            if ($replyResult && ($replyResult['status'] ?? '') === 'sent') {
+                                $rule->increment('hits_count');
+                            }
+                            if ($replyResult) {
+                                $log->update(['responce_send' => $replyResult]);
+                            }
+                            Log::info("WhatsApp Dynamic Auto-Reply Rule #{$rule->id} ('{$rule->keyword}') triggered for {$mobileNumber}");
+                            break; // Stop after first matching rule
+                        }
                     }
                 }
             }
@@ -2161,5 +2175,82 @@ class CrmWhatsAppController extends Controller
                 'error' => $e->getMessage()
             ];
         }
+    }
+
+    /**
+     * Get list of all dynamic WhatsApp auto-reply rules
+     */
+    public function getAutoReplies()
+    {
+        $rules = CrmWhatsAppAutoReply::orderBy('priority', 'desc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        return response()->json([
+            'status' => 'success',
+            'rules' => $rules,
+            'total' => $rules->count()
+        ]);
+    }
+
+    /**
+     * Create or update a dynamic WhatsApp auto-reply rule
+     */
+    public function saveAutoReply(Request $request)
+    {
+        $validated = $request->validate([
+            'id' => 'nullable|integer|exists:crm_whatsapp_auto_replies,id',
+            'keyword' => 'required|string|max:255',
+            'match_type' => 'required|string|in:contains,exact,starts_with',
+            'reply_message' => 'required|string|max:2000',
+            'is_active' => 'nullable|boolean',
+            'priority' => 'nullable|integer',
+        ]);
+
+        $id = $request->input('id');
+        $rule = $id ? CrmWhatsAppAutoReply::findOrFail($id) : new CrmWhatsAppAutoReply();
+
+        $rule->keyword = trim($request->input('keyword'));
+        $rule->match_type = $request->input('match_type', 'contains');
+        $rule->reply_message = trim($request->input('reply_message'));
+        $rule->is_active = $request->has('is_active') ? (bool) $request->input('is_active') : true;
+        $rule->priority = (int) $request->input('priority', 0);
+        $rule->save();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $id ? 'Auto-reply rule updated successfully.' : 'New auto-reply rule created successfully.',
+            'rule' => $rule
+        ]);
+    }
+
+    /**
+     * Toggle active status of an auto-reply rule
+     */
+    public function toggleAutoReplyStatus($id)
+    {
+        $rule = CrmWhatsAppAutoReply::findOrFail($id);
+        $rule->is_active = !$rule->is_active;
+        $rule->save();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Rule is now ' . ($rule->is_active ? 'Active' : 'Inactive'),
+            'rule' => $rule
+        ]);
+    }
+
+    /**
+     * Delete an auto-reply rule
+     */
+    public function deleteAutoReply($id)
+    {
+        $rule = CrmWhatsAppAutoReply::findOrFail($id);
+        $rule->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Auto-reply rule deleted successfully.'
+        ]);
     }
 }
