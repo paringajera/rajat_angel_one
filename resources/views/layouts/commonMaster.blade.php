@@ -93,7 +93,8 @@
   @yield('layoutContent')
   <!--/ Layout Content -->
 
-  
+  <!-- Floating Calendar & Birthdays Widget (Every Page) -->
+  @include('layouts/sections/floating-calendar-widget')
 
   <!-- Include Scripts -->
   <!-- $isFront is used to append the front layout scripts only on the front layout otherwise the variable will be blank -->

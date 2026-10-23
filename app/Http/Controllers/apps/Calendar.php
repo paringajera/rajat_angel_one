@@ -4,6 +4,8 @@ namespace App\Http\Controllers\apps;
 
 use App\Http\Controllers\Controller;
 use App\Models\CalendarEvent;
+use App\Models\Angel\AngelClient;
+use App\Models\Crm\CrmClient;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
@@ -562,5 +564,258 @@ class Calendar extends Controller
         if (str_contains($catLower, 'holiday') || str_contains($catLower, 'vacation')) return 'Holiday';
         if (str_contains($catLower, 'work') || str_contains($catLower, 'business')) return 'Business';
         return 'ETC';
+    }
+
+    /**
+     * Get upcoming events and birthdays for Today and +2 Next Days (Total 3-Day Window)
+     */
+    public function getUpcomingSummary(Request $request)
+    {
+        $user = Auth::user();
+        $userId = $user ? $user->id : 2;
+
+        $tz = 'Asia/Kolkata';
+        $today = Carbon::today($tz);
+        $tomorrow = Carbon::tomorrow($tz);
+        $dayAfter = Carbon::today($tz)->addDays(2);
+
+        $targetDays = [
+            'today' => [
+                'key' => 'today',
+                'date' => $today,
+                'label' => 'Today',
+                'day_name' => $today->format('l'),
+                'date_formatted' => $today->format('D, d M Y'),
+                'date_short' => $today->format('d M'),
+                'is_today' => true,
+            ],
+            'tomorrow' => [
+                'key' => 'tomorrow',
+                'date' => $tomorrow,
+                'label' => 'Tomorrow',
+                'day_name' => $tomorrow->format('l'),
+                'date_formatted' => $tomorrow->format('D, d M Y'),
+                'date_short' => $tomorrow->format('d M'),
+                'is_today' => false,
+            ],
+            'day_after' => [
+                'key' => 'day_after',
+                'date' => $dayAfter,
+                'label' => 'In 2 Days',
+                'day_name' => $dayAfter->format('l'),
+                'date_formatted' => $dayAfter->format('D, d M Y'),
+                'date_short' => $dayAfter->format('d M'),
+                'is_today' => false,
+            ],
+        ];
+
+        // Fetch candidate calendar events (user + company admin + unassigned)
+        $allEvents = CalendarEvent::where(function ($q) use ($userId) {
+            $q->where('user_id', $userId)
+              ->orWhere('user_id', 2)
+              ->orWhereNull('user_id');
+        })->get();
+
+        $daysOutput = [];
+        $totalBirthdaysCount = 0;
+        $totalEventsCount = 0;
+
+        foreach ($targetDays as $dayKey => $dayMeta) {
+            $currentDate = $dayMeta['date'];
+            $targetMonth = $currentDate->month;
+            $targetDay = $currentDate->day;
+
+            $dayBirthdays = [];
+            $dayEvents = [];
+            $seenBirthdayKeys = [];
+
+            // 1. Process Calendar Events
+            foreach ($allEvents as $event) {
+                if (!$event->start) continue;
+
+                $titleLower = strtolower($event->title ?? '');
+                $isBirthday = str_contains($titleLower, 'birthday');
+
+                if ($isBirthday) {
+                    // Birthdays recur every year on month & day
+                    if ($event->start->month == $targetMonth && $event->start->day == $targetDay) {
+                        $clientCode = null;
+                        $clientName = trim(preg_replace('/(\'s\s+birthday|\s+birthday)/i', '', $event->title));
+
+                        if (preg_match('/^([A-Z0-9]+)\s+(.+)$/i', $clientName, $matches)) {
+                            $clientCode = strtoupper($matches[1]);
+                            $clientName = trim($matches[2]);
+                        }
+
+                        $dedupKey = strtolower(($clientCode ?: '') . '_' . $clientName);
+                        if (isset($seenBirthdayKeys[$dedupKey])) continue;
+                        $seenBirthdayKeys[$dedupKey] = true;
+
+                        // Lookup client phone & details
+                        $mobile = null;
+                        $angelClient = null;
+                        if ($clientCode) {
+                            $angelClient = AngelClient::where('client_code', $clientCode)->first();
+                        }
+                        if (!$angelClient && !empty($clientName)) {
+                            $angelClient = AngelClient::where('client_name', 'like', $clientName . '%')->first();
+                        }
+                        if ($angelClient) {
+                            $mobile = $angelClient->mobile;
+                            if (empty($clientCode)) $clientCode = $angelClient->client_code;
+                        }
+
+                        // Also check CRM Client
+                        if (!$mobile && $clientCode) {
+                            $crmClient = CrmClient::where('client_code', $clientCode)->first();
+                            if ($crmClient) $mobile = $crmClient->mobile;
+                        }
+
+                        $age = null;
+                        if ($event->start->year < $currentDate->year && $event->start->year > 1920) {
+                            $age = $currentDate->year - $event->start->year;
+                        }
+
+                        $cleanMobile = $mobile ? preg_replace('/[^0-9]/', '', $mobile) : null;
+                        if ($cleanMobile && strlen($cleanMobile) == 10) {
+                            $formattedPhone = '+91 ' . substr($cleanMobile, 0, 5) . ' ' . substr($cleanMobile, 5);
+                            $waNumber = '91' . $cleanMobile;
+                        } elseif ($cleanMobile && strlen($cleanMobile) == 12 && str_starts_with($cleanMobile, '91')) {
+                            $formattedPhone = '+91 ' . substr($cleanMobile, 2, 5) . ' ' . substr($cleanMobile, 7);
+                            $waNumber = $cleanMobile;
+                        } else {
+                            $formattedPhone = $mobile ? ('+' . $mobile) : null;
+                            $waNumber = $cleanMobile;
+                        }
+
+                        $wishMessage = "Dear {$clientName},\n\nWarmest birthday wishes from Matsya Financial Services! May your year ahead be blessed with good health, happiness, and prosperity. 🎉🎂\n\n- Matsya Financial Services Team";
+
+                        $dayBirthdays[] = [
+                            'id' => $event->id,
+                            'title' => $event->title,
+                            'client_name' => $clientName,
+                            'client_code' => $clientCode,
+                            'age' => $age,
+                            'mobile' => $mobile,
+                            'formatted_phone' => $formattedPhone,
+                            'whatsapp_url' => $waNumber ? ('https://wa.me/' . $waNumber . '?text=' . urlencode($wishMessage)) : null,
+                            'wish_message' => $wishMessage,
+                            'time' => 'All Day',
+                            'calendar' => $event->calendar ?: 'Business',
+                            'description' => $event->description ?: '',
+                            'location' => $event->location ?: '',
+                            'type' => 'birthday'
+                        ];
+                    }
+                } else {
+                    // Regular Calendar Event
+                    $isMatch = false;
+
+                    // Exact date match
+                    if ($event->start->toDateString() === $currentDate->toDateString()) {
+                        $isMatch = true;
+                    } elseif ($event->end && $currentDate->startOfDay()->lte($event->end) && $currentDate->endOfDay()->gte($event->start)) {
+                        $isMatch = true;
+                    } elseif (($event->all_day || $event->calendar === 'Holiday' || $event->start->year < $currentDate->year) && ($event->start->month == $targetMonth && $event->start->day == $targetDay)) {
+                        $isMatch = true;
+                    }
+
+                    if ($isMatch) {
+                        $timeStr = 'All Day';
+                        if (!$event->all_day && $event->start) {
+                            $timeStr = $event->start->format('h:i A');
+                            if ($event->end) {
+                                $timeStr .= ' - ' . $event->end->format('h:i A');
+                            }
+                        }
+
+                        $dayEvents[] = [
+                            'id' => $event->id,
+                            'title' => $event->title,
+                            'time' => $timeStr,
+                            'all_day' => (bool)$event->all_day,
+                            'calendar' => $event->calendar ?: 'Business',
+                            'location' => $event->location ?: '',
+                            'description' => $event->description ?: '',
+                            'guests' => $event->guests ?: [],
+                            'url' => $event->url ?: '',
+                            'type' => 'event'
+                        ];
+                    }
+                }
+            }
+
+            // 2. Additional Birthdays from crm_clients table
+            try {
+                $crmClients = CrmClient::whereNotNull('dob')
+                    ->whereRaw('MONTH(dob) = ? AND DAY(dob) = ?', [$targetMonth, $targetDay])
+                    ->get();
+
+                foreach ($crmClients as $c) {
+                    $dedupKey = strtolower(($c->client_code ?: '') . '_' . $c->name);
+                    if (isset($seenBirthdayKeys[$dedupKey])) continue;
+                    $seenBirthdayKeys[$dedupKey] = true;
+
+                    $cAge = null;
+                    if ($c->dob) {
+                        $cAge = Carbon::parse($c->dob)->age;
+                    }
+
+                    $cCleanMobile = $c->mobile ? preg_replace('/[^0-9]/', '', $c->mobile) : null;
+                    $cFormattedPhone = $c->mobile ? '+91 ' . substr($cCleanMobile, -10) : null;
+                    $cWaNumber = $cCleanMobile ? ('91' . substr($cCleanMobile, -10)) : null;
+
+                    $cWish = "Dear {$c->name},\n\nWishing you a very Happy Birthday from all of us at Matsya Financial Services! May your year be filled with success, prosperity, and joy. 🎂🎉";
+
+                    $dayBirthdays[] = [
+                        'id' => 'crm_client_' . $c->id,
+                        'title' => ($c->client_code ? $c->client_code . ' ' : '') . $c->name . "'s birthday",
+                        'client_name' => $c->name,
+                        'client_code' => $c->client_code,
+                        'age' => $cAge,
+                        'mobile' => $c->mobile,
+                        'formatted_phone' => $cFormattedPhone,
+                        'whatsapp_url' => $cWaNumber ? ('https://wa.me/' . $cWaNumber . '?text=' . urlencode($cWish)) : null,
+                        'wish_message' => $cWish,
+                        'time' => 'All Day',
+                        'calendar' => 'CRM Client',
+                        'description' => 'Client ID: ' . $c->id,
+                        'location' => $c->city ?: '',
+                        'type' => 'birthday'
+                    ];
+                }
+            } catch (\Exception $e) {}
+
+            $totalBirthdaysCount += count($dayBirthdays);
+            $totalEventsCount += count($dayEvents);
+
+            $daysOutput[] = [
+                'key' => $dayMeta['key'],
+                'label' => $dayMeta['label'],
+                'day_name' => $dayMeta['day_name'],
+                'date_formatted' => $dayMeta['date_formatted'],
+                'date_short' => $dayMeta['date_short'],
+                'is_today' => $dayMeta['is_today'],
+                'total_count' => count($dayBirthdays) + count($dayEvents),
+                'birthdays_count' => count($dayBirthdays),
+                'events_count' => count($dayEvents),
+                'birthdays' => $dayBirthdays,
+                'events' => $dayEvents,
+            ];
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'today_date' => $today->format('Y-m-d'),
+            'summary_counts' => [
+                'total' => $totalBirthdaysCount + $totalEventsCount,
+                'birthdays' => $totalBirthdaysCount,
+                'events' => $totalEventsCount,
+                'today' => $daysOutput[0]['total_count'] ?? 0,
+                'tomorrow' => $daysOutput[1]['total_count'] ?? 0,
+                'day_after' => $daysOutput[2]['total_count'] ?? 0,
+            ],
+            'days' => $daysOutput
+        ]);
     }
 }
