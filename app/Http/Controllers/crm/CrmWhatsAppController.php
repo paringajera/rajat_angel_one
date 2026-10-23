@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use App\Models\Crm\CrmClient;
 use App\Models\Crm\CrmLead;
 use App\Models\Crm\CrmWhatsAppLog;
@@ -468,12 +469,26 @@ class CrmWhatsAppController extends Controller
             if (!empty($msg['text']['body'])) {
                 return $msg['text']['body'];
             }
+            if (!empty($msg['interactive']['button_reply']['title'])) {
+                return $msg['interactive']['button_reply']['title'];
+            }
+            if (!empty($msg['interactive']['list_reply']['title'])) {
+                return $msg['interactive']['list_reply']['title'];
+            }
+            if (!empty($msg['button']['text'])) {
+                return $msg['button']['text'];
+            }
             if (!empty($msg['caption'])) {
                 return $msg['caption'];
             }
             if (!empty($msg['type'])) {
                 return '[' . ucfirst($msg['type']) . ' Message]';
             }
+        }
+
+        // Direct body key
+        if (!empty($req['body']) && is_string($req['body'])) {
+            return $req['body'];
         }
 
         // 5. Injected message_text
@@ -2003,6 +2018,33 @@ class CrmWhatsAppController extends Controller
 
             Log::info("WhatsApp Webhook Log Created ID #{$log->id} for Mobile {$mobileNumber} (Type: {$eventType})");
 
+            // Automated Keyword Triggers (e.g. "more info")
+            if ($this->isIncomingPayload($rawPayload) && !in_array($mobileNumber, ['UNKNOWN', 'ERROR'])) {
+                $incomingText = $this->extractMessageText($rawPayload);
+                if (empty($incomingText)) {
+                    $incomingText = $request->input('payload.payload.text')
+                        ?? $request->input('payload.text')
+                        ?? $request->input('message.text')
+                        ?? $request->input('text')
+                        ?? $request->input('body')
+                        ?? $request->input('entry.0.changes.0.value.messages.0.text.body')
+                        ?? $request->input('entry.0.changes.0.value.messages.0.interactive.button_reply.title')
+                        ?? $request->input('entry.0.changes.0.value.messages.0.button.text')
+                        ?? '';
+                }
+
+                $cleanIncoming = trim((string) $incomingText);
+
+                // Auto-reply when user message contains "more info" (case-insensitive: "more info", "More Info", "MORE INFO", "moreinfo", etc.)
+                if (!empty($cleanIncoming) && preg_match('/more[\s\-_.]*info/i', $cleanIncoming)) {
+                    $autoReplyText = "Matsya finance will contact you soon..\nor you can call on +91 8866044154 for more information";
+                    $replyResult = $this->sendAutoReplyMessage($mobileNumber, $autoReplyText, 'more info');
+                    if ($replyResult) {
+                        $log->update(['responce_send' => $replyResult]);
+                    }
+                }
+            }
+
             return response('', 204);
 
         } catch (\Exception $e) {
@@ -2029,6 +2071,95 @@ class CrmWhatsAppController extends Controller
             }
 
             return response()->json($errorResponse, 500);
+        }
+    }
+
+    /**
+     * Send automatic WhatsApp reply message to mobile user via Gupshup API & log to crm_whatsapp_logs
+     */
+    public function sendAutoReplyMessage($destinationPhone, $messageText, $triggerKeyword = null)
+    {
+        $rawPhone = preg_replace('/[^0-9]/', '', (string) $destinationPhone);
+        if (strlen($rawPhone) === 10) {
+            $rawPhone = '91' . $rawPhone;
+        }
+
+        $sourcePhone = config('services.gupshup.source_phone', '919328282633');
+        $apiKey = config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3');
+        $appName = config('services.gupshup.app_name', 'matsyaService');
+
+        if (empty($rawPhone) || strlen($rawPhone) < 10 || $rawPhone === $sourcePhone) {
+            Log::warning("WhatsApp Auto-Reply skipped: invalid destination phone {$rawPhone}");
+            return null;
+        }
+
+        // Prevent duplicate auto-replies to the same mobile within 60 seconds (prevents webhook retry spam)
+        $recentlySent = CrmWhatsAppLog::where('mobile_number', $rawPhone)
+            ->where('whatsapp_msg_template_id', 'auto_reply_' . ($triggerKeyword ? Str::slug($triggerKeyword, '_') : 'msg'))
+            ->where('created_at', '>=', now()->subSeconds(60))
+            ->exists();
+
+        if ($recentlySent) {
+            Log::info("WhatsApp Auto-Reply duplicate suppressed for {$rawPhone} within 60s");
+            return ['status' => 'suppressed_duplicate', 'phone' => $rawPhone];
+        }
+
+        $requestPayload = [
+            'direction' => 'sent',
+            'channel' => 'whatsapp',
+            'source' => $sourcePhone,
+            'destination' => $rawPhone,
+            'message' => [
+                'type' => 'text',
+                'text' => $messageText
+            ],
+            'src.name' => $appName,
+            'auto_reply' => true,
+            'trigger' => $triggerKeyword,
+            'client_ip' => request()->ip() ?? '127.0.0.1',
+            'timestamp' => now()->toIso8601String()
+        ];
+
+        try {
+            $response = Http::withHeaders([
+                'Cache-Control' => 'no-cache',
+                'apikey' => $apiKey,
+            ])->asForm()->post('https://api.gupshup.io/wa/api/v1/msg', [
+                'channel' => 'whatsapp',
+                'source' => $sourcePhone,
+                'destination' => $rawPhone,
+                'message' => json_encode([
+                    'type' => 'text',
+                    'text' => $messageText
+                ]),
+                'src.name' => $appName,
+            ]);
+
+            $responseData = $response->json() ?? ['status' => 'submitted', 'raw_body' => $response->body()];
+            $templateTag = 'auto_reply_' . ($triggerKeyword ? Str::slug($triggerKeyword, '_') : 'msg');
+
+            $logRecord = CrmWhatsAppLog::create([
+                'mobile_number' => $rawPhone,
+                'request' => $requestPayload,
+                'responce_send' => $responseData,
+                'whatsapp_msg_template_id' => $templateTag,
+            ]);
+
+            Log::info("WhatsApp Auto-Reply sent successfully to {$rawPhone} for keyword '{$triggerKeyword}', Log ID #{$logRecord->id}");
+
+            return [
+                'status' => 'sent',
+                'log_id' => $logRecord->id,
+                'phone' => $rawPhone,
+                'response' => $responseData
+            ];
+        } catch (\Exception $e) {
+            Log::error("WhatsApp Auto-Reply Exception for {$rawPhone}: " . $e->getMessage());
+            return [
+                'status' => 'error',
+                'phone' => $rawPhone,
+                'error' => $e->getMessage()
+            ];
         }
     }
 }
