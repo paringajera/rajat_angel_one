@@ -103,6 +103,19 @@
       border-left: 4px solid #00a884;
     }
 
+    .btn-filter {
+      font-weight: 500;
+      transition: all 0.15s ease-in-out;
+    }
+
+    .btn-filter.active {
+      background-color: #00a884 !important;
+      border-color: #00a884 !important;
+      color: #fff !important;
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 168, 132, 0.3) !important;
+    }
+
     .wa-main-chat {
       flex: 1;
       display: flex;
@@ -359,7 +372,7 @@
             </div>
           </div>
           <div class="d-flex gap-2 text-secondary">
-            <i class="icon-base ri ri-refresh-line cursor-pointer icon-20px" title="Refresh Chats"></i>
+            <i class="icon-base ri ri-refresh-line cursor-pointer icon-20px" title="Refresh Chats" onclick="window.location.reload()"></i>
             <i class="icon-base ri ri-more-2-fill cursor-pointer icon-20px" data-bs-toggle="dropdown"></i>
           </div>
         </div>
@@ -371,11 +384,11 @@
             <input type="text" id="waSearchInput" class="form-control form-control-sm"
               placeholder="Search name, mobile or message...">
           </div>
-          <div class="btn-group btn-group-sm w-100" role="group">
-            <button type="button" class="btn btn-outline-secondary active btn-filter" data-filter="all">All</button>
-            <button type="button" class="btn btn-outline-secondary btn-filter" data-filter="client">Clients</button>
-            <button type="button" class="btn btn-outline-secondary btn-filter" data-filter="lead">Leads</button>
-            <button type="button" class="btn btn-outline-secondary btn-filter" data-filter="unread">Unread
+          <div class="btn-group btn-group-sm w-100" role="group" id="waFilterButtonGroup">
+            <button type="button" class="btn btn-outline-secondary active btn-filter" data-filter="all" onclick="setConversationFilter('all', this)">All</button>
+            <button type="button" class="btn btn-outline-secondary btn-filter" data-filter="client" onclick="setConversationFilter('client', this)">Clients</button>
+            <button type="button" class="btn btn-outline-secondary btn-filter" data-filter="lead" onclick="setConversationFilter('lead', this)">Leads</button>
+            <button type="button" class="btn btn-outline-secondary btn-filter" data-filter="unread" onclick="setConversationFilter('unread', this)">Unread
               ({{ $unreadTotal ?? 0 }})</button>
           </div>
         </div>
@@ -2239,21 +2252,37 @@
     let activeTabFilter = 'all';
     let searchTimer = null;
 
+    function setConversationFilter(filter, el) {
+      activeTabFilter = filter || 'all';
+      document.querySelectorAll('.btn-filter').forEach(b => {
+        b.classList.remove('active');
+      });
+      if (el) {
+        el.classList.add('active');
+      } else {
+        const target = document.querySelector(`.btn-filter[data-filter="${activeTabFilter}"]`);
+        if (target) target.classList.add('active');
+      }
+      applyContactFilters();
+    }
+
     document.querySelectorAll('.btn-filter').forEach(btn => {
       btn.addEventListener('click', function () {
-        document.querySelectorAll('.btn-filter').forEach(b => b.classList.remove('active'));
-        this.classList.add('active');
-        activeTabFilter = this.getAttribute('data-filter');
-        applyContactFilters();
+        setConversationFilter(this.getAttribute('data-filter'), this);
       });
     });
 
     document.getElementById('waSearchInput').addEventListener('input', function () {
       const query = this.value.trim();
+      applyContactFilters();
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
-        fetchDbSearch(query);
-      }, 250);
+        if (query.length >= 2) {
+          fetchDbSearch(query);
+        } else if (query.length === 0) {
+          applyContactFilters();
+        }
+      }, 350);
     });
 
     function fetchDbSearch(query) {
@@ -2275,7 +2304,7 @@
                                   <div class="text-center p-4 text-muted">
                                     <i class="ri-user-search-line icon-32px text-secondary d-block mb-2"></i>
                                     <p class="mb-1 fw-semibold">No results found in database</p>
-                                    <small class="text-muted">No records in , matched "${escapeHtml(query)}"</small>
+                                    <small class="text-muted">No records matched "${escapeHtml(query)}"</small>
                                   </div>
                                 `;
             return;
@@ -2289,7 +2318,7 @@
             const convCleanPhone = (conv.mobile || conv.raw_mobile || '').replace(/[^0-9]/g, '');
             const isActive = activeCleanPhone ? (convCleanPhone.includes(activeCleanPhone) || (activeLast10 && convCleanPhone.includes(activeLast10))) : (index === 0);
             item.className = `wa-chat-item ${isActive ? 'active' : ''} d-flex align-items-center justify-content-between`;
-            item.setAttribute('data-type', conv.type_filter);
+            item.setAttribute('data-type', conv.type_filter || 'lead');
             item.setAttribute('data-unread', conv.is_unread ? '1' : '0');
             item.setAttribute('data-search', (conv.name + ' ' + conv.mobile + ' ' + conv.raw_mobile + ' ' + conv.code + ' ' + conv.last_msg_snippet).toLowerCase());
 
@@ -2332,21 +2361,72 @@
     }
 
     function applyContactFilters() {
-      const query = document.getElementById('waSearchInput').value.toLowerCase().trim();
-      document.querySelectorAll('.wa-chat-item').forEach(item => {
-        const type = item.getAttribute('data-type');
+      const searchInput = document.getElementById('waSearchInput');
+      const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+      const qClean = query.replace(/[^a-z0-9]/g, '');
+      const chatList = document.getElementById('waChatList');
+      if (!chatList) return;
+
+      const items = chatList.querySelectorAll('.wa-chat-item');
+      let visibleCount = 0;
+
+      items.forEach(item => {
+        const type = (item.getAttribute('data-type') || '').toLowerCase().trim();
         const isUnread = (item.getAttribute('data-unread') === '1');
         const searchData = (item.getAttribute('data-search') || item.innerText).toLowerCase();
+        const searchClean = searchData.replace(/[^a-z0-9]/g, '');
 
         let passTab = true;
-        if (activeTabFilter === 'client') passTab = (type === 'client');
-        else if (activeTabFilter === 'lead') passTab = (type === 'lead');
-        else if (activeTabFilter === 'unread') passTab = isUnread;
+        if (activeTabFilter === 'client') {
+          passTab = (type === 'client' || type === 'angel' || type.includes('client') || type.includes('angel'));
+        } else if (activeTabFilter === 'lead') {
+          passTab = (type === 'lead' || type === 'whatsapp' || !type.includes('client'));
+        } else if (activeTabFilter === 'unread') {
+          passTab = isUnread;
+        }
 
-        const passQuery = !query || searchData.includes(query);
+        const passQuery = !query || searchData.includes(query) || (qClean.length > 0 && searchClean.includes(qClean));
 
-        item.style.display = (passTab && passQuery) ? 'flex' : 'none';
+        if (passTab && passQuery) {
+          item.classList.remove('d-none');
+          item.classList.add('d-flex');
+          item.style.removeProperty('display');
+          visibleCount++;
+        } else {
+          item.classList.remove('d-flex');
+          item.classList.add('d-none');
+          item.style.setProperty('display', 'none', 'important');
+        }
       });
+
+      // Show/update empty filter state notice if 0 matches
+      let emptyFilterNotice = document.getElementById('waEmptyFilterNotice');
+      if (visibleCount === 0 && items.length > 0) {
+        if (!emptyFilterNotice) {
+          emptyFilterNotice = document.createElement('div');
+          emptyFilterNotice.id = 'waEmptyFilterNotice';
+          emptyFilterNotice.className = 'text-center p-4 text-muted';
+          chatList.appendChild(emptyFilterNotice);
+        }
+        emptyFilterNotice.classList.remove('d-none');
+        emptyFilterNotice.style.removeProperty('display');
+
+        let tabLabel = 'Conversations';
+        if (activeTabFilter === 'client') tabLabel = 'Client Conversations';
+        else if (activeTabFilter === 'lead') tabLabel = 'Lead Conversations';
+        else if (activeTabFilter === 'unread') tabLabel = 'Unread Conversations';
+
+        emptyFilterNotice.innerHTML = `
+          <div class="py-3">
+            <i class="ri-chat-search-line fs-2 text-secondary d-block mb-2"></i>
+            <p class="mb-1 fw-semibold text-dark">No ${tabLabel} Found</p>
+            <small class="text-muted d-block">${query ? `No records matching "${escapeHtml(query)}"` : `There are no ${tabLabel.toLowerCase()} in this list right now.`}</small>
+          </div>
+        `;
+      } else if (emptyFilterNotice) {
+        emptyFilterNotice.classList.add('d-none');
+        emptyFilterNotice.style.setProperty('display', 'none', 'important');
+      }
     }
 
     function escapeHtml(str) {

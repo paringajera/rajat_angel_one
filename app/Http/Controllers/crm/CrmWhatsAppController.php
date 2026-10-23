@@ -128,6 +128,7 @@ class CrmWhatsAppController extends Controller
 
         $logMobiles = [];
         $clientMobiles = [];
+        $angelMobiles = [];
         $leadMobiles = [];
 
         // If query contains digits, search by phone number
@@ -137,6 +138,10 @@ class CrmWhatsAppController extends Controller
                 ->toArray();
 
             $clientMobiles = CrmClient::where('mobile', 'like', '%' . $digitsOnly . '%')
+                ->pluck('mobile')
+                ->toArray();
+
+            $angelMobiles = AngelClient::where('mobile', 'like', '%' . $digitsOnly . '%')
                 ->pluck('mobile')
                 ->toArray();
 
@@ -157,6 +162,11 @@ class CrmWhatsAppController extends Controller
                 ->pluck('mobile')
                 ->toArray();
 
+            $angelNameMobiles = AngelClient::where('client_name', 'like', $namePattern)
+                ->orWhere('client_code', 'like', '%' . $q . '%')
+                ->pluck('mobile')
+                ->toArray();
+
             $leadNameMobiles = CrmLead::where('name', 'like', $namePattern)
                 ->orWhere('lead_number', 'like', '%' . $q . '%')
                 ->pluck('mobile')
@@ -164,10 +174,11 @@ class CrmWhatsAppController extends Controller
 
             $logMobiles = array_merge($logMobiles, $logTextMobiles);
             $clientMobiles = array_merge($clientMobiles, $clientNameMobiles);
+            $angelMobiles = array_merge($angelMobiles, $angelNameMobiles);
             $leadMobiles = array_merge($leadMobiles, $leadNameMobiles);
         }
 
-        $allMatchedPhones = array_unique(array_filter(array_merge($logMobiles, $clientMobiles, $leadMobiles)));
+        $allMatchedPhones = array_unique(array_filter(array_merge($logMobiles, $clientMobiles, $angelMobiles, $leadMobiles)));
 
         $results = collect($allMatchedPhones)->map(function ($phone) {
             $rawPhone = preg_replace('/[^0-9]/', '', $phone);
@@ -181,6 +192,10 @@ class CrmWhatsAppController extends Controller
                 ->first();
 
             $client = CrmClient::where('mobile', 'like', '%' . $searchPattern)->first();
+            $angelClient = null;
+            if (!$client) {
+                $angelClient = AngelClient::where('mobile', 'like', '%' . $searchPattern)->first();
+            }
             $lead = CrmLead::where('mobile', 'like', '%' . $searchPattern)->first();
 
             if (strlen($rawPhone) == 12 && str_starts_with($rawPhone, '91')) {
@@ -235,6 +250,25 @@ class CrmWhatsAppController extends Controller
                 $code = $client->client_code ?? ('ANG-' . $client->id);
                 $initials = strtoupper(substr($name, 0, 2));
                 $isCustomName = true;
+                $aum = '₹' . number_format($client->total_aum ?? 0);
+                $kyc = $client->kyc_status ?? 'Verified';
+            } elseif ($angelClient) {
+                $name = $angelClient->client_name ?: ($angelClient->name ?? 'Angel Client');
+                $type = 'Angel One';
+                $typeFilter = 'client';
+                $badgeClass = 'bg-label-primary';
+                $code = $angelClient->client_code ?? ('A' . $angelClient->id);
+                $initials = 'CL';
+                $nameParts = array_values(array_filter(explode(' ', trim($name))));
+                if (count($nameParts) >= 2) {
+                    $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
+                } else {
+                    $initials = strtoupper(substr($name, 0, 2));
+                }
+                $isCustomName = true;
+                $totalAum = ($angelClient->equity_aum ?? 0) + ($angelClient->mf_aum ?? 0);
+                $aum = '₹' . number_format($totalAum);
+                $kyc = 'Verified';
             } elseif ($lead) {
                 $name = $lead->name ?? 'Lead';
                 $type = 'Lead';
@@ -243,6 +277,8 @@ class CrmWhatsAppController extends Controller
                 $code = $lead->lead_number ?? ('LEAD-' . $lead->id);
                 $initials = strtoupper(substr($name, 0, 2));
                 $isCustomName = true;
+                $aum = 'N/A';
+                $kyc = 'Pending';
             } elseif (!empty($webhookSenderName)) {
                 $name = $webhookSenderName;
                 $type = 'WhatsApp';
@@ -257,6 +293,8 @@ class CrmWhatsAppController extends Controller
                     $initials = strtoupper(substr($webhookSenderName, 0, 2));
                 }
                 $isCustomName = true;
+                $aum = 'N/A';
+                $kyc = 'Pending';
             } else {
                 $name = $formattedPhone;
                 $type = 'WhatsApp';
@@ -265,6 +303,8 @@ class CrmWhatsAppController extends Controller
                 $code = 'WA-' . substr($rawPhone, -4);
                 $initials = 'WA';
                 $isCustomName = false;
+                $aum = 'N/A';
+                $kyc = 'Pending';
             }
 
             $firstLog = $logsForMobile->first();
@@ -649,6 +689,10 @@ class CrmWhatsAppController extends Controller
                 }
 
                 $client = CrmClient::where('mobile', 'like', '%' . $searchPattern)->first();
+                $angelClient = null;
+                if (!$client) {
+                    $angelClient = AngelClient::where('mobile', 'like', '%' . $searchPattern)->first();
+                }
                 $lead = CrmLead::where('mobile', 'like', '%' . $searchPattern)->first();
 
                 // Extract latest message text snippet & sender name from logs
@@ -696,6 +740,25 @@ class CrmWhatsAppController extends Controller
                     $code = $client->client_code ?? ('ANG-' . $client->id);
                     $initials = strtoupper(substr($name, 0, 2));
                     $isCustomName = true;
+                    $aum = '₹' . number_format($client->total_aum ?? 0);
+                    $kyc = $client->kyc_status ?? 'Verified';
+                } elseif ($angelClient) {
+                    $name = $angelClient->client_name ?: ($angelClient->name ?? 'Angel Client');
+                    $type = 'Angel One';
+                    $typeFilter = 'client';
+                    $badgeClass = 'bg-label-primary';
+                    $code = $angelClient->client_code ?? ('A' . $angelClient->id);
+                    $initials = 'CL';
+                    $nameParts = array_values(array_filter(explode(' ', trim($name))));
+                    if (count($nameParts) >= 2) {
+                        $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
+                    } else {
+                        $initials = strtoupper(substr($name, 0, 2));
+                    }
+                    $isCustomName = true;
+                    $totalAum = ($angelClient->equity_aum ?? 0) + ($angelClient->mf_aum ?? 0);
+                    $aum = '₹' . number_format($totalAum);
+                    $kyc = 'Verified';
                 } elseif ($lead) {
                     $name = $lead->name ?? 'Lead';
                     $type = 'Lead';
@@ -704,6 +767,8 @@ class CrmWhatsAppController extends Controller
                     $code = $lead->lead_number ?? ('LEAD-' . $lead->id);
                     $initials = strtoupper(substr($name, 0, 2));
                     $isCustomName = true;
+                    $aum = 'N/A';
+                    $kyc = 'Pending';
                 } elseif (!empty($webhookSenderName)) {
                     $name = $webhookSenderName;
                     $type = 'WhatsApp';
@@ -718,6 +783,8 @@ class CrmWhatsAppController extends Controller
                         $initials = strtoupper(substr($webhookSenderName, 0, 2));
                     }
                     $isCustomName = true;
+                    $aum = 'N/A';
+                    $kyc = 'Pending';
                 } else {
                     $name = $formattedPhone;
                     $type = 'WhatsApp';
@@ -726,6 +793,8 @@ class CrmWhatsAppController extends Controller
                     $code = 'WA-' . substr($rawPhone, -4);
                     $initials = 'WA';
                     $isCustomName = false;
+                    $aum = 'N/A';
+                    $kyc = 'Pending';
                 }
 
                 $firstLog = $logsForMobile->first();
