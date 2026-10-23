@@ -847,8 +847,11 @@
                         Select All (<span id="selectedCountText">0 selected</span>)
                       </label>
                     </div>
-                    <div style="min-width: 200px;" class="ms-auto">
-                      <input type="text" id="filterRecipientsInput" class="form-control form-control-sm" placeholder="Filter name or number..." oninput="filterRecipientsList(this.value)">
+                    <div style="min-width: 220px;" class="ms-auto">
+                      <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-light text-muted border-end-0 py-0"><i class="ri-search-line"></i></span>
+                        <input type="text" id="filterRecipientsInput" class="form-control form-control-sm border-start-0 ps-1" placeholder="Search name, code, or number..." oninput="filterRecipientsList(this.value)">
+                      </div>
                     </div>
                   </div>
 
@@ -1542,6 +1545,9 @@
 
       if (!container) return;
 
+      const filterInput = document.getElementById('filterRecipientsInput');
+      if (filterInput) filterInput.value = '';
+
       if (audience === 'custom_only') {
         container.innerHTML = '<div class="text-center py-3 text-muted fs-tiny"><i class="ri-phone-line me-1 text-primary"></i> Target audience is set to <strong>Custom Numbers</strong>. Enter numbers in the box below and click <strong>Add Number(s)</strong>.</div>';
         updateRecipientCount();
@@ -1585,13 +1591,16 @@
       const rowsHtml = recipients.map(r => {
         const safeName = (r.name || 'Unnamed').replace(/"/g, '&quot;');
         const safePhone = r.phone || '';
+        const raw10Digits = safePhone.replace(/^91/, '');
         const safeType = r.type || 'Client';
         const safeCode = r.code ? `Code: ${r.code}` : '';
+        const rawCode = r.code || '';
         const safeStatus = r.status ? `&bull; ${r.status}` : '';
         const isClient = safeType.includes('Client') || safeType.includes('Angel');
+        const searchIndex = `${safeName} +${safePhone} ${safePhone} ${raw10Digits} ${rawCode}`.toLowerCase().replace(/"/g, '&quot;');
 
         return `
-          <label class="list-group-item list-group-item-action d-flex align-items-center py-2 px-3 recipient-row cursor-pointer">
+          <label class="list-group-item list-group-item-action d-flex align-items-center py-2 px-3 recipient-row cursor-pointer" data-search="${searchIndex}">
             <input class="form-check-input me-3 recipient-checkbox" type="checkbox" checked value="${safePhone}" data-name="${safeName}" data-type="${safeType}" onchange="updateRecipientCount()">
             <div class="flex-grow-1">
               <div class="d-flex align-items-center justify-content-between">
@@ -1613,15 +1622,71 @@
 
     function filterRecipientsList(query) {
       const q = (query || '').toLowerCase().trim();
-      const rows = document.querySelectorAll('#recipientsListContainer .recipient-row');
+      const qClean = q.replace(/[^a-z0-9]/g, '');
+      const container = document.getElementById('recipientsListContainer');
+      if (!container) return;
+
+      const rows = container.querySelectorAll('.recipient-row');
+      let visibleCount = 0;
+
       rows.forEach(row => {
-        const text = row.textContent.toLowerCase();
-        row.style.display = text.includes(q) ? 'flex' : 'none';
+        const searchTarget = (row.getAttribute('data-search') || row.textContent).toLowerCase();
+        const searchClean = searchTarget.replace(/[^a-z0-9]/g, '');
+        const matches = !q 
+          || searchTarget.includes(q) 
+          || (qClean.length > 0 && searchClean.includes(qClean));
+
+        if (matches) {
+          row.classList.remove('d-none');
+          row.classList.add('d-flex');
+          row.style.removeProperty('display');
+          visibleCount++;
+        } else {
+          row.classList.remove('d-flex');
+          row.classList.add('d-none');
+          row.style.setProperty('display', 'none', 'important');
+        }
       });
+
+      // Show/update empty search notice if 0 matches
+      let emptyNotice = document.getElementById('recipientsFilterEmptyNotice');
+      if (visibleCount === 0 && q) {
+        if (!emptyNotice) {
+          emptyNotice = document.createElement('div');
+          emptyNotice.id = 'recipientsFilterEmptyNotice';
+          emptyNotice.className = 'text-center py-4 text-muted fs-tiny';
+          emptyNotice.innerHTML = `<i class="ri-search-line me-1 text-primary"></i> No contacts found matching "<strong>${q}</strong>"`;
+          container.appendChild(emptyNotice);
+        } else {
+          emptyNotice.style.display = 'block';
+          emptyNotice.innerHTML = `<i class="ri-search-line me-1 text-primary"></i> No contacts found matching "<strong>${q}</strong>"`;
+        }
+      } else if (emptyNotice) {
+        emptyNotice.style.display = 'none';
+      }
+
+      // Update count text when searching
+      const selectedCountText = document.getElementById('selectedCountText');
+      if (selectedCountText) {
+        const total = rows.length;
+        const checked = container.querySelectorAll('.recipient-checkbox:checked').length;
+        if (q) {
+          selectedCountText.textContent = `${checked} selected (${visibleCount} matching)`;
+        } else {
+          selectedCountText.textContent = `${checked} of ${total} selected`;
+        }
+      }
     }
 
     function toggleSelectAllRecipients(checked) {
-      document.querySelectorAll('#recipientsListContainer .recipient-checkbox').forEach(cb => {
+      const filterInput = document.getElementById('filterRecipientsInput');
+      const isFiltered = filterInput && filterInput.value.trim().length > 0;
+
+      const targetBoxes = isFiltered
+        ? document.querySelectorAll('#recipientsListContainer .recipient-row:not(.d-none) .recipient-checkbox')
+        : document.querySelectorAll('#recipientsListContainer .recipient-checkbox');
+
+      targetBoxes.forEach(cb => {
         cb.checked = checked;
       });
       updateRecipientCount();
@@ -1842,6 +1907,7 @@
 
         const item = document.createElement('label');
         item.className = 'list-group-item list-group-item-action d-flex align-items-center justify-content-between py-2 px-3 recipient-row bg-label-success cursor-pointer';
+        item.setAttribute('data-search', `custom added number +91${digits} 91${digits} ${digits}`.toLowerCase());
         item.innerHTML = `
           <div class="d-flex align-items-center flex-grow-1">
             <input class="form-check-input me-3 recipient-checkbox" type="checkbox" checked value="${phone}" data-name="Manual Recipient" data-type="Custom" onchange="updateRecipientCount()">
