@@ -1363,6 +1363,171 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
+     * Resolve mobile numbers and/or client codes to verified recipients
+     */
+    public function lookupRecipients(Request $request)
+    {
+        $rawQuery = trim($request->input('query', ''));
+        if (empty($rawQuery)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Please provide at least one mobile number or client code.'
+            ], 422);
+        }
+
+        // Split by commas, semicolons, newlines, or spaces
+        $tokens = preg_split('/[,;\s\n\r]+/', $rawQuery, -1, PREG_SPLIT_NO_EMPTY);
+        $found = [];
+        $notFound = [];
+        $processedPhones = [];
+
+        foreach ($tokens as $token) {
+            $tokenClean = trim($token);
+            if (empty($tokenClean)) continue;
+
+            $digitsOnly = preg_replace('/[^0-9]/', '', $tokenClean);
+
+            // Handle country code if 12 digits starting with 91
+            if (strlen($digitsOnly) === 12 && str_starts_with($digitsOnly, '91')) {
+                $digitsOnly = substr($digitsOnly, 2);
+            } elseif (strlen($digitsOnly) === 11 && str_starts_with($digitsOnly, '0')) {
+                $digitsOnly = substr($digitsOnly, 1);
+            }
+
+            // 1. If it's a 10-digit mobile number
+            if (strlen($digitsOnly) === 10) {
+                $phoneKey = '91' . $digitsOnly;
+                if (isset($processedPhones[$phoneKey])) {
+                    continue; // Skip duplicate in same search
+                }
+
+                // Check AngelClient
+                $client = AngelClient::where('mobile', $digitsOnly)
+                    ->orWhere('mobile', 'LIKE', "%{$digitsOnly}")
+                    ->first();
+
+                if (!$client) {
+                    $client = CrmClient::where('mobile', $digitsOnly)
+                        ->orWhere('mobile', 'LIKE', "%{$digitsOnly}")
+                        ->first();
+                }
+
+                if (!$client) {
+                    $lead = CrmLead::where('mobile', $digitsOnly)
+                        ->orWhere('mobile', 'LIKE', "%{$digitsOnly}")
+                        ->first();
+
+                    if ($lead) {
+                        $processedPhones[$phoneKey] = true;
+                        $found[] = [
+                            'id' => 'lead_' . $lead->id,
+                            'name' => $lead->name ?: 'Lead ' . $lead->id,
+                            'phone' => $phoneKey,
+                            'display_phone' => $lead->mobile ?: $digitsOnly,
+                            'code' => $lead->code ?? '',
+                            'type' => 'CRM Lead',
+                            'status' => $lead->status ?? 'Lead',
+                            'source' => 'database_match',
+                            'input_token' => $tokenClean,
+                        ];
+                        continue;
+                    }
+                }
+
+                $processedPhones[$phoneKey] = true;
+                if ($client) {
+                    $found[] = [
+                        'id' => 'client_' . $client->id,
+                        'name' => $client->client_name ?: ($client->name ?: ('Client ' . ($client->client_code ?? $digitsOnly))),
+                        'phone' => $phoneKey,
+                        'display_phone' => $client->mobile ?: $digitsOnly,
+                        'code' => $client->client_code ?? '',
+                        'type' => 'Angel One (' . ($client->status ?? 'Active') . ')',
+                        'status' => $client->status ?? 'Active',
+                        'source' => 'database_match',
+                        'input_token' => $tokenClean,
+                    ];
+                } else {
+                    $found[] = [
+                        'id' => 'manual_' . $digitsOnly,
+                        'name' => 'Custom Mobile (' . $digitsOnly . ')',
+                        'phone' => $phoneKey,
+                        'display_phone' => $digitsOnly,
+                        'code' => '',
+                        'type' => 'Manual Number',
+                        'status' => 'Custom',
+                        'source' => 'manual_phone',
+                        'input_token' => $tokenClean,
+                    ];
+                }
+                continue;
+            }
+
+            // 2. Otherwise treat as Client Code
+            $upperCode = strtoupper($tokenClean);
+            $clientByCode = AngelClient::whereRaw('UPPER(TRIM(client_code)) = ?', [$upperCode])->first();
+
+            if (!$clientByCode) {
+                $clientByCode = CrmClient::whereRaw('UPPER(TRIM(client_code)) = ?', [$upperCode])
+                    ->orWhereRaw('UPPER(TRIM(trading_client_code)) = ?', [$upperCode])
+                    ->first();
+            }
+
+            // Fallback partial match if not exact
+            if (!$clientByCode) {
+                $clientByCode = AngelClient::where('client_code', 'LIKE', "%{$upperCode}%")->first();
+            }
+
+            if ($clientByCode) {
+                $clientMobile = preg_replace('/[^0-9]/', '', $clientByCode->mobile ?? '');
+                if (strlen($clientMobile) === 12 && str_starts_with($clientMobile, '91')) {
+                    $clientMobile = substr($clientMobile, 2);
+                } elseif (strlen($clientMobile) === 11 && str_starts_with($clientMobile, '0')) {
+                    $clientMobile = substr($clientMobile, 1);
+                }
+
+                if (strlen($clientMobile) === 10) {
+                    $phoneKey = '91' . $clientMobile;
+                    if (isset($processedPhones[$phoneKey])) {
+                        continue;
+                    }
+                    $processedPhones[$phoneKey] = true;
+
+                    $found[] = [
+                        'id' => 'code_' . $clientByCode->id,
+                        'name' => $clientByCode->client_name ?: ($clientByCode->name ?: ('Client ' . $clientByCode->client_code)),
+                        'phone' => $phoneKey,
+                        'display_phone' => $clientByCode->mobile,
+                        'code' => $clientByCode->client_code,
+                        'type' => 'Angel One (' . ($clientByCode->status ?? 'Active') . ')',
+                        'status' => $clientByCode->status ?? 'Active',
+                        'source' => 'client_code_match',
+                        'input_token' => $tokenClean,
+                    ];
+                } else {
+                    $notFound[] = [
+                        'token' => $tokenClean,
+                        'reason' => 'Client ' . ($clientByCode->client_name ?: $clientByCode->client_code) . ' has no valid mobile number.'
+                    ];
+                }
+            } else {
+                $notFound[] = [
+                    'token' => $tokenClean,
+                    'reason' => "Client code or phone '{$tokenClean}' was not found in database."
+                ];
+            }
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'found' => $found,
+            'not_found' => $notFound,
+            'total_found' => count($found),
+            'total_not_found' => count($notFound)
+        ]);
+    }
+
+    /**
      * Send Bulk WhatsApp Broadcast via Gupshup Template API & save JSON logs
      */
     public function sendBroadcast(Request $request)
@@ -1448,6 +1613,31 @@ class CrmWhatsAppController extends Controller
             $rawPhone = preg_replace('/[^0-9]/', '', $phone);
             if (strlen($rawPhone) === 10) {
                 $rawPhone = '91' . $rawPhone;
+            } elseif (strlen($rawPhone) !== 12) {
+                // If not standard 10 or 12 digits, test if client code was supplied
+                $lookupCode = strtoupper(trim(is_string($item) ? $item : ($item['code'] ?? $phone)));
+                if (!empty($lookupCode)) {
+                    $matchedClient = AngelClient::whereRaw('UPPER(TRIM(client_code)) = ?', [$lookupCode])->first();
+                    if (!$matchedClient) {
+                        $matchedClient = CrmClient::whereRaw('UPPER(TRIM(client_code)) = ?', [$lookupCode])
+                            ->orWhereRaw('UPPER(TRIM(trading_client_code)) = ?', [$lookupCode])
+                            ->first();
+                    }
+                    if ($matchedClient && !empty($matchedClient->mobile)) {
+                        $cDigits = preg_replace('/[^0-9]/', '', $matchedClient->mobile);
+                        if (strlen($cDigits) === 10) {
+                            $rawPhone = '91' . $cDigits;
+                            if (empty($name)) {
+                                $name = $matchedClient->client_name ?: ($matchedClient->name ?? '');
+                            }
+                        } elseif (strlen($cDigits) === 12 && str_starts_with($cDigits, '91')) {
+                            $rawPhone = $cDigits;
+                            if (empty($name)) {
+                                $name = $matchedClient->client_name ?: ($matchedClient->name ?? '');
+                            }
+                        }
+                    }
+                }
             }
 
             if (strlen($rawPhone) < 10) {

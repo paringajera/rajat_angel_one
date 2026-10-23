@@ -883,25 +883,25 @@
                     </div>
                   </div>
 
-                  <!-- Add Custom / Test Number (Single or Comma-separated) -->
+                  <!-- Add Custom / Test Number or Client Code (Single or Comma-separated) -->
                   <div class="mt-2 pt-2 border-top">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                       <label class="form-label fw-semibold text-dark mb-0 fs-tiny" for="addCustomRecipientInput">
-                        <i class="ri-phone-add-line text-primary me-1"></i> Add Custom Mobile Number(s)
+                        <i class="icon-base ri ri-user-add-line text-primary me-1"></i> Add Custom Mobile Number(s) / Client Code(s)
                       </label>
                       <span id="customMobileCountBadge" class="badge bg-label-info fs-tiny" style="display: none;"></span>
                     </div>
                     <div class="d-flex gap-2">
                       <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-light text-muted fw-semibold">+91</span>
-                        <input type="text" id="addCustomRecipientInput" class="form-control" placeholder="Single: 9876543210 | Multiple: 9876543210, 9638688126...">
+                        <span class="input-group-text bg-light text-muted fw-semibold"><i class="icon-base ri ri-search-line"></i></span>
+                        <input type="text" id="addCustomRecipientInput" class="form-control" placeholder="Enter Mobile (e.g. 9876543210) or Client Code (e.g. A530505, JOJMA1298)...">
                       </div>
                       <button type="button" id="btnAddCustomRecipients" class="btn btn-sm btn-primary text-nowrap" onclick="addCustomRecipientNumber()">
-                        <i class="ri-add-line me-1"></i> Add Number(s)
+                        <i class="icon-base ri ri-add-line me-1"></i> Add Number / Code
                       </button>
                     </div>
                     <small class="text-muted fs-tiny d-block mt-1">
-                      <i class="ri-information-line text-primary me-1"></i> 10 digits each. Single number requires no comma. For multiple numbers, separate by comma (e.g. <code>9876543210, 9638688126</code>).
+                      <i class="icon-base ri ri-information-line text-primary me-1"></i> Enter 10-digit mobile number(s) or Angel One client code(s). Multiple items can be separated by comma (e.g. <code>9876543210, A530505, JOJMA1298</code>).
                     </small>
                     <div id="customRecipientFeedback" class="alert py-1 px-2 fs-tiny mt-1 mb-0" style="display: none;"></div>
                   </div>
@@ -1738,7 +1738,7 @@
 
     let isDeletingCustomMobile = false;
 
-    // Formats mobile input so every 10 digits gets a comma separator, but a single number (<=10 digits) has NO trailing comma
+    // Formats custom recipient input preserving client codes and auto-separating mobile numbers
     function formatCustomMobileDigits(rawVal) {
       if (!rawVal) return '';
 
@@ -1747,12 +1747,20 @@
       const formattedParts = [];
 
       for (let i = 0; i < rawParts.length; i++) {
-        let part = rawParts[i];
-        let digits = part.replace(/[^0-9]/g, '');
+        let part = rawParts[i].trim();
+        if (!part) continue;
 
+        // If part contains letters, it's a Client Code (e.g. A530505, JOJMA1298) -> preserve code in uppercase
+        if (/[a-zA-Z]/.test(part)) {
+          formattedParts.push(part.toUpperCase());
+          continue;
+        }
+
+        // Otherwise numeric (Mobile Number)
+        let digits = part.replace(/[^0-9]/g, '');
         if (!digits) continue;
 
-        // If part starts with 91 and has 12 digits (e.g. pasted 919876543210), strip 91
+        // If part starts with 91 and has 12 digits, strip 91
         if (digits.length === 12 && digits.startsWith('91')) {
           digits = digits.substring(2);
         }
@@ -1770,7 +1778,7 @@
 
       let result = formattedParts.join(', ');
 
-      // If user explicitly typed a comma at the end, preserve it so they can type the next number smoothly
+      // If user explicitly typed a comma at the end, preserve it so they can type the next item smoothly
       if (rawVal.trim().endsWith(',') && formattedParts.length > 0 && !result.endsWith(', ')) {
         result += ', ';
       }
@@ -1814,28 +1822,45 @@
         return;
       }
 
-      const rawParts = val.split(',').map(s => s.replace(/[^0-9]/g, '')).filter(Boolean);
-      const completeNums = rawParts.filter(d => d.length === 10);
-      const totalParts = rawParts.length;
+      const parts = val.split(',').map(s => s.trim()).filter(Boolean);
+      const total = parts.length;
+
+      if (total === 0) {
+        badge.style.display = 'none';
+        return;
+      }
 
       badge.style.display = 'inline-block';
-      if (totalParts === 0) {
-        badge.style.display = 'none';
-      } else if (totalParts === 1) {
-        if (rawParts[0].length === 10) {
+      let codesCount = 0;
+      let phonesCount = 0;
+
+      parts.forEach(p => {
+        if (/[a-zA-Z]/.test(p)) {
+          codesCount++;
+        } else if (p.replace(/[^0-9]/g, '').length === 10) {
+          phonesCount++;
+        }
+      });
+
+      if (total === 1) {
+        if (codesCount === 1) {
+          badge.className = 'badge bg-label-info fs-tiny';
+          badge.innerHTML = '<i class="ri-user-line me-1"></i>Client Code: ' + escapeHtml(parts[0].toUpperCase());
+        } else if (phonesCount === 1) {
           badge.className = 'badge bg-label-success fs-tiny';
           badge.innerHTML = '<i class="ri-check-line me-1"></i>1 Complete Number (10 Digits)';
         } else {
           badge.className = 'badge bg-label-secondary fs-tiny';
-          badge.textContent = `${rawParts[0].length}/10 digits`;
+          badge.textContent = parts[0].length + ' chars entered';
         }
       } else {
-        if (completeNums.length === totalParts) {
+        const readyCount = codesCount + phonesCount;
+        if (readyCount === total) {
           badge.className = 'badge bg-label-success fs-tiny';
-          badge.innerHTML = `<i class="ri-check-line me-1"></i>${completeNums.length} Complete Numbers`;
+          badge.innerHTML = '<i class="ri-check-line me-1"></i>' + total + ' items ready to add';
         } else {
           badge.className = 'badge bg-label-primary fs-tiny';
-          badge.textContent = `${completeNums.length} of ${totalParts} Complete (${totalParts} entered)`;
+          badge.textContent = readyCount + ' of ' + total + ' valid (' + total + ' entered)';
         }
       }
     }
@@ -1869,112 +1894,152 @@
       });
     }
 
+    // Look up and add recipients by mobile number or client code via AJAX
     function addCustomRecipientNumber() {
       const input = document.getElementById('addCustomRecipientInput');
       const feedback = document.getElementById('customRecipientFeedback');
-      if (!input) return;
+      const addBtn = document.getElementById('btnAddCustomRecipients');
+      if (!input) return Promise.resolve(null);
 
       const rawVal = input.value.trim();
       if (!rawVal) {
         if (feedback) {
           feedback.className = 'alert alert-warning py-1 px-2 fs-tiny mt-1 mb-0';
-          feedback.innerHTML = '<i class="ri-alert-line me-1"></i> Please enter at least one 10-digit mobile number.';
+          feedback.innerHTML = '<i class="ri-alert-line me-1"></i> Please enter at least one mobile number or client code.';
           feedback.style.display = 'block';
-        } else {
-          alert('Please enter at least one 10-digit mobile number.');
         }
-        return;
+        return Promise.resolve(null);
       }
 
-      // Split by comma, semicolon, space, or newline
-      const tokens = rawVal.split(/[,;\s\n\r]+/).filter(Boolean);
-      const container = document.getElementById('recipientsListContainer');
-
-      // Clear empty state if present
-      const emptyState = container.querySelector('.text-muted, .text-center');
-      if (emptyState && container.querySelectorAll('.recipient-row').length === 0) {
-        container.innerHTML = '';
+      if (addBtn) {
+        addBtn.disabled = true;
+        addBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span> Searching...';
       }
 
-      let addedNumbers = [];
-      let alreadySelected = [];
-      let invalidNumbers = [];
-
-      tokens.forEach(token => {
-        let digits = token.replace(/[^0-9]/g, '');
-
-        // If 12 digits starting with 91, strip country code
-        if (digits.length === 12 && digits.startsWith('91')) {
-          digits = digits.substring(2);
+      return fetch("{{ route('crm.whatsapp.broadcast.lookup') }}", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "X-CSRF-TOKEN": "{{ csrf_token() }}",
+          "X-Requested-With": "XMLHttpRequest"
+        },
+        body: JSON.stringify({ query: rawVal })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (addBtn) {
+          addBtn.disabled = false;
+          addBtn.innerHTML = '<i class="ri-add-line me-1"></i> Add Number / Code';
         }
-        // If 11 digits starting with 0, strip leading 0
-        if (digits.length === 11 && digits.startsWith('0')) {
-          digits = digits.substring(1);
-        }
 
-        // Validate 10-digit mobile number
-        if (digits.length !== 10) {
-          invalidNumbers.push(token);
+        if (data.status !== 'success') {
+          if (feedback) {
+            feedback.className = 'alert alert-danger py-1 px-2 fs-tiny mt-1 mb-0';
+            feedback.innerHTML = '<i class="ri-error-warning-fill me-1"></i> ' + (data.message || 'Lookup failed.');
+            feedback.style.display = 'block';
+          }
           return;
         }
 
-        const phone = '91' + digits;
-        const existing = container.querySelector(`input[value="${phone}"]`);
-        if (existing) {
-          existing.checked = true;
-          alreadySelected.push(digits);
-          return;
+        const container = document.getElementById('recipientsListContainer');
+        const emptyState = container.querySelector('.text-muted, .text-center');
+        if (emptyState && container.querySelectorAll('.recipient-row').length === 0) {
+          container.innerHTML = '';
         }
 
-        const item = document.createElement('label');
-        item.className = 'list-group-item list-group-item-action d-flex align-items-center justify-content-between py-2 px-3 recipient-row bg-label-success cursor-pointer';
-        item.setAttribute('data-search', `custom added number +91${digits} 91${digits} ${digits}`.toLowerCase());
-        item.innerHTML = `
-          <div class="d-flex align-items-center flex-grow-1">
-            <input class="form-check-input me-3 recipient-checkbox" type="checkbox" checked value="${phone}" data-name="Manual Recipient" data-type="Custom" onchange="updateRecipientCount()">
-            <div>
-              <div class="d-flex align-items-center gap-2">
-                <span class="fw-semibold text-dark">Custom Added Number</span>
-                <span class="badge bg-success fs-tiny">Manual</span>
-              </div>
-              <div class="mt-1">
-                <code class="text-success fw-bold">+91 ${digits}</code>
+        const foundList = data.found || [];
+        const notFoundList = data.not_found || [];
+
+        let addedCount = 0;
+        let alreadySelected = [];
+        let addedNames = [];
+
+        foundList.forEach(item => {
+          const phoneWith91 = item.phone;
+          const raw10 = phoneWith91.replace(/^91/, '');
+          const existing = container.querySelector(`input[value="${phoneWith91}"]`);
+
+          if (existing) {
+            existing.checked = true;
+            alreadySelected.push(item.name || raw10);
+            return;
+          }
+
+          const label = document.createElement('label');
+          label.className = 'list-group-item list-group-item-action d-flex align-items-center justify-content-between py-2 px-3 recipient-row bg-label-primary cursor-pointer border-primary-subtle';
+          const searchMeta = `${item.name} +${phoneWith91} ${phoneWith91} ${raw10} ${item.code || ''}`.toLowerCase();
+          label.setAttribute('data-search', searchMeta);
+
+          const isClientMatch = item.source === 'client_code_match' || (item.code && item.code.length > 0);
+
+          label.innerHTML = `
+            <div class="d-flex align-items-center flex-grow-1">
+              <input class="form-check-input me-3 recipient-checkbox" type="checkbox" checked value="${phoneWith91}" data-name="${escapeHtml(item.name)}" data-type="${escapeHtml(item.type)}" onchange="updateRecipientCount()">
+              <div>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="fw-bold text-dark">${escapeHtml(item.name)}</span>
+                  ${item.code ? `<span class="badge bg-primary fs-tiny font-monospace">Code: ${escapeHtml(item.code)}</span>` : ''}
+                  <span class="badge bg-label-info fs-tiny">${escapeHtml(item.type)}</span>
+                </div>
+                <div class="mt-1 d-flex align-items-center gap-2">
+                  <code class="text-primary fw-bold">+91 ${raw10}</code>
+                  <span class="badge bg-success-subtle text-success fs-tiny">&bull; ${escapeHtml(item.status || 'Active')}</span>
+                </div>
               </div>
             </div>
-          </div>
-          <button type="button" class="btn btn-sm btn-icon btn-text-danger p-0 ms-2" onclick="event.preventDefault(); event.stopPropagation(); this.closest('label').remove(); updateRecipientCount();" title="Remove this number">
-            <i class="ri-delete-bin-line fs-small"></i>
-          </button>
-        `;
-        container.prepend(item);
-        addedNumbers.push(digits);
-      });
+            <button type="button" class="btn btn-sm btn-icon btn-text-danger p-0 ms-2" onclick="event.preventDefault(); event.stopPropagation(); this.closest('label').remove(); updateRecipientCount();" title="Remove this recipient">
+              <i class="icon-base ri ri-delete-bin-line fs-small"></i>
+            </button>
+          `;
 
-      // Clear input and badge
-      input.value = '';
-      updateCustomMobileBadge('');
-      updateRecipientCount();
+          container.prepend(label);
+          addedCount++;
+          addedNames.push(item.name + (item.code ? ` (${item.code})` : ''));
+        });
 
-      // Show feedback
-      if (feedback) {
-        if (addedNumbers.length > 0 && invalidNumbers.length === 0) {
-          feedback.className = 'alert alert-success py-1 px-2 fs-tiny mt-1 mb-0';
-          feedback.innerHTML = `<i class="ri-checkbox-circle-fill me-1"></i> Successfully added <strong>${addedNumbers.length}</strong> number(s): ${addedNumbers.map(n => '+91 ' + n).join(', ')}`;
-        } else if (addedNumbers.length > 0 && invalidNumbers.length > 0) {
-          feedback.className = 'alert alert-warning py-1 px-2 fs-tiny mt-1 mb-0';
-          feedback.innerHTML = `<i class="ri-alert-fill me-1"></i> Added <strong>${addedNumbers.length}</strong> number(s). Skipped invalid: <code>${invalidNumbers.join(', ')}</code> (must be 10 digits).`;
-        } else if (alreadySelected.length > 0 && invalidNumbers.length === 0) {
-          feedback.className = 'alert alert-info py-1 px-2 fs-tiny mt-1 mb-0';
-          feedback.innerHTML = `<i class="ri-information-line me-1"></i> ${alreadySelected.length} number(s) were already in the list (selected).`;
-        } else {
-          feedback.className = 'alert alert-danger py-1 px-2 fs-tiny mt-1 mb-0';
-          feedback.innerHTML = `<i class="ri-error-warning-line me-1"></i> Invalid number(s): <code>${invalidNumbers.join(', ')}</code>. Please enter valid 10-digit mobile numbers.`;
+        // Clear input box and update counts
+        input.value = '';
+        updateCustomMobileBadge('');
+        updateRecipientCount();
+
+        // Feedback message
+        if (feedback) {
+          let fbHtml = '';
+          if (addedCount > 0) {
+            fbHtml += `<div class="text-success fw-semibold"><i class="ri-checkbox-circle-fill me-1"></i> Successfully added <strong>${addedCount}</strong> recipient(s): ${escapeHtml(addedNames.join(', '))}</div>`;
+          }
+          if (alreadySelected.length > 0) {
+            fbHtml += `<div class="text-info fs-tiny mt-1"><i class="ri-information-line me-1"></i> ${alreadySelected.length} already in list & selected: ${escapeHtml(alreadySelected.join(', '))}</div>`;
+          }
+          if (notFoundList.length > 0) {
+            const notFoundTokens = notFoundList.map(nf => nf.token || nf).join(', ');
+            fbHtml += `<div class="text-danger fs-tiny mt-1"><i class="ri-error-warning-line me-1"></i> Not found: <code>${escapeHtml(notFoundTokens)}</code>. Verify client code or 10-digit mobile number.</div>`;
+          }
+
+          feedback.className = 'alert ' + (addedCount > 0 ? 'alert-success' : 'alert-danger') + ' py-1 px-2 fs-tiny mt-1 mb-0';
+          feedback.innerHTML = fbHtml;
+          feedback.style.display = 'block';
+
+          setTimeout(() => {
+            feedback.style.display = 'none';
+          }, 7000);
         }
-        feedback.style.display = 'block';
-        setTimeout(() => {
-          feedback.style.display = 'none';
-        }, 5000);
-      }
+        return data;
+      })
+      .catch(err => {
+        if (addBtn) {
+          addBtn.disabled = false;
+          addBtn.innerHTML = '<i class="ri-add-line me-1"></i> Add Number / Code';
+        }
+        console.error('Lookup recipients error:', err);
+        if (feedback) {
+          feedback.className = 'alert alert-danger py-1 px-2 fs-tiny mt-1 mb-0';
+          feedback.innerHTML = '<i class="ri-error-warning-fill me-1"></i> Network error while looking up recipient. Please try again.';
+          feedback.style.display = 'block';
+        }
+        return null;
+      });
     }
 
     function onBroadcastTemplateChange(templateId) {
@@ -2072,11 +2137,11 @@
       }
     }
 
-    function sendBroadcast() {
-      // Auto-add any numbers typed in custom input box before validating and sending
+    async function sendBroadcast() {
+      // Auto-add any numbers or client codes typed in custom input box before validating and sending
       const customMobileIn = document.getElementById('addCustomRecipientInput');
-      if (customMobileIn && customMobileIn.value.trim().length >= 10) {
-        addCustomRecipientNumber();
+      if (customMobileIn && customMobileIn.value.trim().length >= 2) {
+        await addCustomRecipientNumber();
       }
 
       const gupshupTemplateId = document.getElementById('broadcastGupshupTemplateId').value.trim();

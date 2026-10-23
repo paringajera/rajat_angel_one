@@ -313,6 +313,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/whatsapp/send', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendMessage'])->name('whatsapp.send');
         Route::post('/whatsapp/template/send', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendTemplateMessage'])->name('whatsapp.send_template');
         Route::get('/whatsapp/broadcast/recipients', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getBroadcastRecipients'])->name('whatsapp.broadcast.recipients');
+        Route::post('/whatsapp/broadcast/lookup-recipients', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'lookupRecipients'])->name('whatsapp.broadcast.lookup');
         Route::post('/whatsapp/broadcast', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'sendBroadcast'])->name('whatsapp.broadcast');
 
         // Gupshup WhatsApp Template Manager Module
