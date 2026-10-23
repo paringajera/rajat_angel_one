@@ -491,12 +491,14 @@
                   <h6 class="dropdown-header">Matsya Financial Templates</h6>
                 </li>
                 @foreach($templates as $tmpl)
-                  <li>
-                    <a class="dropdown-item cursor-pointer" onclick="setSelectedTemplate('{{ $tmpl['id'] }}', '{{ addslashes($tmpl['title']) }}', `{{ addslashes($tmpl['text']) }}`, '{{ addslashes($tmpl['media_url'] ?? '') }}', '{{ $tmpl['type'] ?? 'TEXT' }}')">
-                      <strong>{{ $tmpl['title'] }}</strong>
-                      <small class="d-block text-muted">{{ $tmpl['category'] }} @if(!empty($tmpl['media_url']))<span class="badge bg-label-success ms-1 fs-tiny"><i class="ri-image-line"></i> Media</span>@endif</small>
-                    </a>
-                  </li>
+                  @if(strtoupper($tmpl['status'] ?? '') === 'APPROVED')
+                    <li>
+                      <a class="dropdown-item cursor-pointer" onclick="setSelectedTemplate('{{ $tmpl['id'] }}', '{{ addslashes($tmpl['title']) }}', `{{ addslashes($tmpl['text']) }}`, '{{ addslashes($tmpl['media_url'] ?? '') }}', '{{ $tmpl['type'] ?? 'TEXT' }}')">
+                        <strong>{{ $tmpl['title'] }}</strong>
+                        <small class="d-block text-muted">{{ $tmpl['category'] }} @if(!empty($tmpl['media_url']))<span class="badge bg-label-success ms-1 fs-tiny"><i class="ri-image-line"></i> Media</span>@endif</small>
+                      </a>
+                    </li>
+                  @endif
                 @endforeach
               </ul>
             </div>
@@ -553,15 +555,17 @@
               <i class="icon-base ri ri-file-list-3-line icon-22px text-info"></i>
             </button>
             <ul class="dropdown-menu shadow" style="min-width: 280px;">
-              <li class="dropdown-header fw-bold text-uppercase fs-tiny">Gupshup WhatsApp Templates</li>
+              <li class="dropdown-header fw-bold text-uppercase fs-tiny">Gupshup WhatsApp Templates (Approved)</li>
               @foreach($templates as $t)
-                <li>
-                  <a class="dropdown-item py-2" href="javascript:;"
-                    onclick="setSelectedTemplate('{{ $t['id'] }}', '{{ addslashes($t['title']) }}', `{{ addslashes($t['text']) }}`, '{{ addslashes($t['media_url'] ?? '') }}', '{{ $t['type'] ?? 'TEXT' }}')">
-                    <div class="fw-semibold text-truncate" style="max-width: 250px;">{{ $t['title'] }}</div>
-                    <small class="text-muted d-block fs-tiny">{{ $t['category'] }} @if(!empty($t['media_url']))<span class="badge bg-label-success ms-1 fs-tiny"><i class="ri-image-line"></i> Media</span>@endif</small>
-                  </a>
-                </li>
+                @if(strtoupper($t['status'] ?? '') === 'APPROVED')
+                  <li>
+                    <a class="dropdown-item py-2" href="javascript:;"
+                      onclick="setSelectedTemplate('{{ $t['id'] }}', '{{ addslashes($t['title']) }}', `{{ addslashes($t['text']) }}`, '{{ addslashes($t['media_url'] ?? '') }}', '{{ $t['type'] ?? 'TEXT' }}')">
+                      <div class="fw-semibold text-truncate" style="max-width: 250px;">{{ $t['title'] }}</div>
+                      <small class="text-muted d-block fs-tiny">{{ $t['category'] }} @if(!empty($t['media_url']))<span class="badge bg-label-success ms-1 fs-tiny"><i class="ri-image-line"></i> Media</span>@endif</small>
+                    </a>
+                  </li>
+                @endif
               @endforeach
               <li>
                 <hr class="dropdown-divider">
@@ -710,7 +714,9 @@
               <select class="form-select" onchange="loadDirectTemplate(this.value)">
                 <option value="">Select Pre-approved Template or type custom text...</option>
                 @foreach($templates as $t)
-                  <option value="{{ $t['id'] }}">{{ $t['title'] }}</option>
+                  @if(strtoupper($t['status'] ?? '') === 'APPROVED')
+                    <option value="{{ $t['id'] }}">{{ $t['title'] }}</option>
+                  @endif
                 @endforeach
               </select>
             </div>
@@ -828,9 +834,11 @@
                 <select class="form-select" id="broadcastTemplateSelect" onchange="onBroadcastTemplateChange(this.value)" required>
                   <option value="">-- Select Pre-Approved Template --</option>
                   @foreach($templates as $t)
-                    <option value="{{ $t['id'] }}">
-                      {{ $t['title'] }} [{{ $t['category'] ?? 'UTILITY' }}]
-                    </option>
+                    @if(strtoupper($t['status'] ?? '') === 'APPROVED')
+                      <option value="{{ $t['id'] }}">
+                        {{ $t['title'] }} [{{ $t['category'] ?? 'UTILITY' }}]
+                      </option>
+                    @endif
                   @endforeach
                 </select>
                 <small class="text-muted fs-tiny">Only approved Meta/Gupshup templates are dispatched</small>
@@ -2482,13 +2490,15 @@
           loading.style.display = 'none';
           container.style.display = 'flex';
 
-          allLoadedTemplates = data.templates || @json($templates);
+          const rawList = data.templates || @json($templates);
+          allLoadedTemplates = (rawList || []).filter(t => (t.status || '').toUpperCase() === 'APPROVED');
           renderTemplatesGrid(allLoadedTemplates);
         })
         .catch(err => {
           loading.style.display = 'none';
           container.style.display = 'flex';
-          allLoadedTemplates = @json($templates);
+          const rawFallback = @json($templates);
+          allLoadedTemplates = (rawFallback || []).filter(t => (t.status || '').toUpperCase() === 'APPROVED');
           renderTemplatesGrid(allLoadedTemplates);
         });
     }

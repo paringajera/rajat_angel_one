@@ -37,65 +37,66 @@ class CrmWhatsAppController extends Controller
 
         $unreadTotal = $conversations->where('is_unread', true)->count();
 
-        // WhatsApp templates tailored for Matsya Financial Services
-        $templates = [
-            [
-                'id' => 'demat_opening',
-                'title' => '🚀 Angel Broking Free Demat Account Opening',
-                'category' => 'Account Opening',
-                'text' => "Hello {name}, greetings from Matsya Financial Services!\n\nOpen your free Demat & Trading account with Angel Broking in just 5 mins.\n✨ Zero Account Opening Fee\n✨ Zero AMC for 1st Year\n✨ Flat ₹20 per trade for Intraday & F&O\n\nClick here to start: https://angelbroking.com/open-demat?ref=MATSYA\n\nNeed assistance? Reply YES or call us."
-            ],
-            [
-                'id' => 'kyc_reminder',
-                'title' => '📋 KYC Verification & Document Upload Needed',
-                'category' => 'KYC & Compliance',
-                'text' => "Dear {name}, your KYC verification for Demat Account ({client_code}) requires your PAN Card and Aadhaar XML document.\n\nPlease upload your documents securely here: https://matsyafinancial.com/kyc/upload\n\nFor help, contact your Relationship Manager."
-            ],
-            [
-                'id' => 'margin_call',
-                'title' => '⚠️ Margin Payment Alert / Top-up Required',
-                'category' => 'Trading Alerts',
-                'text' => "Alert for Client {client_code} ({name}): Your trading account shortfall requires an immediate margin top-up of ₹{amount} to maintain open positions.\n\nPlease transfer funds via UPI/Netbanking immediately."
-            ],
-            [
-                'id' => 'aum_report',
-                'title' => '📊 Monthly Portfolio & AUM Performance Report',
-                'category' => 'Portfolio & Reports',
-                'text' => "Dear {name}, your monthly Portfolio Performance Report for your Angel Broking account is ready.\n\nTotal Portfolio Value: ₹{aum}\n\nDownload full statement PDF: https://matsyafinancial.com/reports/statement"
-            ],
-            [
-                'id' => 'sip_confirmation',
-                'title' => '✅ Mutual Fund SIP Auto-Debit Confirmation',
-                'category' => 'Investments',
-                'text' => "Dear {name}, your Mutual Fund SIP of ₹{amount} has been successfully processed for this month. Thank you for investing with Matsya Financial Services!"
-            ]
-        ];
-
-        // Merge templates from local database including image/media templates
+        // Fetch exclusively Meta/Gupshup approved templates with valid Gupshup Template ID
         try {
-            $dbTemplates = \App\Models\Crm\WhatsAppTemplate::whereIn('status', ['APPROVED', 'PENDING'])->get()->map(function($tpl) {
-                return [
-                    'id' => $tpl->gupshup_template_id ?: ('tpl_' . $tpl->id),
-                    'db_id' => $tpl->id,
-                    'gupshup_id' => $tpl->gupshup_template_id,
-                    'template_name' => $tpl->template_name,
-                    'title' => (!empty($tpl->media_url) ? "🖼️ " : "💬 ") . $tpl->template_name . " (" . strtoupper($tpl->status) . ")",
-                    'status' => strtoupper($tpl->status),
-                    'category' => $tpl->category ?: 'UTILITY',
-                    'text' => $tpl->body ?: $tpl->template_name,
-                    'media_url' => $tpl->media_url,
-                    'type' => $tpl->template_type ?: 'TEXT',
-                    'variables' => $tpl->variable_list,
-                    'header' => $tpl->header,
-                    'footer' => $tpl->footer,
-                    'buttons' => $tpl->buttons,
-                ];
-            })->toArray();
-
-            // Put DB templates first so approved templates are prioritized
-            $templates = array_merge($dbTemplates, $templates);
+            $templates = \App\Models\Crm\WhatsAppTemplate::whereRaw('UPPER(status) = ?', ['APPROVED'])
+                ->whereNotNull('gupshup_template_id')
+                ->where('gupshup_template_id', '!=', '')
+                ->orderBy('created_at', 'desc')
+                ->get()
+                ->map(function($tpl) {
+                    return [
+                        'id' => $tpl->gupshup_template_id,
+                        'db_id' => $tpl->id,
+                        'gupshup_id' => $tpl->gupshup_template_id,
+                        'template_name' => $tpl->template_name,
+                        'title' => (!empty($tpl->media_url) ? "🖼️ " : "💬 ") . $tpl->template_name . " (APPROVED)",
+                        'status' => 'APPROVED',
+                        'category' => $tpl->category ?: 'UTILITY',
+                        'text' => $tpl->body ?: $tpl->template_name,
+                        'media_url' => $tpl->media_url,
+                        'type' => $tpl->template_type ?: 'TEXT',
+                        'variables' => $tpl->variable_list,
+                        'header' => $tpl->header,
+                        'footer' => $tpl->footer,
+                        'buttons' => $tpl->buttons,
+                    ];
+                })->toArray();
         } catch (\Exception $e) {
-            // DB fallback
+            $templates = [];
+        }
+
+        // If local database has no approved templates yet, sync from Gupshup API
+        if (empty($templates)) {
+            try {
+                $service = app(\App\Services\Gupshup\WhatsAppTemplateService::class);
+                $service->syncTemplates();
+                $templates = \App\Models\Crm\WhatsAppTemplate::whereRaw('UPPER(status) = ?', ['APPROVED'])
+                    ->whereNotNull('gupshup_template_id')
+                    ->where('gupshup_template_id', '!=', '')
+                    ->orderBy('created_at', 'desc')
+                    ->get()
+                    ->map(function($tpl) {
+                        return [
+                            'id' => $tpl->gupshup_template_id,
+                            'db_id' => $tpl->id,
+                            'gupshup_id' => $tpl->gupshup_template_id,
+                            'template_name' => $tpl->template_name,
+                            'title' => (!empty($tpl->media_url) ? "🖼️ " : "💬 ") . $tpl->template_name . " (APPROVED)",
+                            'status' => 'APPROVED',
+                            'category' => $tpl->category ?: 'UTILITY',
+                            'text' => $tpl->body ?: $tpl->template_name,
+                            'media_url' => $tpl->media_url,
+                            'type' => $tpl->template_type ?: 'TEXT',
+                            'variables' => $tpl->variable_list,
+                            'header' => $tpl->header,
+                            'footer' => $tpl->footer,
+                            'buttons' => $tpl->buttons,
+                        ];
+                    })->toArray();
+            } catch (\Exception $ex) {
+                // Ignore sync fallback
+            }
         }
 
         $gupshupConfig = [
@@ -1383,6 +1384,13 @@ class CrmWhatsAppController extends Controller
             ->orWhere('template_name', $templateInput)
             ->first();
 
+        if ($dbTemplate && strtoupper($dbTemplate->status) !== 'APPROVED') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'The selected template is not approved by Meta/Gupshup. Status: ' . $dbTemplate->status
+            ], 422);
+        }
+
         $gupshupId = $dbTemplate ? $dbTemplate->gupshup_template_id : $templateInput;
 
         // Process base parameters
@@ -1686,22 +1694,29 @@ class CrmWhatsAppController extends Controller
                 }
             }
 
+            // Filter: Exclusively return APPROVED templates
+            $approvedTemplates = $formattedTemplates->filter(function ($t) {
+                return strtoupper($t['status'] ?? '') === 'APPROVED';
+            });
+
             return response()->json([
                 'status' => 'success',
                 'app_id' => $appId,
-                'templates' => $formattedTemplates->values()->toArray(),
+                'templates' => $approvedTemplates->values()->toArray(),
             ]);
 
         } catch (\Exception $e) {
             Log::error('Gupshup Templates Exception: ' . $e->getMessage());
 
-            $fallback = $localTemplates->map(function ($lt) {
+            $fallback = $localTemplates->filter(function ($lt) {
+                return strtoupper($lt->status ?? '') === 'APPROVED';
+            })->map(function ($lt) {
                 return [
                     'id' => $lt->gupshup_template_id ?: ('tpl_' . $lt->id),
                     'elementName' => $lt->template_name,
                     'title' => 'Template: ' . $lt->template_name,
                     'category' => $lt->category ?? 'UTILITY',
-                    'status' => $lt->status ?? 'APPROVED',
+                    'status' => 'APPROVED',
                     'language' => $lt->language_code ?? 'en',
                     'text' => $lt->body ?? '',
                     'template_type' => strtoupper($lt->template_type ?? 'TEXT'),
