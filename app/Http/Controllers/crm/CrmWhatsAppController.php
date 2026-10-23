@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use App\Models\Crm\CrmClient;
 use App\Models\Crm\CrmLead;
 use App\Models\Crm\CrmWhatsAppLog;
+use App\Models\Angel\AngelClient;
 
 class CrmWhatsAppController extends Controller
 {
@@ -1144,20 +1145,79 @@ class CrmWhatsAppController extends Controller
      */
     public function getBroadcastRecipients(Request $request)
     {
-        $audience = $request->input('audience', 'all_clients');
+        $audience = $request->input('audience', 'all_active_clients');
         $recipients = [];
 
-        if ($audience === 'all_clients') {
-            $clients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->get();
+        if ($audience === 'all_active_clients') {
+            // Fetch all Active Angel One Demat clients (1,121 clients)
+            $clients = AngelClient::where('status', 'Active')
+                ->whereNotNull('mobile')
+                ->where('mobile', '!=', '')
+                ->select('id', 'client_code', 'client_name', 'mobile', 'status')
+                ->orderBy('client_name')
+                ->get();
+
             foreach ($clients as $c) {
                 $raw = preg_replace('/[^0-9]/', '', $c->mobile);
                 if (strlen($raw) === 10) $raw = '91' . $raw;
+                elseif (strlen($raw) === 12 && str_starts_with($raw, '91')) { /* already with 91 */ }
+                else continue;
+
                 $recipients[] = [
-                    'id' => 'client_' . $c->id,
-                    'name' => $c->name,
+                    'id' => 'angel_' . $c->id,
+                    'name' => $c->client_name ?: ('Client ' . $c->client_code),
                     'phone' => $raw,
                     'display_phone' => $c->mobile,
-                    'type' => 'Client',
+                    'type' => 'Angel One (Active)',
+                    'code' => $c->client_code,
+                    'status' => $c->status ?? 'Active',
+                ];
+            }
+        } elseif ($audience === 'all_clients') {
+            // Fetch ALL Angel One Demat clients including Inactive (1,275 clients)
+            $clients = AngelClient::whereNotNull('mobile')
+                ->where('mobile', '!=', '')
+                ->select('id', 'client_code', 'client_name', 'mobile', 'status')
+                ->orderBy('client_name')
+                ->get();
+
+            foreach ($clients as $c) {
+                $raw = preg_replace('/[^0-9]/', '', $c->mobile);
+                if (strlen($raw) === 10) $raw = '91' . $raw;
+                elseif (strlen($raw) === 12 && str_starts_with($raw, '91')) { /* already with 91 */ }
+                else continue;
+
+                $recipients[] = [
+                    'id' => 'angel_' . $c->id,
+                    'name' => $c->client_name ?: ('Client ' . $c->client_code),
+                    'phone' => $raw,
+                    'display_phone' => $c->mobile,
+                    'type' => 'Angel One Client',
+                    'code' => $c->client_code,
+                    'status' => $c->status ?? 'Active',
+                ];
+            }
+        } elseif ($audience === 'high_aum') {
+            // Fetch Angel One clients with Total AUM >= ₹5 Lakhs (102 clients)
+            $clients = AngelClient::whereRaw('(COALESCE(equity_aum, 0) + COALESCE(mf_aum, 0)) >= 500000')
+                ->whereNotNull('mobile')
+                ->where('mobile', '!=', '')
+                ->select('id', 'client_code', 'client_name', 'mobile', 'status', 'equity_aum', 'mf_aum')
+                ->orderByDesc('equity_aum')
+                ->get();
+
+            foreach ($clients as $c) {
+                $raw = preg_replace('/[^0-9]/', '', $c->mobile);
+                if (strlen($raw) === 10) $raw = '91' . $raw;
+                elseif (strlen($raw) === 12 && str_starts_with($raw, '91')) { /* already with 91 */ }
+                else continue;
+
+                $recipients[] = [
+                    'id' => 'angel_' . $c->id,
+                    'name' => $c->client_name ?: ('Client ' . $c->client_code),
+                    'phone' => $raw,
+                    'display_phone' => $c->mobile,
+                    'type' => 'High AUM Client',
                     'code' => $c->client_code,
                     'status' => $c->status ?? 'Active',
                 ];
@@ -1167,6 +1227,9 @@ class CrmWhatsAppController extends Controller
             foreach ($leads as $l) {
                 $raw = preg_replace('/[^0-9]/', '', $l->mobile);
                 if (strlen($raw) === 10) $raw = '91' . $raw;
+                elseif (strlen($raw) === 12 && str_starts_with($raw, '91')) { /* already with 91 */ }
+                else continue;
+
                 $recipients[] = [
                     'id' => 'lead_' . $l->id,
                     'name' => $l->name,
@@ -1177,55 +1240,25 @@ class CrmWhatsAppController extends Controller
                     'status' => $l->status ?? 'New',
                 ];
             }
-        } elseif ($audience === 'pending_kyc') {
-            $clients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')
-                ->where(function($q) {
-                    $q->whereNull('kyc_status')
-                      ->orWhere('kyc_status', '!=', 'Verified');
-                })->get();
-            foreach ($clients as $c) {
-                $raw = preg_replace('/[^0-9]/', '', $c->mobile);
-                if (strlen($raw) === 10) $raw = '91' . $raw;
-                $recipients[] = [
-                    'id' => 'client_' . $c->id,
-                    'name' => $c->name,
-                    'phone' => $raw,
-                    'display_phone' => $c->mobile,
-                    'type' => 'Client (Pending KYC)',
-                    'code' => $c->client_code,
-                    'status' => $c->status ?? 'Active',
-                ];
-            }
-        } elseif ($audience === 'high_aum') {
-            $clients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')
-                ->where('total_aum', '>=', 500000)->get();
-            if ($clients->isEmpty()) {
-                $clients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->get();
-            }
-            foreach ($clients as $c) {
-                $raw = preg_replace('/[^0-9]/', '', $c->mobile);
-                if (strlen($raw) === 10) $raw = '91' . $raw;
-                $recipients[] = [
-                    'id' => 'client_' . $c->id,
-                    'name' => $c->name,
-                    'phone' => $raw,
-                    'display_phone' => $c->mobile,
-                    'type' => 'High AUM Client',
-                    'code' => $c->client_code,
-                    'status' => $c->status ?? 'Active',
-                ];
-            }
         } elseif ($audience === 'all_contacts') {
-            $clients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->get();
+            // All Angel One Clients + All Leads
+            $clients = AngelClient::whereNotNull('mobile')
+                ->where('mobile', '!=', '')
+                ->select('id', 'client_code', 'client_name', 'mobile', 'status')
+                ->orderBy('client_name')
+                ->get();
             foreach ($clients as $c) {
                 $raw = preg_replace('/[^0-9]/', '', $c->mobile);
                 if (strlen($raw) === 10) $raw = '91' . $raw;
+                elseif (strlen($raw) === 12 && str_starts_with($raw, '91')) { /* already with 91 */ }
+                else continue;
+
                 $recipients[] = [
-                    'id' => 'client_' . $c->id,
-                    'name' => $c->name,
+                    'id' => 'angel_' . $c->id,
+                    'name' => $c->client_name ?: ('Client ' . $c->client_code),
                     'phone' => $raw,
                     'display_phone' => $c->mobile,
-                    'type' => 'Client',
+                    'type' => 'Angel One Client',
                     'code' => $c->client_code,
                     'status' => $c->status ?? 'Active',
                 ];
@@ -1234,6 +1267,9 @@ class CrmWhatsAppController extends Controller
             foreach ($leads as $l) {
                 $raw = preg_replace('/[^0-9]/', '', $l->mobile);
                 if (strlen($raw) === 10) $raw = '91' . $raw;
+                elseif (strlen($raw) === 12 && str_starts_with($raw, '91')) { /* already with 91 */ }
+                else continue;
+
                 $recipients[] = [
                     'id' => 'lead_' . $l->id,
                     'name' => $l->name,
@@ -1305,23 +1341,28 @@ class CrmWhatsAppController extends Controller
 
         // If no explicit recipients provided, fallback to audience query
         if (empty($rawRecipients)) {
-            $audience = $request->input('audience', 'all_clients');
-            if ($audience === 'leads') {
+            $audience = $request->input('audience', 'all_active_clients');
+            if ($audience === 'all_active_clients') {
+                $rawRecipients = AngelClient::where('status', 'Active')->whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
+            } elseif ($audience === 'leads') {
                 $rawRecipients = CrmLead::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
+            } elseif ($audience === 'high_aum') {
+                $rawRecipients = AngelClient::whereRaw('(COALESCE(equity_aum, 0) + COALESCE(mf_aum, 0)) >= 500000')->whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
             } elseif ($audience === 'all_contacts') {
-                $cMobiles = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
+                $cMobiles = AngelClient::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
                 $lMobiles = CrmLead::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
                 $rawRecipients = array_merge($cMobiles, $lMobiles);
             } elseif ($audience === 'custom_only') {
                 $rawRecipients = [];
             } else {
-                $rawRecipients = CrmClient::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
+                $rawRecipients = AngelClient::whereNotNull('mobile')->where('mobile', '!=', '')->pluck('mobile')->toArray();
             }
         }
 
         $sentCount = 0;
         $failedCount = 0;
         $results = [];
+        $processedMobiles = [];
 
         foreach ($rawRecipients as $item) {
             $phone = is_array($item) ? ($item['phone'] ?? ($item['mobile'] ?? '')) : (is_string($item) ? $item : '');
@@ -1331,6 +1372,16 @@ class CrmWhatsAppController extends Controller
             if (strlen($rawPhone) === 10) {
                 $rawPhone = '91' . $rawPhone;
             }
+
+            if (strlen($rawPhone) < 10) {
+                continue;
+            }
+
+            // Prevent duplicate broadcast sends to identical mobile number in same batch
+            if (isset($processedMobiles[$rawPhone])) {
+                continue;
+            }
+            $processedMobiles[$rawPhone] = true;
 
             if (strlen($rawPhone) < 10) {
                 continue;

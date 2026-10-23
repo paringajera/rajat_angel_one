@@ -799,11 +799,11 @@
                   <i class="ri-group-line me-1 text-primary"></i> Target Audience <span class="text-danger">*</span>
                 </label>
                 <select class="form-select" id="broadcastAudienceSelect" onchange="loadAudienceRecipients(this.value)">
-                  <option value="all_clients" selected>All Active Demat Clients</option>
+                  <option value="all_active_clients" selected>All Active Demat Clients (1,121)</option>
+                  <option value="all_clients">All Angel One Clients (1,275)</option>
+                  <option value="high_aum">High AUM Clients (> ₹5 Lakhs - 102)</option>
                   <option value="leads">All Active Leads</option>
                   <option value="all_contacts">All Contacts (Clients & Leads)</option>
-                  <option value="pending_kyc">Clients Pending KYC</option>
-                  <option value="high_aum">High AUM Clients (> ₹5 Lakhs)</option>
                   <option value="custom_only">Custom Numbers Only (Manual Add)</option>
                 </select>
                 <small class="text-muted fs-tiny">Select audience to dynamically view & select phone numbers</small>
@@ -1582,26 +1582,32 @@
         return;
       }
 
-      container.innerHTML = '';
-      recipients.forEach(r => {
-        const item = document.createElement('label');
-        item.className = 'list-group-item list-group-item-action d-flex align-items-center py-2 px-3 recipient-row cursor-pointer';
-        item.innerHTML = `
-          <input class="form-check-input me-3 recipient-checkbox" type="checkbox" checked value="${r.phone}" data-name="${r.name || ''}" data-type="${r.type || ''}" onchange="updateRecipientCount()">
-          <div class="flex-grow-1">
-            <div class="d-flex align-items-center justify-content-between">
-              <span class="fw-semibold text-dark">${r.name || 'Unnamed'}</span>
-              <span class="badge ${r.type && r.type.includes('Client') ? 'bg-label-primary' : 'bg-label-info'} fs-tiny">${r.type || 'Contact'}</span>
-            </div>
-            <div class="d-flex align-items-center justify-content-between mt-1">
-              <code class="text-primary fw-bold">+${r.phone}</code>
-              <small class="text-muted fs-tiny">${r.code ? 'ID: ' + r.code : ''} ${r.status ? '&bull; ' + r.status : ''}</small>
-            </div>
-          </div>
-        `;
-        container.appendChild(item);
-      });
+      const rowsHtml = recipients.map(r => {
+        const safeName = (r.name || 'Unnamed').replace(/"/g, '&quot;');
+        const safePhone = r.phone || '';
+        const safeType = r.type || 'Client';
+        const safeCode = r.code ? `Code: ${r.code}` : '';
+        const safeStatus = r.status ? `&bull; ${r.status}` : '';
+        const isClient = safeType.includes('Client') || safeType.includes('Angel');
 
+        return `
+          <label class="list-group-item list-group-item-action d-flex align-items-center py-2 px-3 recipient-row cursor-pointer">
+            <input class="form-check-input me-3 recipient-checkbox" type="checkbox" checked value="${safePhone}" data-name="${safeName}" data-type="${safeType}" onchange="updateRecipientCount()">
+            <div class="flex-grow-1">
+              <div class="d-flex align-items-center justify-content-between">
+                <span class="fw-semibold text-dark">${safeName}</span>
+                <span class="badge ${isClient ? 'bg-label-primary' : 'bg-label-info'} fs-tiny">${safeType}</span>
+              </div>
+              <div class="d-flex align-items-center justify-content-between mt-1">
+                <code class="text-primary fw-bold">+${safePhone}</code>
+                <small class="text-muted fs-tiny">${safeCode} ${safeStatus}</small>
+              </div>
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      container.innerHTML = rowsHtml;
       updateRecipientCount();
     }
 
