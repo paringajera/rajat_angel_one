@@ -1336,11 +1336,16 @@
       // Instantly mark clicked chat item as ACTIVE and READ in sidebar UI
       const cleanPhone = (phone || '').replace(/[^0-9]/g, '');
       const last10 = cleanPhone.length >= 10 ? cleanPhone.slice(-10) : cleanPhone;
+      let wasItemUnread = false;
+
       document.querySelectorAll('.wa-chat-item').forEach(item => {
         item.classList.remove('active');
         const searchVal = item.getAttribute('data-search') || '';
         if (cleanPhone && (searchVal.includes(cleanPhone) || (last10 && searchVal.includes(last10)))) {
           item.classList.add('active');
+          if (item.getAttribute('data-unread') === '1') {
+            wasItemUnread = true;
+          }
           item.setAttribute('data-unread', '0');
           const badge = item.querySelector('.badge.bg-danger');
           if (badge) {
@@ -1348,7 +1353,11 @@
           }
         }
       });
-      updateUnreadFilterCount();
+
+      // Only decrement unread total if this chat was actually unread
+      if (wasItemUnread) {
+        updateUnreadFilterCount();
+      }
 
       // Slide to chat screen on mobile screens
       const container = document.querySelector('.wa-container');
@@ -1365,11 +1374,20 @@
       loadChatMessagesFromDb(phone);
     }
 
-    function updateUnreadFilterCount() {
-      const unreadCount = document.querySelectorAll('.wa-chat-item[data-unread="1"]').length;
+    function updateUnreadFilterCount(newTotal) {
       const filterBtn = document.querySelector('.btn-filter[data-filter="unread"]');
-      if (filterBtn) {
-        filterBtn.innerText = `Unread (${unreadCount})`;
+      if (!filterBtn) return;
+
+      if (typeof newTotal === 'number') {
+        filterBtn.innerText = `Unread (${newTotal})`;
+        return;
+      }
+
+      const match = filterBtn.innerText.match(/\((\d+)\)/);
+      if (match) {
+        const currentCount = parseInt(match[1], 10);
+        const newCount = Math.max(0, currentCount - 1);
+        filterBtn.innerText = `Unread (${newCount})`;
       }
     }
 

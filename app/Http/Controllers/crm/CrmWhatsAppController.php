@@ -20,8 +20,12 @@ class CrmWhatsAppController extends Controller
         // Conversations are loaded asynchronously via AJAX in pages of 50
         $conversations = collect([]);
         $unreadTotal = CrmWhatsAppLog::whereNotIn('mobile_number', ['UNKNOWN', 'ERROR'])
-            ->where(function ($query) {
-                $query->where('is_read', 0)->orWhereNull('is_read');
+            ->where('is_read', 0)
+            ->where(function ($w) {
+                $w->where('request', 'not like', '%"direction":"broadcast"%')
+                  ->where('request', 'not like', '%"direction":"sent"%')
+                  ->where('request', 'not like', '%"direction":"test_send"%')
+                  ->where('request', 'not like', '%message-event%');
             })
             ->distinct('mobile_number')
             ->count('mobile_number');
@@ -121,9 +125,13 @@ class CrmWhatsAppController extends Controller
 
         // Unread filter
         if ($filter === 'unread') {
-            $logsBaseQuery->where(function ($w) {
-                $w->where('is_read', 0)->orWhereNull('is_read');
-            });
+            $logsBaseQuery->where('is_read', 0)
+                ->where(function ($w) {
+                    $w->where('request', 'not like', '%"direction":"broadcast"%')
+                      ->where('request', 'not like', '%"direction":"sent"%')
+                      ->where('request', 'not like', '%"direction":"test_send"%')
+                      ->where('request', 'not like', '%message-event%');
+                });
         }
 
         $uniqueMatched = [];
@@ -211,8 +219,12 @@ class CrmWhatsAppController extends Controller
 
         // Total unread count in DB
         $unreadTotal = CrmWhatsAppLog::whereNotIn('mobile_number', ['UNKNOWN', 'ERROR'])
-            ->where(function ($query) {
-                $query->where('is_read', 0)->orWhereNull('is_read');
+            ->where('is_read', 0)
+            ->where(function ($w) {
+                $w->where('request', 'not like', '%"direction":"broadcast"%')
+                  ->where('request', 'not like', '%"direction":"sent"%')
+                  ->where('request', 'not like', '%"direction":"test_send"%')
+                  ->where('request', 'not like', '%message-event%');
             })
             ->distinct('mobile_number')
             ->count('mobile_number');
@@ -1074,6 +1086,8 @@ class CrmWhatsAppController extends Controller
                 'request' => $requestPayload,
                 'responce_send' => $responseData,
                 'whatsapp_msg_template_id' => $templateId,
+                'is_read' => 1,
+                'read_at' => now(),
             ]);
 
             return response()->json([
@@ -1104,6 +1118,8 @@ class CrmWhatsAppController extends Controller
                 'request' => $requestPayload,
                 'responce_send' => $fallbackResponse,
                 'whatsapp_msg_template_id' => $templateId,
+                'is_read' => 1,
+                'read_at' => now(),
             ]);
 
             return response()->json([
@@ -1190,6 +1206,8 @@ class CrmWhatsAppController extends Controller
                 'request' => $requestPayload,
                 'responce_send' => $responseData,
                 'whatsapp_msg_template_id' => $request->input('template_id', null),
+                'is_read' => 1,
+                'read_at' => now(),
             ]);
 
             return response()->json([
@@ -1217,6 +1235,8 @@ class CrmWhatsAppController extends Controller
                 'request' => $requestPayload,
                 'responce_send' => $fallbackResponse,
                 'whatsapp_msg_template_id' => $request->input('template_id', null),
+                'is_read' => 1,
+                'read_at' => now(),
             ]);
 
             return response()->json([
@@ -1757,6 +1777,8 @@ class CrmWhatsAppController extends Controller
                     'request' => $requestPayload,
                     'responce_send' => $respData,
                     'whatsapp_msg_template_id' => $gupshupId,
+                    'is_read' => 1,
+                    'read_at' => now(),
                 ]);
             } catch (\Exception $logEx) {
                 Log::warning('Broadcast log error: ' . $logEx->getMessage());
@@ -2016,11 +2038,14 @@ class CrmWhatsAppController extends Controller
                 ?? $request->input('payload.type')
                 ?? ($rawPayload['type'] ?? 'webhook');
 
+            $isIncoming = $this->isIncomingPayload($rawPayload);
+
             $log = CrmWhatsAppLog::create([
                 'mobile_number' => $mobileNumber,
                 'request' => $rawJson,
                 'responce_send' => '',
                 'whatsapp_msg_template_id' => (string) $templateId,
+                'is_read' => $isIncoming ? 0 : 1,
             ]);
 
             Log::info("WhatsApp Webhook Log Created ID #{$log->id} for Mobile {$mobileNumber} (Type: {$eventType})");
@@ -2085,6 +2110,8 @@ class CrmWhatsAppController extends Controller
                     'request' => ['raw_body' => $request->getContent(), 'error' => $e->getMessage()],
                     'responce_send' => $errorResponse,
                     'whatsapp_msg_template_id' => 'error_log',
+                    'is_read' => 1,
+                    'read_at' => now(),
                 ]);
             } catch (\Exception $dbEx) {
                 Log::error('WhatsApp Webhook DB Fallback Exception: ' . $dbEx->getMessage());
@@ -2163,6 +2190,8 @@ class CrmWhatsAppController extends Controller
                 'request' => $requestPayload,
                 'responce_send' => $responseData,
                 'whatsapp_msg_template_id' => $templateTag,
+                'is_read' => 1,
+                'read_at' => now(),
             ]);
 
             Log::info("WhatsApp Auto-Reply sent successfully to {$rawPhone} for keyword '{$triggerKeyword}', Log ID #{$logRecord->id}");
