@@ -398,56 +398,16 @@
           </div>
         </div>
 
-        <!-- Contact List (Purely from crm_whatsapp_logs table) -->
+        <!-- Contact List (Loaded in pages of 50 via AJAX with infinite scrolling) -->
         <div class="wa-chat-list" id="waChatList">
-          @forelse($conversations ?? [] as $index => $conv)
-            @php
-              $isFirst = ($index === 0);
-            @endphp
-            <div class="wa-chat-item {{ $isFirst ? 'active' : '' }} d-flex align-items-center justify-content-between"
-              data-type="{{ $conv->type_filter }}" data-unread="{{ $conv->is_unread ? '1' : '0' }}"
-              data-search="{{ strtolower($conv->name . ' ' . $conv->mobile . ' ' . $conv->raw_mobile . ' ' . $conv->code . ' ' . $conv->last_msg_snippet) }}"
-              onclick="selectChat('{{ $conv->code }}', '{{ addslashes($conv->name) }}', '{{ $conv->code }}', '{{ $conv->mobile }}', '{{ strtolower($conv->type) }}', '{{ $conv->kyc }}', '{{ $conv->aum }}')">
-              <div class="d-flex align-items-center gap-3 overflow-hidden" style="min-width: 0;">
-                <div class="avatar avatar-md flex-shrink-0">
-                  <span
-                    class="avatar-initial rounded-circle {{ $conv->badge_class }} font-weight-bold">{{ $conv->initials }}</span>
-                </div>
-                <div class="overflow-hidden" style="min-width: 0;">
-                  <div class="d-flex align-items-center gap-2 mb-1">
-                    <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">{{ $conv->name }}</h6>
-                    @if(!in_array(strtolower($conv->type), ['whatsapp', 'contact']))
-                      <span class="badge {{ $conv->badge_class }} fs-tiny flex-shrink-0">{{ $conv->type }}</span>
-                    @endif
-                  </div>
-                  @if($conv->is_custom_name)
-                    <small class="text-muted d-block font-monospace mb-1"
-                      style="font-size: 0.78rem;">{{ $conv->mobile }}</small>
-                  @endif
-                  <p class="mb-0 text-truncate text-muted small">{{ $conv->last_msg_snippet }}</p>
-                </div>
-              </div>
-              <div class="text-end flex-shrink-0 ms-2">
-                <small class="text-muted d-block mb-1"
-                  style="font-size: 0.72rem;">{{ $conv->last_msg_time ?: 'Just now' }}</small>
-                @if($conv->is_unread)
-                  <span class="badge bg-danger rounded-pill">1</span>
-                @else
-                  <i class="icon-base ri ri-check-double-line text-primary icon-16px"></i>
-                @endif
-              </div>
-            </div>
-          @empty
-            <div class="text-center p-4 text-muted">
-              <i class="ri-chat-delete-line icon-32px text-secondary d-block mb-2"></i>
-              <p class="mb-1 fw-semibold">No message logs in database</p>
-              <small class="d-block mb-3 text-muted">Send a direct message to create an entry in
-                <code></code>.</small>
-              <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#modalDirectMsg">
-                <i class="ri-send-plane-fill me-1"></i> Send First WhatsApp Message
-              </button>
-            </div>
-          @endforelse
+          <div id="waChatListLoader" class="text-center py-5 text-muted">
+            <div class="spinner-border spinner-border-sm text-primary mb-2" role="status" style="width: 1.5rem; height: 1.5rem;"></div>
+            <div class="small fw-semibold">Loading conversations...</div>
+          </div>
+          <div id="waChatScrollLoader" class="text-center py-3 text-muted w-100" style="display: none;">
+            <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+            <small class="fw-semibold">Loading next 50 conversations...</small>
+          </div>
         </div>
       </div>
 
@@ -1307,32 +1267,19 @@
 
 @section('page-script')
   <script>
-    @if(isset($conversations) && count($conversations) > 0)
-      let activeContact = {
-        code: '{{ addslashes($conversations[0]->code) }}',
-        name: '{{ addslashes($conversations[0]->name) }}',
-        phone: '{{ addslashes($conversations[0]->mobile) }}',
-        type: '{{ strtolower($conversations[0]->type) }}',
-        kyc: '{{ addslashes($conversations[0]->kyc) }}',
-        aum: '{{ addslashes($conversations[0]->aum) }}'
-      };
-    @else
-      let activeContact = {
-        code: 'WA-0000',
-        name: 'No Chat Selected',
-        phone: '',
-        type: 'contact',
-        kyc: 'Pending',
-        aum: 'N/A'
-      };
-    @endif
+    let activeContact = {
+      code: 'WA-0000',
+      name: 'No Chat Selected',
+      phone: '',
+      type: 'contact',
+      kyc: 'Pending',
+      aum: 'N/A'
+    };
 
     document.addEventListener('DOMContentLoaded', function () {
-      // Initial load of chat timeline from crm_whatsapp_logs table
-      if (activeContact && activeContact.phone) {
-        updateHeaderAndDetails(activeContact);
-        loadChatMessagesFromDb(activeContact.phone);
-      }
+      initChatListInfiniteScroll();
+      // Load top 50 conversations via AJAX on page load
+      loadConversations(1, false);
     });
 
     function updateHeaderAndDetails(contact) {
@@ -2511,9 +2458,29 @@
       handleSendMsgText(`Dear ${activeContact.name}, this is a gentle reminder regarding your Demat Account KYC verification & margin status.`);
     }
 
-    // Tab Filters & Database AJAX Search
+    // ========================================================
+    // AJAX WhatsApp Chat List: Top 50, Infinite Scroll & Search
+    // ========================================================
+    let chatPage = 1;
+    let isLoadingChats = false;
+    let hasMoreChats = true;
     let activeTabFilter = 'all';
-    let searchTimer = null;
+    let currentSearchQuery = '';
+    let searchDebounceTimer = null;
+
+    function initChatListInfiniteScroll() {
+      const chatList = document.getElementById('waChatList');
+      if (!chatList) return;
+
+      chatList.addEventListener('scroll', function () {
+        // When user scrolls near bottom (approaching 50th item)
+        if (this.scrollTop + this.clientHeight >= this.scrollHeight - 120) {
+          if (!isLoadingChats && hasMoreChats) {
+            loadConversations(chatPage + 1, true);
+          }
+        }
+      });
+    }
 
     function setConversationFilter(filter, el) {
       activeTabFilter = filter || 'all';
@@ -2526,7 +2493,9 @@
         const target = document.querySelector(`.btn-filter[data-filter="${activeTabFilter}"]`);
         if (target) target.classList.add('active');
       }
-      applyContactFilters();
+      chatPage = 1;
+      hasMoreChats = true;
+      loadConversations(1, false);
     }
 
     document.querySelectorAll('.btn-filter').forEach(btn => {
@@ -2537,159 +2506,217 @@
 
     document.getElementById('waSearchInput').addEventListener('input', function () {
       const query = this.value.trim();
-      applyContactFilters();
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => {
-        if (query.length >= 2) {
-          fetchDbSearch(query);
-        } else if (query.length === 0) {
-          applyContactFilters();
-        }
+      currentSearchQuery = query;
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = setTimeout(() => {
+        chatPage = 1;
+        hasMoreChats = true;
+        loadConversations(1, false);
       }, 350);
     });
 
-    function fetchDbSearch(query) {
-      const chatList = document.getElementById('waChatList');
-      chatList.innerHTML = `
-                            <div class="text-center p-4 text-muted">
-                              <div class="spinner-border spinner-border-sm text-success me-2" role="status"></div>
-                              Searching database...
-                            </div>
-                          `;
+    function loadConversations(page = 1, isAppend = false) {
+      if (isLoadingChats) return;
+      isLoadingChats = true;
 
-      fetch("{{ route('crm.whatsapp.search') }}?q=" + encodeURIComponent(query))
+      const chatList = document.getElementById('waChatList');
+      if (!chatList) {
+        isLoadingChats = false;
+        return;
+      }
+
+      const scrollLoader = document.getElementById('waChatScrollLoader');
+
+      if (isAppend) {
+        if (scrollLoader) scrollLoader.style.display = 'block';
+      } else {
+        chatPage = 1;
+        chatList.innerHTML = `
+          <div id="waChatListLoader" class="text-center py-5 text-muted">
+            <div class="spinner-border spinner-border-sm text-primary mb-2" role="status" style="width: 1.5rem; height: 1.5rem;"></div>
+            <div class="small fw-semibold">Loading conversations...</div>
+          </div>
+          <div id="waChatScrollLoader" class="text-center py-3 text-muted w-100" style="display: none;">
+            <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+            <small class="fw-semibold">Loading next 50 conversations...</small>
+          </div>
+        `;
+      }
+
+      const params = new URLSearchParams({
+        page: page,
+        limit: 50,
+        filter: activeTabFilter,
+        q: currentSearchQuery
+      });
+
+      fetch("{{ route('crm.whatsapp.conversations') }}?" + params.toString())
         .then(res => res.json())
         .then(data => {
-          chatList.innerHTML = '';
+          isLoadingChats = false;
+          const currentScrollLoader = document.getElementById('waChatScrollLoader');
+          if (currentScrollLoader) currentScrollLoader.style.display = 'none';
 
-          if (!data.conversations || data.conversations.length === 0) {
-            chatList.innerHTML = `
-                                  <div class="text-center p-4 text-muted">
-                                    <i class="ri-user-search-line icon-32px text-secondary d-block mb-2"></i>
-                                    <p class="mb-1 fw-semibold">No results found in database</p>
-                                    <small class="text-muted">No records matched "${escapeHtml(query)}"</small>
-                                  </div>
-                                `;
+          if (data.status !== 'success') {
+            if (!isAppend) {
+              chatList.innerHTML = `
+                <div class="text-center p-4 text-danger">
+                  <i class="ri-error-warning-line icon-32px d-block mb-2"></i>
+                  <p class="mb-1 fw-semibold">Failed to load conversations</p>
+                  <small class="text-muted">Please refresh the page or try again.</small>
+                </div>
+              `;
+            }
             return;
           }
 
+          chatPage = data.page;
+          hasMoreChats = Boolean(data.has_more);
+
+          // Update unread count in Tab button
+          const unreadBtn = document.querySelector('.btn-filter[data-filter="unread"]');
+          if (unreadBtn) {
+            unreadBtn.innerText = `Unread (${data.unread_total || 0})`;
+          }
+
+          const convs = data.conversations || [];
+
+          if (!isAppend) {
+            const initialLoader = document.getElementById('waChatListLoader');
+            if (initialLoader) initialLoader.remove();
+
+            if (convs.length === 0) {
+              let emptyMsg = 'No message logs in database';
+              let emptySub = 'Send a direct message to create an entry.';
+              let emptyIcon = 'ri-chat-delete-line';
+
+              if (currentSearchQuery) {
+                emptyMsg = `No results found for "${escapeHtml(currentSearchQuery)}"`;
+                emptySub = 'Try searching by a different name, phone number or client code.';
+                emptyIcon = 'ri-user-search-line';
+              } else if (activeTabFilter === 'unread') {
+                emptyMsg = 'No Unread Conversations';
+                emptySub = 'All received WhatsApp messages have been read.';
+                emptyIcon = 'ri-mail-check-line';
+              } else if (activeTabFilter === 'client') {
+                emptyMsg = 'No Client Conversations';
+                emptySub = 'No WhatsApp chats matched registered clients.';
+                emptyIcon = 'ri-user-shared-line';
+              } else if (activeTabFilter === 'lead') {
+                emptyMsg = 'No Lead Conversations';
+                emptySub = 'No WhatsApp chats matched leads or enquiries.';
+                emptyIcon = 'ri-user-follow-line';
+              }
+
+              chatList.innerHTML = `
+                <div class="text-center p-4 text-muted">
+                  <i class="${emptyIcon} icon-32px text-secondary d-block mb-2"></i>
+                  <p class="mb-1 fw-semibold text-dark">${emptyMsg}</p>
+                  <small class="d-block mb-3 text-muted">${emptySub}</small>
+                  ${!currentSearchQuery && activeTabFilter === 'all' ? `
+                    <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#modalDirectMsg">
+                      <i class="ri-send-plane-fill me-1"></i> Send First WhatsApp Message
+                    </button>
+                  ` : ''}
+                </div>
+              `;
+              return;
+            }
+          }
+
+          // Active clean phone for highlighting
           const activeCleanPhone = (activeContact && activeContact.phone) ? activeContact.phone.replace(/[^0-9]/g, '') : '';
           const activeLast10 = activeCleanPhone.length >= 10 ? activeCleanPhone.slice(-10) : activeCleanPhone;
 
-          data.conversations.forEach((conv, index) => {
-            const item = document.createElement('div');
+          const fragment = document.createDocumentFragment();
+
+          convs.forEach((conv, index) => {
             const convCleanPhone = (conv.mobile || conv.raw_mobile || '').replace(/[^0-9]/g, '');
-            const isActive = activeCleanPhone ? (convCleanPhone.includes(activeCleanPhone) || (activeLast10 && convCleanPhone.includes(activeLast10))) : (index === 0);
-            item.className = `wa-chat-item ${isActive ? 'active' : ''} d-flex align-items-center justify-content-between`;
-            item.setAttribute('data-type', conv.type_filter || 'lead');
-            item.setAttribute('data-unread', conv.is_unread ? '1' : '0');
-            item.setAttribute('data-search', (conv.name + ' ' + conv.mobile + ' ' + conv.raw_mobile + ' ' + conv.code + ' ' + conv.last_msg_snippet).toLowerCase());
+            const isSelected = activeCleanPhone
+              ? (convCleanPhone.includes(activeCleanPhone) || (activeLast10 && convCleanPhone.includes(activeLast10)))
+              : (!isAppend && index === 0);
 
-            item.onclick = function () {
-              selectChat(conv.code, conv.name, conv.code, conv.mobile, conv.type_filter, conv.kyc, conv.aum);
-            };
-
-            const checkOrBadge = conv.is_unread ? `<span class="badge bg-danger rounded-pill">1</span>` : `<i class="icon-base ri ri-check-double-line text-primary icon-16px"></i>`;
-            const customSub = conv.is_custom_name ? `<small class="text-muted d-block font-monospace mb-1" style="font-size: 0.78rem;">${escapeHtml(conv.mobile)}</small>` : '';
-            const typeBadgeHtml = (conv.type && !['whatsapp', 'contact'].includes(conv.type.toLowerCase())) ? `<span class="badge ${conv.badge_class} fs-tiny flex-shrink-0">${escapeHtml(conv.type)}</span>` : '';
-
-            item.innerHTML = `
-                                  <div class="d-flex align-items-center gap-3 overflow-hidden" style="min-width: 0;">
-                                    <div class="avatar avatar-md flex-shrink-0">
-                                      <span class="avatar-initial rounded-circle ${conv.badge_class} font-weight-bold">${escapeHtml(conv.initials)}</span>
-                                    </div>
-                                    <div class="overflow-hidden" style="min-width: 0;">
-                                      <div class="d-flex align-items-center gap-2 mb-1">
-                                        <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">${escapeHtml(conv.name)}</h6>
-                                        ${typeBadgeHtml}
-                                      </div>
-                                      ${customSub}
-                                      <p class="mb-0 text-truncate text-muted small">${escapeHtml(conv.last_msg_snippet)}</p>
-                                    </div>
-                                  </div>
-                                  <div class="text-end flex-shrink-0 ms-2">
-                                    <small class="text-muted d-block mb-1" style="font-size: 0.72rem;">${escapeHtml(conv.last_msg_time || 'Just now')}</small>
-                                    ${checkOrBadge}
-                                  </div>
-                                `;
-
-            chatList.appendChild(item);
+            const item = createConversationElement(conv, isSelected);
+            fragment.appendChild(item);
           });
 
-          applyContactFilters();
+          const currentLoader = document.getElementById('waChatScrollLoader');
+          if (currentLoader) {
+            chatList.insertBefore(fragment, currentLoader);
+          } else {
+            chatList.appendChild(fragment);
+          }
+
+          // If first load and no contact selected yet, auto-select first conversation
+          if (!isAppend && (!activeContact || !activeContact.phone) && convs.length > 0) {
+            const first = convs[0];
+            selectChat(first.code, first.name, first.code, first.mobile, first.type_filter || (first.type || 'contact').toLowerCase(), first.kyc, first.aum);
+          }
         })
         .catch(err => {
-          console.error('Search error:', err);
+          isLoadingChats = false;
+          console.error('Error loading conversations:', err);
+          const currentScrollLoader = document.getElementById('waChatScrollLoader');
+          if (currentScrollLoader) currentScrollLoader.style.display = 'none';
         });
     }
 
-    function applyContactFilters() {
-      const searchInput = document.getElementById('waSearchInput');
-      const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
-      const qClean = query.replace(/[^a-z0-9]/g, '');
-      const chatList = document.getElementById('waChatList');
-      if (!chatList) return;
+    function createConversationElement(conv, isSelected) {
+      const item = document.createElement('div');
+      const rawMobile = conv.raw_mobile || (conv.mobile || '').replace(/[^0-9]/g, '');
+      const cleanPhone = (conv.mobile || '').replace(/[^0-9]/g, '');
+      const last10 = cleanPhone.length >= 10 ? cleanPhone.slice(-10) : cleanPhone;
 
-      const items = chatList.querySelectorAll('.wa-chat-item');
-      let visibleCount = 0;
+      item.className = `wa-chat-item ${isSelected ? 'active' : ''} d-flex align-items-center justify-content-between`;
+      item.setAttribute('data-type', conv.type_filter || 'lead');
+      item.setAttribute('data-unread', conv.is_unread ? '1' : '0');
+      item.setAttribute('data-phone', last10);
+      item.setAttribute('data-search', (conv.name + ' ' + conv.mobile + ' ' + rawMobile + ' ' + conv.code + ' ' + (conv.last_msg_snippet || '')).toLowerCase());
 
-      items.forEach(item => {
-        const type = (item.getAttribute('data-type') || '').toLowerCase().trim();
-        const isUnread = (item.getAttribute('data-unread') === '1');
-        const searchData = (item.getAttribute('data-search') || item.innerText).toLowerCase();
-        const searchClean = searchData.replace(/[^a-z0-9]/g, '');
+      const safeName = escapeHtml(conv.name);
+      const safeCode = escapeHtml(conv.code);
+      const safeMobile = escapeHtml(conv.mobile);
+      const safeType = escapeHtml(conv.type_filter || (conv.type || 'contact').toLowerCase());
+      const safeKyc = escapeHtml(conv.kyc || 'Pending');
+      const safeAum = escapeHtml(conv.aum || 'N/A');
 
-        let passTab = true;
-        if (activeTabFilter === 'client') {
-          passTab = (type === 'client' || type === 'angel' || type.includes('client') || type.includes('angel'));
-        } else if (activeTabFilter === 'lead') {
-          passTab = (type === 'lead' || type === 'whatsapp' || !type.includes('client'));
-        } else if (activeTabFilter === 'unread') {
-          passTab = isUnread;
-        }
+      item.onclick = function () {
+        selectChat(conv.code, conv.name, conv.code, conv.mobile, conv.type_filter || (conv.type || 'contact').toLowerCase(), conv.kyc, conv.aum);
+      };
 
-        const passQuery = !query || searchData.includes(query) || (qClean.length > 0 && searchClean.includes(qClean));
+      const typeBadge = (conv.type && !['whatsapp', 'contact'].includes(conv.type.toLowerCase()))
+        ? `<span class="badge ${conv.badge_class || 'bg-label-primary'} fs-tiny flex-shrink-0">${escapeHtml(conv.type)}</span>`
+        : '';
 
-        if (passTab && passQuery) {
-          item.classList.remove('d-none');
-          item.classList.add('d-flex');
-          item.style.removeProperty('display');
-          visibleCount++;
-        } else {
-          item.classList.remove('d-flex');
-          item.classList.add('d-none');
-          item.style.setProperty('display', 'none', 'important');
-        }
-      });
+      const customSub = conv.is_custom_name
+        ? `<small class="text-muted d-block font-monospace mb-1" style="font-size: 0.78rem;">${safeMobile}</small>`
+        : '';
 
-      // Show/update empty filter state notice if 0 matches
-      let emptyFilterNotice = document.getElementById('waEmptyFilterNotice');
-      if (visibleCount === 0 && items.length > 0) {
-        if (!emptyFilterNotice) {
-          emptyFilterNotice = document.createElement('div');
-          emptyFilterNotice.id = 'waEmptyFilterNotice';
-          emptyFilterNotice.className = 'text-center p-4 text-muted';
-          chatList.appendChild(emptyFilterNotice);
-        }
-        emptyFilterNotice.classList.remove('d-none');
-        emptyFilterNotice.style.removeProperty('display');
+      const checkOrBadge = conv.is_unread
+        ? `<span class="badge bg-danger rounded-pill">1</span>`
+        : `<i class="icon-base ri ri-check-double-line text-primary icon-16px"></i>`;
 
-        let tabLabel = 'Conversations';
-        if (activeTabFilter === 'client') tabLabel = 'Client Conversations';
-        else if (activeTabFilter === 'lead') tabLabel = 'Lead Conversations';
-        else if (activeTabFilter === 'unread') tabLabel = 'Unread Conversations';
-
-        emptyFilterNotice.innerHTML = `
-          <div class="py-3">
-            <i class="ri-chat-search-line fs-2 text-secondary d-block mb-2"></i>
-            <p class="mb-1 fw-semibold text-dark">No ${tabLabel} Found</p>
-            <small class="text-muted d-block">${query ? `No records matching "${escapeHtml(query)}"` : `There are no ${tabLabel.toLowerCase()} in this list right now.`}</small>
+      item.innerHTML = `
+        <div class="d-flex align-items-center gap-3 overflow-hidden" style="min-width: 0;">
+          <div class="avatar avatar-md flex-shrink-0">
+            <span class="avatar-initial rounded-circle ${conv.badge_class || 'bg-label-secondary'} font-weight-bold">${escapeHtml(conv.initials || 'WA')}</span>
           </div>
-        `;
-      } else if (emptyFilterNotice) {
-        emptyFilterNotice.classList.add('d-none');
-        emptyFilterNotice.style.setProperty('display', 'none', 'important');
-      }
+          <div class="overflow-hidden" style="min-width: 0;">
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <h6 class="mb-0 text-truncate fw-semibold" style="font-size: 0.93rem;">${safeName}</h6>
+              ${typeBadge}
+            </div>
+            ${customSub}
+            <p class="mb-0 text-truncate text-muted small">${escapeHtml(conv.last_msg_snippet || 'WhatsApp Conversation')}</p>
+          </div>
+        </div>
+        <div class="text-end flex-shrink-0 ms-2">
+          <small class="text-muted d-block mb-1" style="font-size: 0.72rem;">${escapeHtml(conv.last_msg_time || 'Just now')}</small>
+          ${checkOrBadge}
+        </div>
+      `;
+
+      return item;
     }
 
     function escapeHtml(str) {
@@ -3057,7 +3084,7 @@
     let isInitialPollDone = false;
 
     function pollGlobalConversations() {
-      fetch("{{ url('dashboard/crm/whatsapp/search') }}")
+      fetch("{{ route('crm.whatsapp.conversations') }}?page=1&limit=15")
         .then(res => res.json())
         .then(data => {
           if (data.status === 'success' && data.conversations) {

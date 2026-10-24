@@ -306,6 +306,7 @@ Route::middleware(['auth'])->group(function () {
 
         // WhatsApp Communication
         Route::get('/whatsapp', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'index'])->name('whatsapp.index');
+        Route::get('/whatsapp/conversations', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getConversationsPaginated'])->name('whatsapp.conversations');
         Route::get('/whatsapp/search', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'search'])->name('whatsapp.search');
         Route::get('/whatsapp/profile', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getGupshupProfile'])->name('whatsapp.profile');
         Route::get('/whatsapp/templates', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'getGupshupTemplates'])->name('whatsapp.templates');

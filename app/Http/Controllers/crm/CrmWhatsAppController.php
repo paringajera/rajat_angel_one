@@ -17,27 +17,14 @@ class CrmWhatsAppController extends Controller
 {
     public function index(Request $request)
     {
-        $conversations = $this->getConversationsList();
-
-        // Mark the active (first) conversation as read in DB if present
-        if ($conversations->isNotEmpty()) {
-            $firstConv = $conversations->first();
-            $firstRawPhone = preg_replace('/[^0-9]/', '', $firstConv->mobile ?? '');
-            if (!empty($firstRawPhone)) {
-                $searchPattern = strlen($firstRawPhone) >= 10 ? substr($firstRawPhone, -10) : $firstRawPhone;
-                CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
-                    ->where(function ($query) {
-                        $query->where('is_read', 0)->orWhereNull('is_read');
-                    })
-                    ->update([
-                        'is_read' => 1,
-                        'read_at' => now()
-                    ]);
-                $firstConv->is_unread = false;
-            }
-        }
-
-        $unreadTotal = $conversations->where('is_unread', true)->count();
+        // Conversations are loaded asynchronously via AJAX in pages of 50
+        $conversations = collect([]);
+        $unreadTotal = CrmWhatsAppLog::whereNotIn('mobile_number', ['UNKNOWN', 'ERROR'])
+            ->where(function ($query) {
+                $query->where('is_read', 0)->orWhereNull('is_read');
+            })
+            ->distinct('mobile_number')
+            ->count('mobile_number');
 
         // Fetch exclusively Meta/Gupshup approved templates with valid Gupshup Template ID
         try {
@@ -112,250 +99,210 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
-     * Search database across crm_whatsapp_logs, crm_clients, and crm_leads
+     * Paginated WhatsApp Conversations list loaded via AJAX
+     * Supports infinite scrolling (page=1,2,3... limit=50), AJAX search & filter tabs
      */
-    public function search(Request $request)
+    public function getConversationsPaginated(Request $request)
     {
-        $q = trim($request->input('q', ''));
-        if (empty($q)) {
+        $page = max(1, (int) $request->input('page', 1));
+        $limit = max(1, min(100, (int) $request->input('limit', 50)));
+        $filter = strtolower(trim($request->input('filter', 'all')));
+        $q = trim($request->input('q', $request->input('search', '')));
+
+        // 1. Base distinct conversations from crm_whatsapp_logs
+        $logsBaseQuery = CrmWhatsAppLog::select(
+                'mobile_number',
+                \Illuminate\Support\Facades\DB::raw('MAX(id) as max_id'),
+                \Illuminate\Support\Facades\DB::raw('MAX(created_at) as latest_created_at')
+            )
+            ->whereNotIn('mobile_number', ['UNKNOWN', 'ERROR'])
+            ->whereNotNull('mobile_number')
+            ->groupBy('mobile_number');
+
+        // Unread filter
+        if ($filter === 'unread') {
+            $logsBaseQuery->where(function ($w) {
+                $w->where('is_read', 0)->orWhereNull('is_read');
+            });
+        }
+
+        $uniqueMatched = [];
+        $hasSearch = !empty($q);
+
+        // If search query is provided
+        if ($hasSearch) {
+            $digitsOnly = preg_replace('/[^0-9]/', '', $q);
+            $namePattern = (strlen($q) < 2) ? ($q . '%') : ('%' . $q . '%');
+
+            $matchedMobiles = [];
+
+            // If digits are present, search phone numbers
+            if (!empty($digitsOnly)) {
+                $logMobiles = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $digitsOnly . '%')
+                    ->distinct()
+                    ->pluck('mobile_number')
+                    ->toArray();
+
+                $clientMobiles = CrmClient::where('mobile', 'like', '%' . $digitsOnly . '%')->pluck('mobile')->toArray();
+                $angelMobiles = AngelClient::where('mobile', 'like', '%' . $digitsOnly . '%')->pluck('mobile')->toArray();
+                $leadMobiles = CrmLead::where('mobile', 'like', '%' . $digitsOnly . '%')->pluck('mobile')->toArray();
+
+                $matchedMobiles = array_merge($matchedMobiles, $logMobiles, $clientMobiles, $angelMobiles, $leadMobiles);
+            }
+
+            // If characters are present, search name, code, pan, or message text
+            if (preg_match('/[a-zA-Z]/', $q) || strlen($q) >= 2) {
+                $textLogMobiles = CrmWhatsAppLog::where('request', 'like', $namePattern)
+                    ->distinct()
+                    ->pluck('mobile_number')
+                    ->toArray();
+
+                $crmNameMobiles = CrmClient::where('name', 'like', $namePattern)
+                    ->orWhere('client_code', 'like', $namePattern)
+                    ->orWhere('pan', 'like', $namePattern)
+                    ->pluck('mobile')
+                    ->toArray();
+
+                $angelNameMobiles = AngelClient::where('client_name', 'like', $namePattern)
+                    ->orWhere('client_code', 'like', $namePattern)
+                    ->pluck('mobile')
+                    ->toArray();
+
+                $leadNameMobiles = CrmLead::where('name', 'like', $namePattern)
+                    ->orWhere('lead_number', 'like', $namePattern)
+                    ->pluck('mobile')
+                    ->toArray();
+
+                $matchedMobiles = array_merge($matchedMobiles, $textLogMobiles, $crmNameMobiles, $angelNameMobiles, $leadNameMobiles);
+            }
+
+            $uniqueMatched = array_unique(array_filter($matchedMobiles));
+
+            // If search yielded 0 matches across all sources
+            if (empty($uniqueMatched)) {
+                return response()->json([
+                    'status' => 'success',
+                    'query' => $q,
+                    'page' => $page,
+                    'limit' => $limit,
+                    'total' => 0,
+                    'has_more' => false,
+                    'unread_total' => 0,
+                    'conversations' => []
+                ]);
+            }
+
+            // Match logs by full number or last 10 digits
+            $last10Searched = array_values(array_unique(array_filter(array_map(function($ph) {
+                $clean = preg_replace('/[^0-9]/', '', $ph);
+                return strlen($clean) >= 10 ? substr($clean, -10) : $clean;
+            }, $uniqueMatched))));
+
+            $logsBaseQuery->where(function($w) use ($uniqueMatched, $last10Searched) {
+                $w->whereIn('mobile_number', $uniqueMatched);
+                foreach ($last10Searched as $ten) {
+                    $w->orWhere('mobile_number', 'like', '%' . $ten);
+                }
+            });
+        }
+
+        // Fetch candidate distinct logs
+        $allLogCandidates = $logsBaseQuery->orderByDesc('latest_created_at')->get();
+
+        // Total unread count in DB
+        $unreadTotal = CrmWhatsAppLog::whereNotIn('mobile_number', ['UNKNOWN', 'ERROR'])
+            ->where(function ($query) {
+                $query->where('is_read', 0)->orWhereNull('is_read');
+            })
+            ->distinct('mobile_number')
+            ->count('mobile_number');
+
+        // Apply client / lead filters
+        if ($filter === 'client' || $filter === 'lead') {
+            $clientSuffixes = AngelClient::whereNotNull('mobile')->pluck('mobile')
+                ->merge(CrmClient::whereNotNull('mobile')->pluck('mobile'))
+                ->map(function($m) {
+                    $c = preg_replace('/[^0-9]/', '', $m);
+                    return strlen($c) >= 10 ? substr($c, -10) : $c;
+                })
+                ->filter()
+                ->unique()
+                ->flip()
+                ->toArray();
+
+            $allLogCandidates = $allLogCandidates->filter(function($item) use ($filter, $clientSuffixes) {
+                $clean = preg_replace('/[^0-9]/', '', $item->mobile_number);
+                $ten = strlen($clean) >= 10 ? substr($clean, -10) : $clean;
+                $isClient = isset($clientSuffixes[$ten]);
+
+                return ($filter === 'client') ? $isClient : !$isClient;
+            })->values();
+        }
+
+        // If search returned contacts that do not have logs yet, append them so user can initiate chat
+        if ($hasSearch && $page === 1) {
+            $existingClean = $allLogCandidates->map(function($c) {
+                $cl = preg_replace('/[^0-9]/', '', $c->mobile_number);
+                return strlen($cl) >= 10 ? substr($cl, -10) : $cl;
+            })->flip()->toArray();
+
+            $missingContacts = [];
+            foreach ($uniqueMatched as $ph) {
+                $cl = preg_replace('/[^0-9]/', '', $ph);
+                $ten = strlen($cl) >= 10 ? substr($cl, -10) : $cl;
+                if (!empty($ten) && !isset($existingClean[$ten])) {
+                    $existingClean[$ten] = true;
+                    $missingContacts[] = (object) [
+                        'mobile_number' => $ph,
+                        'max_id' => null,
+                        'latest_created_at' => null
+                    ];
+                }
+            }
+            if (!empty($missingContacts)) {
+                $allLogCandidates = $allLogCandidates->concat($missingContacts);
+            }
+        }
+
+        $total = $allLogCandidates->count();
+        $offset = ($page - 1) * $limit;
+        $slice = $allLogCandidates->slice($offset, $limit)->values();
+        $hasMore = ($offset + $limit) < $total;
+
+        if ($slice->isEmpty()) {
             return response()->json([
                 'status' => 'success',
-                'conversations' => $this->getConversationsList()
+                'query' => $q,
+                'page' => $page,
+                'limit' => $limit,
+                'total' => $total,
+                'has_more' => false,
+                'unread_total' => $unreadTotal,
+                'conversations' => []
             ]);
         }
 
-        $cleanQuery = preg_replace('/[^a-zA-Z0-9]/', '', $q);
-        $digitsOnly = preg_replace('/[^0-9]/', '', $q);
-
-        $namePattern = (strlen($q) < 2) ? ($q . '%') : ('%' . $q . '%');
-
-        $logMobiles = [];
-        $clientMobiles = [];
-        $angelMobiles = [];
-        $leadMobiles = [];
-
-        // If query contains digits, search by phone number
-        if (!empty($digitsOnly)) {
-            $logMobiles = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $digitsOnly . '%')
-                ->pluck('mobile_number')
-                ->toArray();
-
-            $clientMobiles = CrmClient::where('mobile', 'like', '%' . $digitsOnly . '%')
-                ->pluck('mobile')
-                ->toArray();
-
-            $angelMobiles = AngelClient::where('mobile', 'like', '%' . $digitsOnly . '%')
-                ->pluck('mobile')
-                ->toArray();
-
-            $leadMobiles = CrmLead::where('mobile', 'like', '%' . $digitsOnly . '%')
-                ->pluck('mobile')
-                ->toArray();
-        }
-
-        // If query contains letters, search by name, code, pan, or message body text
-        if (preg_match('/[a-zA-Z]/', $q)) {
-            $logTextMobiles = CrmWhatsAppLog::where('request', 'like', '%' . $q . '%')
-                ->pluck('mobile_number')
-                ->toArray();
-
-            $clientNameMobiles = CrmClient::where('name', 'like', $namePattern)
-                ->orWhere('client_code', 'like', '%' . $q . '%')
-                ->orWhere('pan', 'like', '%' . $q . '%')
-                ->pluck('mobile')
-                ->toArray();
-
-            $angelNameMobiles = AngelClient::where('client_name', 'like', $namePattern)
-                ->orWhere('client_code', 'like', '%' . $q . '%')
-                ->pluck('mobile')
-                ->toArray();
-
-            $leadNameMobiles = CrmLead::where('name', 'like', $namePattern)
-                ->orWhere('lead_number', 'like', '%' . $q . '%')
-                ->pluck('mobile')
-                ->toArray();
-
-            $logMobiles = array_merge($logMobiles, $logTextMobiles);
-            $clientMobiles = array_merge($clientMobiles, $clientNameMobiles);
-            $angelMobiles = array_merge($angelMobiles, $angelNameMobiles);
-            $leadMobiles = array_merge($leadMobiles, $leadNameMobiles);
-        }
-
-        $allMatchedPhones = array_unique(array_filter(array_merge($logMobiles, $clientMobiles, $angelMobiles, $leadMobiles)));
-
-        $results = collect($allMatchedPhones)->map(function ($phone) {
-            $rawPhone = preg_replace('/[^0-9]/', '', $phone);
-            if (empty($rawPhone))
-                return null;
-
-            $searchPattern = strlen($rawPhone) >= 10 ? substr($rawPhone, -10) : $rawPhone;
-
-            $latestLog = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
-                ->latest()
-                ->first();
-
-            $client = CrmClient::where('mobile', 'like', '%' . $searchPattern)->first();
-            $angelClient = null;
-            if (!$client) {
-                $angelClient = AngelClient::where('mobile', 'like', '%' . $searchPattern)->first();
-            }
-            $lead = CrmLead::where('mobile', 'like', '%' . $searchPattern)->first();
-
-            if (strlen($rawPhone) == 12 && str_starts_with($rawPhone, '91')) {
-                $formattedPhone = '+91 ' . substr($rawPhone, 2, 5) . ' ' . substr($rawPhone, 7);
-            } elseif (strlen($rawPhone) == 10) {
-                $formattedPhone = '+91 ' . substr($rawPhone, 0, 5) . ' ' . substr($rawPhone, 5);
-            } else {
-                $formattedPhone = '+' . $rawPhone;
-            }
-
-            $logsForMobile = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
-                ->latest()
-                ->get();
-
-            $lastSnippet = '';
-            $lastTime = '';
-            $isUnread = false;
-            $webhookSenderName = null;
-
-            foreach ($logsForMobile as $logItem) {
-                $req = $this->parseJsonData($logItem->request);
-
-                if (empty($webhookSenderName)) {
-                    $foundSender = $this->extractSenderName($req);
-                    if (!empty($foundSender)) {
-                        $webhookSenderName = $foundSender;
-                    }
-                }
-
-                $snippetText = $this->extractMessageText($req);
-                $mediaInfo = $this->extractMediaInfo($req);
-
-                if (empty($lastSnippet)) {
-                    if (!empty($snippetText)) {
-                        $lastSnippet = $snippetText;
-                        $lastTime = $logItem->created_at ? $logItem->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
-                        $isUnread = $this->isIncomingPayload($req);
-                    } elseif (!empty($mediaInfo['url'])) {
-                        $typeLabel = ucfirst($mediaInfo['type'] ?: 'Media');
-                        $lastSnippet = ($mediaInfo['type'] === 'image' ? '📷 Photo' : ($mediaInfo['type'] === 'video' ? '🎥 Video' : '📄 ' . $typeLabel));
-                        $lastTime = $logItem->created_at ? $logItem->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
-                        $isUnread = $this->isIncomingPayload($req);
-                    }
-                }
-            }
-
-            if ($client) {
-                $name = $client->name ?? 'Client';
-                $type = 'Client';
-                $typeFilter = 'client';
-                $badgeClass = 'bg-label-primary';
-                $code = $client->client_code ?? ('ANG-' . $client->id);
-                $initials = strtoupper(substr($name, 0, 2));
-                $isCustomName = true;
-                $aum = '₹' . number_format($client->total_aum ?? 0);
-                $kyc = $client->kyc_status ?? 'Verified';
-            } elseif ($angelClient) {
-                $name = $angelClient->client_name ?: ($angelClient->name ?? 'Angel Client');
-                $type = 'Angel One';
-                $typeFilter = 'client';
-                $badgeClass = 'bg-label-primary';
-                $code = $angelClient->client_code ?? ('A' . $angelClient->id);
-                $initials = 'CL';
-                $nameParts = array_values(array_filter(explode(' ', trim($name))));
-                if (count($nameParts) >= 2) {
-                    $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
-                } else {
-                    $initials = strtoupper(substr($name, 0, 2));
-                }
-                $isCustomName = true;
-                $totalAum = ($angelClient->equity_aum ?? 0) + ($angelClient->mf_aum ?? 0);
-                $aum = '₹' . number_format($totalAum);
-                $kyc = 'Verified';
-            } elseif ($lead) {
-                $name = $lead->name ?? 'Lead';
-                $type = 'Lead';
-                $typeFilter = 'lead';
-                $badgeClass = 'bg-label-warning';
-                $code = $lead->lead_number ?? ('LEAD-' . $lead->id);
-                $initials = strtoupper(substr($name, 0, 2));
-                $isCustomName = true;
-                $aum = 'N/A';
-                $kyc = 'Pending';
-            } elseif (!empty($webhookSenderName)) {
-                $name = $webhookSenderName;
-                $type = 'WhatsApp';
-                $typeFilter = 'lead';
-                $badgeClass = 'bg-label-success';
-                $code = 'WA-' . substr($rawPhone, -4);
-
-                $nameParts = array_values(array_filter(explode(' ', trim($webhookSenderName))));
-                if (count($nameParts) >= 2) {
-                    $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
-                } else {
-                    $initials = strtoupper(substr($webhookSenderName, 0, 2));
-                }
-                $isCustomName = true;
-                $aum = 'N/A';
-                $kyc = 'Pending';
-            } else {
-                $name = $formattedPhone;
-                $type = 'WhatsApp';
-                $typeFilter = 'lead';
-                $badgeClass = 'bg-label-success';
-                $code = 'WA-' . substr($rawPhone, -4);
-                $initials = 'WA';
-                $isCustomName = false;
-                $aum = 'N/A';
-                $kyc = 'Pending';
-            }
-
-            $firstLog = $logsForMobile->first();
-            $isUnread = false;
-
-            if ($firstLog && $this->isIncomingPayload($this->parseJsonData($firstLog->request))) {
-                if ($firstLog->is_read) {
-                    $isUnread = false;
-                } else {
-                    $hasReply = CrmWhatsAppLog::where('mobile_number', 'like', '%' . $searchPattern)
-                        ->where('id', '>', $firstLog->id)
-                        ->exists();
-                    if (!$hasReply) {
-                        $isUnread = true;
-                    }
-                }
-            }
-
-            if (empty($lastSnippet)) {
-                $lastSnippet = 'Click to chat...';
-            }
-
-            return (object) [
-                'mobile' => $formattedPhone,
-                'raw_mobile' => $rawPhone,
-                'name' => $name,
-                'is_custom_name' => $isCustomName,
-                'type' => $type,
-                'type_filter' => $typeFilter,
-                'badge_class' => $badgeClass,
-                'code' => $code,
-                'initials' => $initials,
-                'aum' => $client ? ('₹' . number_format($client->total_aum ?? 0)) : 'N/A',
-                'kyc' => $client ? ($client->kyc_status ?? 'Verified') : 'Pending',
-                'last_msg_snippet' => $lastSnippet,
-                'last_msg_time' => $lastTime,
-                'is_unread' => $isUnread,
-                'updated_at' => $latestLog ? $latestLog->created_at : now()
-            ];
-        })
-            ->filter()
-            ->values();
+        // 3. Batch resolve metadata for slice
+        $conversations = $this->formatConversationsBatch($slice);
 
         return response()->json([
             'status' => 'success',
             'query' => $q,
-            'conversations' => $results
+            'page' => $page,
+            'limit' => $limit,
+            'total' => $total,
+            'has_more' => $hasMore,
+            'unread_total' => $unreadTotal,
+            'conversations' => $conversations
         ]);
+    }
+
+    /**
+     * Search database across crm_whatsapp_logs, crm_clients, and crm_leads (uses paginated backend)
+     */
+    public function search(Request $request)
+    {
+        return $this->getConversationsPaginated($request);
     }
 
     /**
@@ -680,180 +627,239 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
-     * Private helper to extract conversations list from database
+     * Batch resolve and format conversation items for a slice of numbers
+     */
+    private function formatConversationsBatch($slice)
+    {
+        $patterns = [];
+        $maxIds = [];
+        $mobiles = [];
+
+        foreach ($slice as $item) {
+            $raw = preg_replace('/[^0-9]/', '', $item->mobile_number);
+            $ten = strlen($raw) >= 10 ? substr($raw, -10) : $raw;
+            if ($ten) {
+                $patterns[$ten] = $ten;
+            }
+            if (!empty($item->max_id)) {
+                $maxIds[] = $item->max_id;
+            }
+            $mobiles[] = $item->mobile_number;
+        }
+
+        // Fetch logs for these conversations
+        $logsByMobile = collect();
+        if (!empty($mobiles)) {
+            $logsByMobile = CrmWhatsAppLog::whereIn('mobile_number', $mobiles)
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy('mobile_number');
+        }
+
+        // Eager batch lookup clients & leads
+        $crmMap = [];
+        if (!empty($patterns)) {
+            $crmClients = CrmClient::where(function($q) use ($patterns) {
+                foreach ($patterns as $p) {
+                    $q->orWhere('mobile', 'like', '%' . $p);
+                }
+            })->get();
+            foreach ($crmClients as $c) {
+                $t = substr(preg_replace('/[^0-9]/', '', $c->mobile ?? ''), -10);
+                if ($t) $crmMap[$t] = $c;
+            }
+        }
+
+        $angelMap = [];
+        if (!empty($patterns)) {
+            $angelClients = AngelClient::where(function($q) use ($patterns) {
+                foreach ($patterns as $p) {
+                    $q->orWhere('mobile', 'like', '%' . $p);
+                }
+            })->get();
+            foreach ($angelClients as $c) {
+                $t = substr(preg_replace('/[^0-9]/', '', $c->mobile ?? ''), -10);
+                if ($t) $angelMap[$t] = $c;
+            }
+        }
+
+        $leadMap = [];
+        if (!empty($patterns)) {
+            $crmLeads = CrmLead::where(function($q) use ($patterns) {
+                foreach ($patterns as $p) {
+                    $q->orWhere('mobile', 'like', '%' . $p);
+                }
+            })->get();
+            foreach ($crmLeads as $c) {
+                $t = substr(preg_replace('/[^0-9]/', '', $c->mobile ?? ''), -10);
+                if ($t) $leadMap[$t] = $c;
+            }
+        }
+
+        return $slice->map(function ($item) use ($logsByMobile, $crmMap, $angelMap, $leadMap) {
+            $rawPhone = preg_replace('/[^0-9]/', '', $item->mobile_number);
+            $searchPattern = strlen($rawPhone) >= 10 ? substr($rawPhone, -10) : $rawPhone;
+
+            if (strlen($rawPhone) == 12 && str_starts_with($rawPhone, '91')) {
+                $formattedPhone = '+91 ' . substr($rawPhone, 2, 5) . ' ' . substr($rawPhone, 7);
+            } elseif (strlen($rawPhone) == 10) {
+                $formattedPhone = '+91 ' . substr($rawPhone, 0, 5) . ' ' . substr($rawPhone, 5);
+            } else {
+                $formattedPhone = '+' . $rawPhone;
+            }
+
+            $client = $crmMap[$searchPattern] ?? null;
+            $angelClient = $client ? null : ($angelMap[$searchPattern] ?? null);
+            $lead = $leadMap[$searchPattern] ?? null;
+
+            $logsForMobile = $logsByMobile->get($item->mobile_number, collect());
+
+            $lastSnippet = '';
+            $lastTime = '';
+            $webhookSenderName = null;
+
+            foreach ($logsForMobile as $log) {
+                $req = $this->parseJsonData($log->request);
+
+                if (empty($webhookSenderName)) {
+                    $foundSender = $this->extractSenderName($req);
+                    if (!empty($foundSender)) {
+                        $webhookSenderName = $foundSender;
+                    }
+                }
+
+                $snippetText = $this->extractMessageText($req);
+                $mediaInfo = $this->extractMediaInfo($req);
+
+                if (empty($lastSnippet)) {
+                    if (!empty($snippetText)) {
+                        $lastSnippet = $snippetText;
+                        $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
+                    } elseif (!empty($mediaInfo['url'])) {
+                        $typeLabel = ucfirst($mediaInfo['type'] ?: 'Media');
+                        $lastSnippet = ($mediaInfo['type'] === 'image' ? '📷 Photo' : ($mediaInfo['type'] === 'video' ? '🎥 Video' : '📄 ' . $typeLabel));
+                        $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
+                    }
+                }
+            }
+
+            if ($client) {
+                $name = $client->name ?? 'Client';
+                $type = 'Client';
+                $typeFilter = 'client';
+                $badgeClass = 'bg-label-primary';
+                $code = $client->client_code ?? ('ANG-' . $client->id);
+                $initials = strtoupper(substr($name, 0, 2));
+                $isCustomName = true;
+                $aum = '₹' . number_format($client->total_aum ?? 0);
+                $kyc = $client->kyc_status ?? 'Verified';
+            } elseif ($angelClient) {
+                $name = $angelClient->client_name ?: ($angelClient->name ?? 'Angel Client');
+                $type = 'Angel One';
+                $typeFilter = 'client';
+                $badgeClass = 'bg-label-primary';
+                $code = $angelClient->client_code ?? ('A' . $angelClient->id);
+                $initials = 'CL';
+                $nameParts = array_values(array_filter(explode(' ', trim($name))));
+                if (count($nameParts) >= 2) {
+                    $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
+                } else {
+                    $initials = strtoupper(substr($name, 0, 2));
+                }
+                $isCustomName = true;
+                $totalAum = ($angelClient->equity_aum ?? 0) + ($angelClient->mf_aum ?? 0);
+                $aum = '₹' . number_format($totalAum);
+                $kyc = 'Verified';
+            } elseif ($lead) {
+                $name = $lead->name ?? 'Lead';
+                $type = 'Lead';
+                $typeFilter = 'lead';
+                $badgeClass = 'bg-label-warning';
+                $code = $lead->lead_number ?? ('LEAD-' . $lead->id);
+                $initials = strtoupper(substr($name, 0, 2));
+                $isCustomName = true;
+                $aum = 'N/A';
+                $kyc = 'Pending';
+            } elseif (!empty($webhookSenderName)) {
+                $name = $webhookSenderName;
+                $type = 'WhatsApp';
+                $typeFilter = 'lead';
+                $badgeClass = 'bg-label-success';
+                $code = 'WA-' . substr($rawPhone, -4);
+
+                $nameParts = array_values(array_filter(explode(' ', trim($webhookSenderName))));
+                if (count($nameParts) >= 2) {
+                    $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
+                } else {
+                    $initials = strtoupper(substr($webhookSenderName, 0, 2));
+                }
+                $isCustomName = true;
+                $aum = 'N/A';
+                $kyc = 'Pending';
+            } else {
+                $name = $formattedPhone;
+                $type = 'WhatsApp';
+                $typeFilter = 'lead';
+                $badgeClass = 'bg-label-success';
+                $code = 'WA-' . substr($rawPhone, -4);
+                $initials = 'WA';
+                $isCustomName = false;
+                $aum = 'N/A';
+                $kyc = 'Pending';
+            }
+
+            $firstLog = $logsForMobile->first();
+            $isUnread = false;
+
+            if ($firstLog && $this->isIncomingPayload($this->parseJsonData($firstLog->request))) {
+                if ($firstLog->is_read) {
+                    $isUnread = false;
+                } else {
+                    $isUnread = true;
+                }
+            }
+
+            if (empty($lastSnippet)) {
+                $lastSnippet = 'WhatsApp Conversation';
+            }
+
+            return (object) [
+                'mobile' => $formattedPhone,
+                'raw_mobile' => $rawPhone,
+                'name' => $name,
+                'is_custom_name' => $isCustomName,
+                'type' => $type,
+                'type_filter' => $typeFilter,
+                'badge_class' => $badgeClass,
+                'code' => $code,
+                'initials' => $initials,
+                'aum' => $client ? ('₹' . number_format($client->total_aum ?? 0)) : ($angelClient ? $aum : 'N/A'),
+                'kyc' => $client ? ($client->kyc_status ?? 'Verified') : ($angelClient ? 'Verified' : 'Pending'),
+                'last_msg_snippet' => $lastSnippet,
+                'last_msg_time' => $lastTime,
+                'is_unread' => $isUnread,
+                'updated_at' => $firstLog ? ($firstLog->created_at ? $firstLog->created_at->toIso8601String() : now()->toIso8601String()) : now()->toIso8601String()
+            ];
+        })->values();
+    }
+
+    /**
+     * Private helper to extract conversations list from database (batch optimized)
      */
     private function getConversationsList()
     {
-        return CrmWhatsAppLog::select('mobile_number')
-            ->where('mobile_number', '!=', 'UNKNOWN')
-            ->where('mobile_number', '!=', 'ERROR')
+        $convs = CrmWhatsAppLog::select(
+                'mobile_number',
+                \Illuminate\Support\Facades\DB::raw('MAX(id) as max_id'),
+                \Illuminate\Support\Facades\DB::raw('MAX(created_at) as latest_created_at')
+            )
+            ->whereNotIn('mobile_number', ['UNKNOWN', 'ERROR'])
+            ->whereNotNull('mobile_number')
             ->groupBy('mobile_number')
-            ->get()
-            ->map(function ($item) {
-                $latestLog = CrmWhatsAppLog::where('mobile_number', $item->mobile_number)
-                    ->latest()
-                    ->first();
+            ->orderByDesc('latest_created_at')
+            ->get();
 
-                $rawPhone = preg_replace('/[^0-9]/', '', $item->mobile_number);
-                $searchPattern = strlen($rawPhone) >= 10 ? substr($rawPhone, -10) : $rawPhone;
-
-                if (strlen($rawPhone) == 12 && str_starts_with($rawPhone, '91')) {
-                    $formattedPhone = '+91 ' . substr($rawPhone, 2, 5) . ' ' . substr($rawPhone, 7);
-                } elseif (strlen($rawPhone) == 10) {
-                    $formattedPhone = '+91 ' . substr($rawPhone, 0, 5) . ' ' . substr($rawPhone, 5);
-                } else {
-                    $formattedPhone = '+' . $rawPhone;
-                }
-
-                $client = CrmClient::where('mobile', 'like', '%' . $searchPattern)->first();
-                $angelClient = null;
-                if (!$client) {
-                    $angelClient = AngelClient::where('mobile', 'like', '%' . $searchPattern)->first();
-                }
-                $lead = CrmLead::where('mobile', 'like', '%' . $searchPattern)->first();
-
-                // Extract latest message text snippet & sender name from logs
-                $logsForMobile = CrmWhatsAppLog::where('mobile_number', $item->mobile_number)
-                    ->latest()
-                    ->get();
-
-                $lastSnippet = '';
-                $lastTime = '';
-                $isUnread = false;
-                $webhookSenderName = null;
-
-                foreach ($logsForMobile as $log) {
-                    $req = $this->parseJsonData($log->request);
-
-                    if (empty($webhookSenderName)) {
-                        $foundSender = $this->extractSenderName($req);
-                        if (!empty($foundSender)) {
-                            $webhookSenderName = $foundSender;
-                        }
-                    }
-
-                    $snippetText = $this->extractMessageText($req);
-                    $mediaInfo = $this->extractMediaInfo($req);
-
-                    if (empty($lastSnippet)) {
-                        if (!empty($snippetText)) {
-                            $lastSnippet = $snippetText;
-                            $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
-                            $isUnread = $this->isIncomingPayload($req);
-                        } elseif (!empty($mediaInfo['url'])) {
-                            $typeLabel = ucfirst($mediaInfo['type'] ?: 'Media');
-                            $lastSnippet = ($mediaInfo['type'] === 'image' ? '📷 Photo' : ($mediaInfo['type'] === 'video' ? '🎥 Video' : '📄 ' . $typeLabel));
-                            $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
-                            $isUnread = $this->isIncomingPayload($req);
-                        }
-                    }
-                }
-
-                if ($client) {
-                    $name = $client->name ?? 'Client';
-                    $type = 'Client';
-                    $typeFilter = 'client';
-                    $badgeClass = 'bg-label-primary';
-                    $code = $client->client_code ?? ('ANG-' . $client->id);
-                    $initials = strtoupper(substr($name, 0, 2));
-                    $isCustomName = true;
-                    $aum = '₹' . number_format($client->total_aum ?? 0);
-                    $kyc = $client->kyc_status ?? 'Verified';
-                } elseif ($angelClient) {
-                    $name = $angelClient->client_name ?: ($angelClient->name ?? 'Angel Client');
-                    $type = 'Angel One';
-                    $typeFilter = 'client';
-                    $badgeClass = 'bg-label-primary';
-                    $code = $angelClient->client_code ?? ('A' . $angelClient->id);
-                    $initials = 'CL';
-                    $nameParts = array_values(array_filter(explode(' ', trim($name))));
-                    if (count($nameParts) >= 2) {
-                        $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
-                    } else {
-                        $initials = strtoupper(substr($name, 0, 2));
-                    }
-                    $isCustomName = true;
-                    $totalAum = ($angelClient->equity_aum ?? 0) + ($angelClient->mf_aum ?? 0);
-                    $aum = '₹' . number_format($totalAum);
-                    $kyc = 'Verified';
-                } elseif ($lead) {
-                    $name = $lead->name ?? 'Lead';
-                    $type = 'Lead';
-                    $typeFilter = 'lead';
-                    $badgeClass = 'bg-label-warning';
-                    $code = $lead->lead_number ?? ('LEAD-' . $lead->id);
-                    $initials = strtoupper(substr($name, 0, 2));
-                    $isCustomName = true;
-                    $aum = 'N/A';
-                    $kyc = 'Pending';
-                } elseif (!empty($webhookSenderName)) {
-                    $name = $webhookSenderName;
-                    $type = 'WhatsApp';
-                    $typeFilter = 'lead';
-                    $badgeClass = 'bg-label-success';
-                    $code = 'WA-' . substr($rawPhone, -4);
-
-                    $nameParts = array_values(array_filter(explode(' ', trim($webhookSenderName))));
-                    if (count($nameParts) >= 2) {
-                        $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
-                    } else {
-                        $initials = strtoupper(substr($webhookSenderName, 0, 2));
-                    }
-                    $isCustomName = true;
-                    $aum = 'N/A';
-                    $kyc = 'Pending';
-                } else {
-                    $name = $formattedPhone;
-                    $type = 'WhatsApp';
-                    $typeFilter = 'lead';
-                    $badgeClass = 'bg-label-success';
-                    $code = 'WA-' . substr($rawPhone, -4);
-                    $initials = 'WA';
-                    $isCustomName = false;
-                    $aum = 'N/A';
-                    $kyc = 'Pending';
-                }
-
-                $firstLog = $logsForMobile->first();
-                $isUnread = false;
-
-                if ($firstLog && $this->isIncomingPayload($this->parseJsonData($firstLog->request))) {
-                    if ($firstLog->is_read) {
-                        $isUnread = false;
-                    } else {
-                        $hasReply = CrmWhatsAppLog::where('mobile_number', $item->mobile_number)
-                            ->where('id', '>', $firstLog->id)
-                            ->exists();
-                        if (!$hasReply) {
-                            $isUnread = true;
-                        }
-                    }
-                }
-
-                if (empty($lastSnippet)) {
-                    $lastSnippet = 'WhatsApp Conversation';
-                }
-
-                return (object) [
-                    'mobile' => $formattedPhone,
-                    'raw_mobile' => $rawPhone,
-                    'name' => $name,
-                    'is_custom_name' => $isCustomName,
-                    'type' => $type,
-                    'type_filter' => $typeFilter,
-                    'badge_class' => $badgeClass,
-                    'code' => $code,
-                    'initials' => $initials,
-                    'aum' => $client ? ('₹' . number_format($client->total_aum ?? 0)) : 'N/A',
-                    'kyc' => $client ? ($client->kyc_status ?? 'Verified') : 'Pending',
-                    'last_msg_snippet' => $lastSnippet,
-                    'last_msg_time' => $lastTime,
-                    'is_unread' => $isUnread,
-                    'updated_at' => $latestLog ? $latestLog->created_at : now()
-                ];
-            })
-            ->sortByDesc('updated_at')
-            ->values();
+        return $this->formatConversationsBatch($convs);
     }
 
     /**
