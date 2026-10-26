@@ -270,7 +270,7 @@
 
 <!-- Event & Birthday Detail Quick View Modal -->
 <div class="modal fade" id="modalEventDetailQuickView" tabindex="-1" aria-hidden="true" style="z-index: 1095;">
-  <div class="modal-dialog modal-dialog-centered modal-sm" style="max-width: 480px;">
+  <div class="modal-dialog modal-dialog-centered" style="max-width: 560px; width: 100%;">
     <div class="modal-content shadow-lg border-0">
       <div class="modal-header py-3 px-3 bg-light border-bottom">
         <h6 class="modal-title fw-bold d-flex align-items-center gap-2 mb-0" id="detailModalTitle">
@@ -281,9 +281,11 @@
       <div class="modal-body p-3" id="detailModalBody">
         <!-- Injected via JavaScript -->
       </div>
-      <div class="modal-footer py-2 px-3 bg-light border-top d-flex justify-content-between">
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-        <div id="detailModalActions"></div>
+      <div class="modal-footer py-2 px-3 bg-light border-top d-flex align-items-center justify-content-between gap-2 flex-wrap">
+        <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" data-bs-dismiss="modal">
+          <i class="icon-base ri ri-close-line me-1"></i> Close
+        </button>
+        <div id="detailModalActions" class="d-flex align-items-center gap-2 flex-wrap justify-content-end"></div>
       </div>
     </div>
   </div>
@@ -741,19 +743,19 @@
 
       modalActions.innerHTML = `
         ${phone ? `
-          <button type="button" class="btn btn-sm btn-success fw-semibold shadow-xs" id="btnSendBirthdayWishApi" onclick="executeBirthdayWishApi('${phone}', '${safeName}', '${safeCode}', this)">
-            <i class="icon-base ri ri-whatsapp-line me-1"></i> Wish On WhatsApp (API)
-          </button>
+          <a href="tel:${phone}" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" title="Call ${phone}">
+            <i class="icon-base ri ri-phone-fill me-1"></i> Call
+          </a>
         ` : ''}
         ${waUrl ? `
-          <a href="${waUrl}" target="_blank" class="btn btn-sm btn-outline-success" title="Open in WhatsApp Web">
-            <i class="icon-base ri ri-external-link-line me-1"></i> WhatsApp Web
+          <a href="${waUrl}" target="_blank" class="btn btn-sm btn-outline-success d-inline-flex align-items-center" title="Open in WhatsApp Web">
+            <i class="icon-base ri ri-external-link-line me-1"></i> Web
           </a>
         ` : ''}
         ${phone ? `
-          <a href="tel:${phone}" class="btn btn-sm btn-outline-primary">
-            <i class="icon-base ri ri-phone-fill me-1"></i> Call
-          </a>
+          <button type="button" class="btn btn-sm btn-success fw-semibold shadow-xs d-inline-flex align-items-center" id="btnSendBirthdayWishApi" onclick="executeBirthdayWishApi('${phone}', '${safeName}', '${safeCode}', this)">
+            <i class="icon-base ri ri-whatsapp-fill me-1"></i> Wish On WhatsApp (API)
+          </button>
         ` : ''}
       `;
 
