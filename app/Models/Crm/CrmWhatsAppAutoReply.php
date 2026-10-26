@@ -4,10 +4,11 @@ namespace App\Models\Crm;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class CrmWhatsAppAutoReply extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $table = 'crm_whatsapp_auto_replies';
 

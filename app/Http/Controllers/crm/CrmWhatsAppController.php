@@ -2213,18 +2213,31 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
-     * Get list of all dynamic WhatsApp auto-reply rules
+     * Get list of dynamic WhatsApp auto-reply rules (active or soft-deleted/trash)
      */
-    public function getAutoReplies()
+    public function getAutoReplies(Request $request)
     {
-        $rules = CrmWhatsAppAutoReply::orderBy('priority', 'desc')
-            ->orderBy('id', 'asc')
-            ->get();
+        $status = $request->input('status', 'active'); // 'active' (default) or 'trash'
+
+        if ($status === 'trash') {
+            $rules = CrmWhatsAppAutoReply::onlyTrashed()
+                ->orderBy('deleted_at', 'desc')
+                ->get();
+        } else {
+            $rules = CrmWhatsAppAutoReply::orderBy('priority', 'desc')
+                ->orderBy('id', 'asc')
+                ->get();
+        }
+
+        $activeCount = CrmWhatsAppAutoReply::count();
+        $trashedCount = CrmWhatsAppAutoReply::onlyTrashed()->count();
 
         return response()->json([
             'status' => 'success',
             'rules' => $rules,
-            'total' => $rules->count()
+            'total' => $activeCount,
+            'trashed_count' => $trashedCount,
+            'current_status' => $status
         ]);
     }
 
@@ -2276,16 +2289,52 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
-     * Delete an auto-reply rule
+     * Soft delete an auto-reply rule
      */
     public function deleteAutoReply($id)
     {
         $rule = CrmWhatsAppAutoReply::findOrFail($id);
+        $keyword = $rule->keyword;
         $rule->delete();
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Auto-reply rule deleted successfully.'
+            'message' => "Auto-reply rule '{$keyword}' soft-deleted successfully.",
+            'total' => CrmWhatsAppAutoReply::count(),
+            'trashed_count' => CrmWhatsAppAutoReply::onlyTrashed()->count()
+        ]);
+    }
+
+    /**
+     * Restore a soft-deleted auto-reply rule
+     */
+    public function restoreAutoReply($id)
+    {
+        $rule = CrmWhatsAppAutoReply::onlyTrashed()->findOrFail($id);
+        $rule->restore();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => "Auto-reply rule '{$rule->keyword}' restored successfully.",
+            'total' => CrmWhatsAppAutoReply::count(),
+            'trashed_count' => CrmWhatsAppAutoReply::onlyTrashed()->count()
+        ]);
+    }
+
+    /**
+     * Permanently delete a soft-deleted auto-reply rule
+     */
+    public function forceDeleteAutoReply($id)
+    {
+        $rule = CrmWhatsAppAutoReply::onlyTrashed()->findOrFail($id);
+        $keyword = $rule->keyword;
+        $rule->forceDelete();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => "Auto-reply rule '{$keyword}' permanently deleted.",
+            'total' => CrmWhatsAppAutoReply::count(),
+            'trashed_count' => CrmWhatsAppAutoReply::onlyTrashed()->count()
         ]);
     }
 }

@@ -1062,12 +1062,28 @@
 
   <!-- Modal: Dynamic WhatsApp Auto-Replies & Bot Rules Manager -->
   <div class="modal fade" id="modalAutoReplies" tabindex="-1" aria-hidden="true">
+    <style>
+      #modalAutoReplies [class*="ri-"],
+      #modalAutoReplies .ri {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        vertical-align: -0.15em;
+        background-color: currentColor;
+        -webkit-mask-image: var(--svg);
+        mask-image: var(--svg);
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-size: 100% 100%;
+        mask-size: 100% 100%;
+      }
+    </style>
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header bg-primary text-white py-3">
           <div>
             <h5 class="modal-title text-white fw-bold d-flex align-items-center gap-2 mb-0">
-              <i class="ri-reply-all-line fs-4"></i> WhatsApp Dynamic Auto-Replies & Bot Rules
+              <i class="icon-base ri ri-reply-all-line fs-4"></i> WhatsApp Dynamic Auto-Replies & Bot Rules
             </h5>
             <small class="text-white-50">Set dynamic incoming trigger keywords and automatic reply messages</small>
           </div>
@@ -1083,10 +1099,10 @@
               <div class="card border shadow-sm">
                 <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
                   <span class="fw-bold text-dark fs-small" id="autoReplyFormTitle">
-                    <i class="ri-add-circle-line me-1 text-primary"></i> Add Auto-Reply Rule
+                    <i class="icon-base ri ri-add-circle-line me-1 text-primary"></i> Add Auto-Reply Rule
                   </span>
                   <button type="button" class="btn btn-xs btn-outline-secondary" onclick="resetAutoReplyForm()">
-                    <i class="ri-refresh-line me-1"></i> New
+                    <i class="icon-base ri ri-refresh-line me-1"></i> New
                   </button>
                 </div>
                 <div class="card-body p-3">
@@ -1186,19 +1202,27 @@
             <!-- Right Column: Rules List Table -->
             <div class="col-lg-7 col-md-12">
               <div class="card border shadow-sm">
-                <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+                <div class="card-header bg-light py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                   <div class="d-flex align-items-center gap-2">
-                    <span class="fw-bold text-dark fs-small"><i class="ri-list-settings-line me-1 text-primary"></i> Configured Rules</span>
-                    <span class="badge bg-primary rounded-pill" id="autoRepliesTableCount">0</span>
+                    <span class="fw-bold text-dark fs-small"><i class="icon-base ri ri-list-settings-line me-1 text-primary"></i> Configured Rules</span>
+                    <!-- Active vs Trash Tabs -->
+                    <div class="btn-group btn-group-sm ms-1" role="group" aria-label="Rule View Filter">
+                      <button type="button" class="btn btn-xs btn-primary" id="btnTabActiveRules" onclick="switchAutoReplyTab('active')">
+                        Active <span class="badge bg-white text-primary rounded-pill ms-1" id="autoRepliesTableCount">0</span>
+                      </button>
+                      <button type="button" class="btn btn-xs btn-outline-secondary" id="btnTabTrashRules" onclick="switchAutoReplyTab('trash')" title="View soft-deleted rules in Trash">
+                        <i class="icon-base ri ri-delete-bin-line me-1"></i> Trash <span class="badge bg-secondary rounded-pill ms-1" id="autoRepliesTrashCount">0</span>
+                      </button>
+                    </div>
                   </div>
                   <button type="button" class="btn btn-xs btn-outline-primary" onclick="loadAutoReplies()">
-                    <i class="ri-refresh-line me-1"></i> Refresh
+                    <i class="icon-base ri ri-refresh-line me-1"></i> Refresh
                   </button>
                 </div>
 
-                <div class="p-2 border-bottom">
+                <div class="p-2 border-bottom bg-white">
                   <div class="input-group input-group-sm">
-                    <span class="input-group-text"><i class="ri-search-line"></i></span>
+                    <span class="input-group-text"><i class="icon-base ri ri-search-line"></i></span>
                     <input type="text" id="autoReplySearchInput" class="form-control" placeholder="Search rules by keyword or message..."
                       oninput="filterAutoRepliesTable(this.value)">
                   </div>
@@ -1211,21 +1235,20 @@
                   </div>
 
                   <div id="autoRepliesEmpty" class="text-center py-5 text-muted" style="display: none;">
-                    <i class="ri-reply-line fs-1 text-muted d-block mb-2"></i>
-                    <p class="mb-1">No auto-reply rules found.</p>
-                    <small>Create your first rule on the left to start automating WhatsApp replies!</small>
+                    <i class="icon-base ri ri-reply-line fs-1 text-muted d-block mb-2"></i>
+                    <p class="mb-1 fw-semibold" id="autoRepliesEmptyTitle">No auto-reply rules found.</p>
+                    <small id="autoRepliesEmptySubtitle">Create your first rule on the left to start automating WhatsApp replies!</small>
                   </div>
 
                   <div class="table-responsive" id="autoRepliesTableWrapper" style="display: none;">
-                    <table class="table table-hover table-striped align-middle mb-0" style="font-size: 0.82rem;">
-                      <thead class="table-light">
+                    <table class="table table-hover align-middle mb-0" style="font-size: 0.82rem;">
+                      <thead class="table-light sticky-top shadow-xs" style="z-index: 2;">
                         <tr>
-                          <th>Trigger Keyword</th>
-                          <th>Match</th>
+                          <th style="min-width: 130px;">Keyword / Condition</th>
                           <th>Reply Message</th>
-                          <th class="text-center">Hits</th>
-                          <th class="text-center">Status</th>
-                          <th class="text-end">Action</th>
+                          <th class="text-center" style="width: 50px;">Hits</th>
+                          <th class="text-center" id="thAutoReplyStatus" style="width: 70px;">Status</th>
+                          <th class="text-end" id="thAutoReplyAction" style="width: 95px; min-width: 95px;">Action</th>
                         </tr>
                       </thead>
                       <tbody id="autoRepliesTableBody">
@@ -3150,34 +3173,94 @@
     // Dynamic WhatsApp Auto-Replies Rules System
     // ==========================================
     let autoRepliesCache = [];
+    let currentAutoReplyTab = 'active';
 
     function openAutoRepliesModal() {
       resetAutoReplyForm();
+      switchAutoReplyTab('active', false);
       loadAutoReplies();
+    }
+
+    function switchAutoReplyTab(tab, reload = true) {
+      currentAutoReplyTab = tab;
+      const btnActive = document.getElementById('btnTabActiveRules');
+      const btnTrash = document.getElementById('btnTabTrashRules');
+      const searchInput = document.getElementById('autoReplySearchInput');
+      const thStatus = document.getElementById('thAutoReplyStatus');
+      const thAction = document.getElementById('thAutoReplyAction');
+
+      if (tab === 'active') {
+        if (btnActive) {
+          btnActive.className = 'btn btn-xs btn-primary';
+        }
+        if (btnTrash) {
+          btnTrash.className = 'btn btn-xs btn-outline-secondary';
+        }
+        if (searchInput) {
+          searchInput.placeholder = 'Search active rules by keyword or message...';
+        }
+        if (thStatus) thStatus.textContent = 'Status';
+        if (thAction) thAction.textContent = 'Action';
+      } else {
+        if (btnActive) {
+          btnActive.className = 'btn btn-xs btn-outline-secondary';
+        }
+        if (btnTrash) {
+          btnTrash.className = 'btn btn-xs btn-danger text-white';
+        }
+        if (searchInput) {
+          searchInput.placeholder = 'Search trash rules by keyword or message...';
+        }
+        if (thStatus) thStatus.textContent = 'Deleted';
+        if (thAction) thAction.textContent = 'Restore / Delete';
+      }
+
+      if (searchInput) searchInput.value = '';
+      if (reload) {
+        loadAutoReplies();
+      }
     }
 
     function loadAutoReplies() {
       const loading = document.getElementById('autoRepliesLoading');
       const emptyState = document.getElementById('autoRepliesEmpty');
+      const emptyTitle = document.getElementById('autoRepliesEmptyTitle');
+      const emptySubtitle = document.getElementById('autoRepliesEmptySubtitle');
       const tableWrapper = document.getElementById('autoRepliesTableWrapper');
       const countEl = document.getElementById('autoRepliesTableCount');
+      const trashCountEl = document.getElementById('autoRepliesTrashCount');
       const badgeEl = document.getElementById('autoRepliesCountBadge');
 
       if (loading) loading.style.display = 'block';
       if (emptyState) emptyState.style.display = 'none';
       if (tableWrapper) tableWrapper.style.display = 'none';
 
-      fetch("{{ route('crm.whatsapp.auto_replies.index') }}")
+      const url = `{{ route('crm.whatsapp.auto_replies.index') }}?status=${currentAutoReplyTab}`;
+
+      fetch(url)
         .then(res => res.json())
         .then(data => {
           if (loading) loading.style.display = 'none';
           if (data.status === 'success') {
             autoRepliesCache = data.rules || [];
-            const total = autoRepliesCache.length;
-            if (countEl) countEl.textContent = total;
-            if (badgeEl) badgeEl.textContent = total;
+            const activeTotal = data.total ?? 0;
+            const trashedTotal = data.trashed_count ?? 0;
 
-            if (total === 0) {
+            if (countEl) countEl.textContent = activeTotal;
+            if (badgeEl) badgeEl.textContent = activeTotal;
+            if (trashCountEl) {
+              trashCountEl.textContent = trashedTotal;
+              trashCountEl.className = trashedTotal > 0 ? 'badge bg-danger rounded-pill ms-1' : 'badge bg-secondary rounded-pill ms-1';
+            }
+
+            if (autoRepliesCache.length === 0) {
+              if (currentAutoReplyTab === 'trash') {
+                if (emptyTitle) emptyTitle.textContent = 'Trash is empty';
+                if (emptySubtitle) emptySubtitle.textContent = 'No soft-deleted rules found. Rules you soft-delete will appear here and can be restored anytime.';
+              } else {
+                if (emptyTitle) emptyTitle.textContent = 'No auto-reply rules found.';
+                if (emptySubtitle) emptySubtitle.textContent = 'Create your first rule on the left to start automating WhatsApp replies!';
+              }
               if (emptyState) emptyState.style.display = 'block';
             } else {
               renderAutoRepliesTable(autoRepliesCache);
@@ -3199,9 +3282,14 @@
       if (!tbody) return;
       tbody.innerHTML = '';
 
+      const isTrash = (currentAutoReplyTab === 'trash');
+
       rules.forEach(rule => {
         const tr = document.createElement('tr');
         tr.id = `autoReplyRow_${rule.id}`;
+        if (isTrash) {
+          tr.className = 'table-light text-muted';
+        }
 
         let matchBadgeClass = 'bg-label-primary';
         let matchLabel = 'Contains';
@@ -3214,17 +3302,48 @@
         }
 
         const cleanReply = rule.reply_message || '';
-        const shortReply = cleanReply.length > 55 ? cleanReply.substring(0, 55) + '...' : cleanReply;
+        const shortReply = cleanReply.length > 50 ? cleanReply.substring(0, 50) + '...' : cleanReply;
+
+        let statusHtml = '';
+        let actionHtml = '';
+
+        if (!isTrash) {
+          statusHtml = `
+            <div class="form-check form-switch d-inline-block">
+              <input class="form-check-input" type="checkbox" ${rule.is_active ? 'checked' : ''} onchange="toggleAutoReply(${rule.id})" title="Toggle Active Status">
+            </div>
+          `;
+          actionHtml = `
+            <button type="button" class="btn btn-sm btn-icon btn-text-primary" onclick="editAutoReply(${rule.id})" title="Edit Rule">
+              <i class="icon-base ri ri-edit-line icon-18px"></i>
+            </button>
+            <button type="button" class="btn btn-sm btn-icon btn-text-danger ms-1" onclick="deleteAutoReply(${rule.id}, '${escapeHtml(rule.keyword || '').replace(/'/g, "\\'")}')" title="Soft Delete Rule">
+              <i class="icon-base ri ri-delete-bin-line icon-18px text-danger"></i>
+            </button>
+          `;
+        } else {
+          statusHtml = `
+            <span class="badge bg-label-danger fs-tiny" title="Soft-deleted on ${escapeHtml(rule.deleted_at || '')}">Deleted</span>
+          `;
+          actionHtml = `
+            <button type="button" class="btn btn-xs btn-outline-success py-1 px-2 me-1" onclick="restoreAutoReply(${rule.id}, '${escapeHtml(rule.keyword || '').replace(/'/g, "\\'")}')" title="Restore Rule">
+              <i class="icon-base ri ri-restart-line me-1"></i> Restore
+            </button>
+            <button type="button" class="btn btn-sm btn-icon btn-text-danger" onclick="forceDeleteAutoReply(${rule.id}, '${escapeHtml(rule.keyword || '').replace(/'/g, "\\'")}')" title="Permanently Delete Rule">
+              <i class="icon-base ri ri-delete-bin-2-line icon-18px text-danger"></i>
+            </button>
+          `;
+        }
 
         tr.innerHTML = `
           <td>
-            <strong class="text-dark font-monospace">${escapeHtml(rule.keyword)}</strong>
+            <div class="d-flex flex-column">
+              <strong class="text-dark font-monospace ${isTrash ? 'text-decoration-line-through text-muted' : ''}">${escapeHtml(rule.keyword)}</strong>
+              <div><span class="badge ${matchBadgeClass} fs-tiny mt-1">${matchLabel}</span></div>
+            </div>
           </td>
           <td>
-            <span class="badge ${matchBadgeClass} fs-tiny">${matchLabel}</span>
-          </td>
-          <td>
-            <span class="text-truncate d-inline-block" style="max-width: 220px;" title="${escapeHtml(cleanReply)}">
+            <span class="text-truncate d-inline-block" style="max-width: 200px;" title="${escapeHtml(cleanReply)}">
               ${escapeHtml(shortReply)}
             </span>
           </td>
@@ -3232,17 +3351,10 @@
             <span class="badge bg-label-secondary fs-tiny">${rule.hits_count || 0}</span>
           </td>
           <td class="text-center">
-            <div class="form-check form-switch d-inline-block">
-              <input class="form-check-input" type="checkbox" ${rule.is_active ? 'checked' : ''} onchange="toggleAutoReply(${rule.id})">
-            </div>
+            ${statusHtml}
           </td>
-          <td class="text-end">
-            <button type="button" class="btn btn-xs btn-icon btn-text-primary" onclick="editAutoReply(${rule.id})" title="Edit Rule">
-              <i class="ri-edit-line"></i>
-            </button>
-            <button type="button" class="btn btn-xs btn-icon btn-text-danger ms-1" onclick="deleteAutoReply(${rule.id})" title="Delete Rule">
-              <i class="ri-delete-bin-line"></i>
-            </button>
+          <td class="text-end text-nowrap">
+            ${actionHtml}
           </td>
         `;
 
@@ -3307,12 +3419,15 @@
       .then(data => {
         if (submitBtn) {
           submitBtn.disabled = false;
-          submitBtn.innerHTML = '<i class="ri-save-line me-1"></i> Save Auto-Reply Rule';
+          submitBtn.innerHTML = '<i class="icon-base ri ri-save-line me-1"></i> Save Auto-Reply Rule';
         }
 
         if (data.status === 'success') {
           showAutoReplyAlert('success', data.message);
           resetAutoReplyForm();
+          if (currentAutoReplyTab !== 'active') {
+            switchAutoReplyTab('active', false);
+          }
           loadAutoReplies();
         } else {
           showAutoReplyAlert('danger', data.message || 'Validation failed. Check your inputs.');
@@ -3321,7 +3436,7 @@
       .catch(err => {
         if (submitBtn) {
           submitBtn.disabled = false;
-          submitBtn.innerHTML = '<i class="ri-save-line me-1"></i> Save Auto-Reply Rule';
+          submitBtn.innerHTML = '<i class="icon-base ri ri-save-line me-1"></i> Save Auto-Reply Rule';
         }
         console.error('Save auto-reply error:', err);
         showAutoReplyAlert('danger', 'Failed to save rule. Please try again.');
@@ -3342,11 +3457,11 @@
 
       const titleEl = document.getElementById('autoReplyFormTitle');
       if (titleEl) {
-        titleEl.innerHTML = `<i class="ri-edit-line me-1 text-warning"></i> Edit Rule #${rule.id} ("${escapeHtml(rule.keyword)}")`;
+        titleEl.innerHTML = `<i class="icon-base ri ri-edit-line me-1 text-warning"></i> Edit Rule #${rule.id} ("${escapeHtml(rule.keyword)}")`;
       }
       const submitBtn = document.getElementById('btnSaveAutoReply');
       if (submitBtn) {
-        submitBtn.innerHTML = '<i class="ri-check-line me-1"></i> Update Auto-Reply Rule';
+        submitBtn.innerHTML = '<i class="icon-base ri ri-check-line me-1"></i> Update Auto-Reply Rule';
       }
 
       document.getElementById('autoReplyKeyword').focus();
@@ -3359,11 +3474,11 @@
       document.getElementById('autoReplyCharCount').textContent = '0 chars';
       const titleEl = document.getElementById('autoReplyFormTitle');
       if (titleEl) {
-        titleEl.innerHTML = '<i class="ri-add-circle-line me-1 text-primary"></i> Add Auto-Reply Rule';
+        titleEl.innerHTML = '<i class="icon-base ri ri-add-circle-line me-1 text-primary"></i> Add Auto-Reply Rule';
       }
       const submitBtn = document.getElementById('btnSaveAutoReply');
       if (submitBtn) {
-        submitBtn.innerHTML = '<i class="ri-save-line me-1"></i> Save Auto-Reply Rule';
+        submitBtn.innerHTML = '<i class="icon-base ri ri-save-line me-1"></i> Save Auto-Reply Rule';
       }
     }
 
@@ -3392,8 +3507,9 @@
       });
     }
 
-    function deleteAutoReply(id) {
-      if (!confirm('Are you sure you want to delete this auto-reply rule?')) return;
+    function deleteAutoReply(id, keyword) {
+      const displayKw = keyword || 'this';
+      if (!confirm(`Are you sure you want to soft delete the rule "${displayKw}"?\n\nIt will be moved to Trash and stop triggering automatic replies. You can restore it anytime.`)) return;
 
       fetch(`/dashboard/crm/whatsapp/auto-replies/${id}`, {
         method: 'DELETE',
@@ -3407,18 +3523,72 @@
       .then(res => res.json())
       .then(data => {
         if (data.status === 'success') {
-          showAutoReplyAlert('success', data.message);
+          showAutoReplyAlert('warning', data.message || `Rule "${displayKw}" soft-deleted and moved to Trash.`);
           loadAutoReplies();
           if (document.getElementById('autoReplyId').value == id) {
             resetAutoReplyForm();
           }
         } else {
-          showAutoReplyAlert('danger', data.message || 'Delete failed.');
+          showAutoReplyAlert('danger', data.message || 'Soft delete failed.');
         }
       })
       .catch(err => {
         console.error('Delete rule error:', err);
-        showAutoReplyAlert('danger', 'Network error while deleting rule.');
+        showAutoReplyAlert('danger', 'Network error while soft-deleting rule.');
+      });
+    }
+
+    function restoreAutoReply(id, keyword) {
+      const displayKw = keyword || 'this';
+      fetch(`/dashboard/crm/whatsapp/auto-replies/${id}/restore`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': "{{ csrf_token() }}",
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === 'success') {
+          showAutoReplyAlert('success', data.message || `Rule "${displayKw}" restored successfully.`);
+          loadAutoReplies();
+        } else {
+          showAutoReplyAlert('danger', data.message || 'Restore failed.');
+        }
+      })
+      .catch(err => {
+        console.error('Restore rule error:', err);
+        showAutoReplyAlert('danger', 'Network error while restoring rule.');
+      });
+    }
+
+    function forceDeleteAutoReply(id, keyword) {
+      const displayKw = keyword || 'this';
+      if (!confirm(`PERMANENT DELETE: Are you sure you want to permanently delete rule "${displayKw}"?\n\nThis action cannot be undone.`)) return;
+
+      fetch(`/dashboard/crm/whatsapp/auto-replies/${id}/force`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': "{{ csrf_token() }}",
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === 'success') {
+          showAutoReplyAlert('danger', data.message || `Rule "${displayKw}" permanently deleted.`);
+          loadAutoReplies();
+        } else {
+          showAutoReplyAlert('danger', data.message || 'Permanent delete failed.');
+        }
+      })
+      .catch(err => {
+        console.error('Force delete rule error:', err);
+        showAutoReplyAlert('danger', 'Network error while permanently deleting rule.');
       });
     }
 
@@ -3426,7 +3596,7 @@
       const box = document.getElementById('autoReplyAlert');
       if (!box) return;
       box.className = `alert alert-${type} py-2 px-3 fs-tiny mb-3`;
-      box.innerHTML = `<i class="ri-information-line me-1"></i> ${escapeHtml(msg)}`;
+      box.innerHTML = `<i class="icon-base ri ri-information-line me-1"></i> ${escapeHtml(msg)}`;
       box.style.display = 'block';
       setTimeout(() => {
         box.style.display = 'none';
