@@ -212,24 +212,35 @@ class WhatsAppTemplateService
         $status = strtoupper((string) ($tpl['status'] ?? 'PENDING'));
         $quality = (string) ($tpl['quality'] ?? $tpl['qualityRating'] ?? '');
 
+        // ContainerMeta can sometimes be a JSON-encoded string from Gupshup API
+        $containerMeta = $tpl['containerMeta'] ?? null;
+        if (is_string($containerMeta)) {
+            $decoded = json_decode($containerMeta, true);
+            if (is_array($decoded)) {
+                $containerMeta = $decoded;
+            }
+        }
+
         // Extract body text
         $body = '';
-        if (isset($tpl['data']) && is_string($tpl['data'])) {
+        if (is_array($containerMeta) && !empty($containerMeta['data']) && is_string($containerMeta['data'])) {
+            $body = $containerMeta['data'];
+        } elseif (is_array($containerMeta) && !empty($containerMeta['body']) && is_string($containerMeta['body'])) {
+            $body = $containerMeta['body'];
+        } elseif (isset($tpl['data']) && is_string($tpl['data'])) {
             $body = $tpl['data'];
         } elseif (isset($tpl['body']) && is_string($tpl['body'])) {
             $body = $tpl['body'];
-        } elseif (isset($tpl['containerMeta']['body']) && is_string($tpl['containerMeta']['body'])) {
-            $body = $tpl['containerMeta']['body'];
-        } elseif (isset($tpl['containerMeta']) && is_string($tpl['containerMeta'])) {
-            $body = $tpl['containerMeta'];
+        } elseif (is_string($containerMeta)) {
+            $body = $containerMeta;
         }
 
         // Extract header
-        $header = $tpl['header'] ?? $tpl['containerMeta']['header'] ?? null;
+        $header = $tpl['header'] ?? ($containerMeta['header'] ?? null);
         // Extract footer
-        $footer = is_string($tpl['footer'] ?? null) ? $tpl['footer'] : ($tpl['containerMeta']['footer'] ?? null);
+        $footer = is_string($tpl['footer'] ?? null) ? $tpl['footer'] : ($containerMeta['footer'] ?? null);
         // Extract buttons
-        $buttons = $tpl['buttons'] ?? $tpl['containerMeta']['buttons'] ?? null;
+        $buttons = $tpl['buttons'] ?? ($containerMeta['buttons'] ?? null);
         // Extract rejection reason
         $rejectionReason = $tpl['reason'] ?? $tpl['rejectionReason'] ?? $tpl['meta']['reason'] ?? null;
 
@@ -240,11 +251,12 @@ class WhatsAppTemplateService
         } elseif (empty($mediaUrl) && is_array($header) && !empty($header['url'])) {
             $mediaUrl = $header['url'];
         }
-        if (empty($mediaUrl) && isset($tpl['containerMeta']) && is_array($tpl['containerMeta']) && !empty($tpl['containerMeta']['sampleMedia'])) {
-            $mediaUrl = $tpl['containerMeta']['sampleMedia'];
+        if (empty($mediaUrl) && is_array($containerMeta) && !empty($containerMeta['sampleMedia'])) {
+            $mediaUrl = $containerMeta['sampleMedia'];
         }
 
-        $variables = $this->extractVariables($body);
+        $headerText = is_array($header) ? ($header['text'] ?? '') : (is_string($header) ? $header : '');
+        $variables = array_values(array_unique(array_merge($this->extractVariables($body), $this->extractVariables($headerText))));
 
         return [
             'gupshup_template_id' => $gupshupId,
@@ -255,7 +267,7 @@ class WhatsAppTemplateService
             'template_type' => $templateType,
             'status' => $status,
             'quality' => $quality,
-            'header' => is_array($header) || is_object($header) ? (array)$header : ($header ? ['text' => (string)$header] : null),
+            'header' => is_array($header) || is_object($header) ? (array)$header : ($header ? ['type' => 'TEXT', 'text' => (string)$header] : null),
             'media_url' => $mediaUrl,
             'body' => $body,
             'footer' => is_string($footer) ? $footer : null,

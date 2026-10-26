@@ -532,9 +532,12 @@
               <div class="d-flex align-items-center justify-content-between mt-2 pt-2 border-top border-warning-subtle">
                 <code class="text-dark fw-semibold fs-tiny"><i class="icon-base ri ri-phone-line text-muted me-1"></i>${phoneFormatted}</code>
                 <div class="d-flex align-items-center gap-1" onclick="event.stopPropagation()">
+                  <button type="button" class="btn btn-xs btn-success py-1 px-2 fs-tiny" onclick="executeBirthdayWishApi('${phone}', '${safeName}', '${safeCode}', this)" title="Send Birthday Wish using Gupshup API (birthday_wishing_1)">
+                    <i class="icon-base ri ri-whatsapp-fill me-1"></i> Wish API
+                  </button>
                   ${waUrl ? `
-                    <a href="${waUrl}" target="_blank" class="btn btn-xs btn-success py-1 px-2 fs-tiny" title="Wish on WhatsApp">
-                      <i class="icon-base ri ri-whatsapp-line me-1"></i> Wish on WhatsApp
+                    <a href="${waUrl}" target="_blank" class="btn btn-xs btn-outline-success py-1 px-2 fs-tiny" title="Open in WhatsApp Web">
+                      <i class="icon-base ri ri-external-link-line"></i>
                     </a>
                   ` : ''}
                   <a href="tel:${phone}" class="btn btn-xs btn-outline-secondary py-1 px-2 fs-tiny" title="Call Client">
@@ -669,8 +672,12 @@
       const ageText = targetItem.age ? `Turning ${targetItem.age} Years Old` : 'Birthday Celebration';
       const waUrl = targetItem.whatsapp_url || '';
 
+      const headerText = targetItem.template_header || `Happy Birthday ${safeName}`;
+      const bodyText = targetItem.template_body || targetItem.wish_message;
+      const footerText = targetItem.template_footer || 'Warm regards,   Matsya Financial Services';
+
       modalBody.innerHTML = `
-        <div class="text-center p-3 mb-3 rounded" style="background: linear-gradient(135deg, #fff9f0 0%, #fff1d6 100%); border: 1px solid #ffe2b0;">
+        <div class="text-center p-3 mb-3 rounded shadow-xs" style="background: linear-gradient(135deg, #fff9f0 0%, #fff1d6 100%); border: 1px solid #ffe2b0;">
           <div class="avatar avatar-md bg-warning text-white rounded-circle mx-auto mb-2 d-flex align-items-center justify-content-center shadow-xs">
             <i class="icon-base ri ri-cake-2-fill fs-3"></i>
           </div>
@@ -693,20 +700,54 @@
           </div>
         </div>
 
-        ${waUrl ? `
-          <div class="mb-2">
-            <label class="form-label fw-semibold fs-tiny mb-1 text-dark">Pre-formatted Birthday Wish Message:</label>
-            <div class="p-2 bg-light border rounded fs-tiny text-muted font-monospace" style="white-space: pre-line;">
-              ${escapeWidgetHtml(targetItem.wish_message)}
+        <div class="mb-3">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <label class="form-label fw-bold fs-tiny mb-0 text-dark">
+              <i class="icon-base ri ri-whatsapp-fill text-success me-1"></i> WhatsApp Birthday Template Message:
+            </label>
+            <span class="badge bg-label-success fs-tiny font-monospace" title="Gupshup ID: af979f4a-dd25-4c3a-9fee-528d6ded4774">
+              <i class="icon-base ri ri-shield-check-line me-1"></i>birthday_wishing_1
+            </span>
+          </div>
+
+          <!-- Interactive WhatsApp Template Card Preview -->
+          <div class="rounded border p-3" style="background-color: #efeae2;">
+            <div class="bg-white rounded p-3 shadow-xs" style="max-width: 100%; border-radius: 8px 8px 8px 2px;">
+              <div class="fw-bold fs-tiny pb-2 mb-2 border-bottom text-dark">
+                🎂 ${escapeWidgetHtml(headerText)}
+              </div>
+              <div class="fs-tiny text-dark mb-2" style="white-space: pre-line; line-height: 1.55;">
+                ${escapeWidgetHtml(bodyText)}
+              </div>
+              <div class="fs-tiny text-muted fst-italic pt-1 border-top">
+                ${escapeWidgetHtml(footerText)}
+              </div>
+            </div>
+
+            <!-- WhatsApp Template Buttons Preview -->
+            <div class="d-flex flex-wrap gap-1 mt-2">
+              <span class="badge bg-white text-primary border shadow-xs py-1 px-2 fs-tiny">
+                <i class="icon-base ri ri-reply-line me-1"></i> Quick Reply: REVIEW
+              </span>
+              <span class="badge bg-white text-primary border shadow-xs py-1 px-2 fs-tiny">
+                <i class="icon-base ri ri-phone-line me-1"></i> Call Now: +918866044154
+              </span>
             </div>
           </div>
-        ` : ''}
+
+          <div id="birthdayApiStatusAlert" class="mt-2" style="display: none;"></div>
+        </div>
       `;
 
       modalActions.innerHTML = `
+        ${phone ? `
+          <button type="button" class="btn btn-sm btn-success fw-semibold shadow-xs" id="btnSendBirthdayWishApi" onclick="executeBirthdayWishApi('${phone}', '${safeName}', '${safeCode}', this)">
+            <i class="icon-base ri ri-whatsapp-line me-1"></i> Wish On WhatsApp (API)
+          </button>
+        ` : ''}
         ${waUrl ? `
-          <a href="${waUrl}" target="_blank" class="btn btn-sm btn-success">
-            <i class="icon-base ri ri-whatsapp-line me-1"></i> Wish on WhatsApp
+          <a href="${waUrl}" target="_blank" class="btn btn-sm btn-outline-success" title="Open in WhatsApp Web">
+            <i class="icon-base ri ri-external-link-line me-1"></i> WhatsApp Web
           </a>
         ` : ''}
         ${phone ? `
@@ -771,6 +812,102 @@
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
   }
+
+  /**
+   * Send WhatsApp Birthday Wish via Gupshup Template API (birthday_wishing_1)
+   */
+  window.executeBirthdayWishApi = function (phone, clientName, clientCode, btnElement) {
+    if (!phone) {
+      alert('Mobile number not available for this client.');
+      return;
+    }
+
+    const originalBtnHtml = btnElement ? btnElement.innerHTML : '';
+    const originalBtnClass = btnElement ? btnElement.className : '';
+    if (btnElement) {
+      btnElement.disabled = true;
+      btnElement.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Sending API...`;
+    }
+
+    const statusAlert = document.getElementById('birthdayApiStatusAlert');
+    if (statusAlert) {
+      statusAlert.style.display = 'block';
+      statusAlert.className = 'alert alert-info py-2 px-3 fs-tiny mb-0 d-flex align-items-center';
+      statusAlert.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span> Dispatching official WhatsApp template <strong>birthday_wishing_1</strong> via Gupshup API...`;
+    }
+
+    fetch("{{ route('app-calendar.send-birthday-wish') }}", {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({
+        phone: phone,
+        client_name: clientName,
+        client_code: clientCode
+      })
+    })
+    .then(async response => {
+      const data = await response.json();
+      if (!response.ok || data.status === 'error') {
+        throw new Error(data.message || 'Error sending WhatsApp template message');
+      }
+      return data;
+    })
+    .then(data => {
+      if (btnElement) {
+        btnElement.className = 'btn btn-sm btn-outline-success fw-semibold';
+        btnElement.disabled = true;
+        btnElement.innerHTML = `<i class="icon-base ri ri-check-double-line me-1"></i> Sent via API (${data.timestamp || 'Just now'})`;
+      }
+      if (statusAlert) {
+        statusAlert.className = 'alert alert-success py-2 px-3 fs-tiny mb-0';
+        statusAlert.innerHTML = `
+          <div class="d-flex align-items-center mb-1">
+            <i class="icon-base ri ri-checkbox-circle-fill text-success fs-5 me-2"></i>
+            <strong>Birthday Wish Dispatched via WhatsApp API!</strong>
+          </div>
+          <div class="text-dark fs-tiny ps-4">
+            Successfully delivered template <strong>birthday_wishing_1</strong> to <code>${data.recipient || phone}</code>.
+          </div>
+          <div class="text-muted fs-tiny font-monospace ps-4 mt-1">
+            Message ID: ${data.message_id || 'Submitted'} | Log ID: #${data.log_id || 'Recorded'}
+          </div>
+        `;
+      }
+      if (window.toastr) {
+        toastr.success(`Birthday wish sent to ${clientName} via WhatsApp API!`, 'Delivered');
+      }
+    })
+    .catch(err => {
+      if (btnElement) {
+        btnElement.disabled = false;
+        btnElement.className = originalBtnClass;
+        btnElement.innerHTML = originalBtnHtml;
+      }
+      if (statusAlert) {
+        statusAlert.className = 'alert alert-danger py-2 px-3 fs-tiny mb-0';
+        statusAlert.innerHTML = `
+          <div class="d-flex align-items-center mb-1">
+            <i class="icon-base ri ri-error-warning-fill text-danger fs-5 me-2"></i>
+            <strong>Failed to Send via WhatsApp API</strong>
+          </div>
+          <div class="text-danger fs-tiny ps-4 mb-2">
+            ${escapeWidgetHtml(err.message)}
+          </div>
+          <div class="ps-4">
+            <a href="https://wa.me/${phone.replace(/[^0-9]/g, '')}" target="_blank" class="btn btn-xs btn-outline-danger">
+              <i class="icon-base ri ri-whatsapp-line me-1"></i> Send manually via WhatsApp Web
+            </a>
+          </div>
+        `;
+      } else {
+        alert('Failed to send WhatsApp birthday wish: ' + err.message);
+      }
+    });
+  };
 
   // Pre-load badge count silently in background on initial page load
   document.addEventListener('DOMContentLoaded', function () {

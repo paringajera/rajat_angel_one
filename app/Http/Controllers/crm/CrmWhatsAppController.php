@@ -1009,17 +1009,19 @@ class CrmWhatsAppController extends Controller
             $params = json_decode($params, true) ?? [$params];
         }
 
-        // Formulate template JSON object: '{"id":"<template_id>","params":["param1","param2"]}'
-        $templateObj = [
-            'id' => $templateId,
-            'params' => array_values((array) $params)
-        ];
-        $templateJson = json_encode($templateObj);
-
         // Fetch local template to find media_url and template_type if present
         $dbTemplate = \App\Models\Crm\WhatsAppTemplate::where('gupshup_template_id', $templateId)
             ->orWhere('template_name', $templateId)
             ->first();
+
+        $actualTemplateId = $dbTemplate ? ($dbTemplate->gupshup_template_id ?: $templateId) : $templateId;
+
+        // Formulate template JSON object: '{"id":"<template_id>","params":["param1","param2"]}'
+        $templateObj = [
+            'id' => $actualTemplateId,
+            'params' => array_values((array) $params)
+        ];
+        $templateJson = json_encode($templateObj);
 
         $mediaUrl = $request->input('media_url')
             ?: ($dbTemplate->media_url ?? ($dbTemplate->header['media_url'] ?? ($dbTemplate->header['url'] ?? null)));
@@ -1027,7 +1029,24 @@ class CrmWhatsAppController extends Controller
         $templateType = strtoupper($request->input('template_type') ?: ($dbTemplate->template_type ?? 'TEXT'));
         $isMedia = in_array($templateType, ['IMAGE', 'VIDEO', 'DOCUMENT']) && !empty($mediaUrl);
 
-        $displayText = $request->input('message') ?: ($dbTemplate->body ?? "Template [{$templateId}]");
+        $displayText = $request->input('message');
+        if (empty($displayText) && $dbTemplate) {
+            $displayText = '';
+            if (!empty($dbTemplate->header) && !empty($dbTemplate->header['text'])) {
+                $displayText .= $dbTemplate->header['text'] . "\n\n";
+            }
+            $displayText .= ($dbTemplate->body ?? '');
+            if (!empty($dbTemplate->footer)) {
+                $displayText .= "\n\n" . $dbTemplate->footer;
+            }
+            foreach (array_values((array) $params) as $idx => $val) {
+                $num = $idx + 1;
+                $displayText = str_replace("{{{$num}}}", (string) $val, $displayText);
+            }
+        }
+        if (empty($displayText)) {
+            $displayText = "Template [{$templateId}]";
+        }
 
         $postParams = [
             'channel' => 'whatsapp',
@@ -1085,10 +1104,20 @@ class CrmWhatsAppController extends Controller
                 'mobile_number' => $rawPhone,
                 'request' => $requestPayload,
                 'responce_send' => $responseData,
-                'whatsapp_msg_template_id' => $templateId,
+                'whatsapp_msg_template_id' => $actualTemplateId,
                 'is_read' => 1,
                 'read_at' => now(),
             ]);
+
+            if (!$response->successful() || isset($responseData['error']) || ($responseData['status'] ?? '') === 'error') {
+                $err = $responseData['message'] ?? ($responseData['reason'] ?? ($responseData['error']['message'] ?? ($responseData['raw_body'] ?? 'Gateway returned an error')));
+                return response()->json([
+                    'status' => 'error',
+                    'message' => "Gupshup Gateway Error: {$err}",
+                    'response' => $responseData,
+                    'log_id' => $logRecord->id
+                ], 422);
+            }
 
             return response()->json([
                 'status' => 'success',
@@ -1097,7 +1126,7 @@ class CrmWhatsAppController extends Controller
                 'message_id' => $messageId,
                 'source' => $sourcePhone,
                 'destination' => $rawPhone,
-                'template_id' => $templateId,
+                'template_id' => $actualTemplateId,
                 'template_json' => $templateJson,
                 'media_url' => $mediaUrl,
                 'timestamp' => now()->format('h:i A'),

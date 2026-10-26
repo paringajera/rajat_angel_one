@@ -6,8 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\CalendarEvent;
 use App\Models\Angel\AngelClient;
 use App\Models\Crm\CrmClient;
+use App\Models\Crm\WhatsAppTemplate;
+use App\Models\Crm\CrmWhatsAppLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
 
 class Calendar extends Controller
@@ -688,7 +692,8 @@ class Calendar extends Controller
                             $waNumber = $cleanMobile;
                         }
 
-                        $wishMessage = "Dear {$clientName},\n\nWarmest birthday wishes from Matsya Financial Services! May your year ahead be blessed with good health, happiness, and prosperity. 🎉🎂\n\n- Matsya Financial Services Team";
+                        $tplData = self::getBirthdayTemplateData($clientName);
+                        $wishMessage = $tplData['full_message'];
 
                         $dayBirthdays[] = [
                             'id' => $event->id,
@@ -696,10 +701,17 @@ class Calendar extends Controller
                             'client_name' => $clientName,
                             'client_code' => $clientCode,
                             'age' => $age,
-                            'mobile' => $mobile,
+                            'mobile' => $cleanMobile ?: $mobile,
+                            'raw_mobile' => $mobile,
                             'formatted_phone' => $formattedPhone,
                             'whatsapp_url' => $waNumber ? ('https://wa.me/' . $waNumber . '?text=' . urlencode($wishMessage)) : null,
                             'wish_message' => $wishMessage,
+                            'template_id' => $tplData['template_id'],
+                            'template_name' => $tplData['template_name'],
+                            'template_header' => $tplData['header'],
+                            'template_body' => $tplData['body'],
+                            'template_footer' => $tplData['footer'],
+                            'template_buttons' => $tplData['buttons'],
                             'time' => 'All Day',
                             'calendar' => $event->calendar ?: 'Business',
                             'description' => $event->description ?: '',
@@ -765,7 +777,8 @@ class Calendar extends Controller
                     $cFormattedPhone = $c->mobile ? '+91 ' . substr($cCleanMobile, -10) : null;
                     $cWaNumber = $cCleanMobile ? ('91' . substr($cCleanMobile, -10)) : null;
 
-                    $cWish = "Dear {$c->name},\n\nWishing you a very Happy Birthday from all of us at Matsya Financial Services! May your year be filled with success, prosperity, and joy. 🎂🎉";
+                    $cTplData = self::getBirthdayTemplateData($c->name);
+                    $cWish = $cTplData['full_message'];
 
                     $dayBirthdays[] = [
                         'id' => 'crm_client_' . $c->id,
@@ -773,10 +786,17 @@ class Calendar extends Controller
                         'client_name' => $c->name,
                         'client_code' => $c->client_code,
                         'age' => $cAge,
-                        'mobile' => $c->mobile,
+                        'mobile' => $cCleanMobile ?: $c->mobile,
+                        'raw_mobile' => $c->mobile,
                         'formatted_phone' => $cFormattedPhone,
                         'whatsapp_url' => $cWaNumber ? ('https://wa.me/' . $cWaNumber . '?text=' . urlencode($cWish)) : null,
                         'wish_message' => $cWish,
+                        'template_id' => $cTplData['template_id'],
+                        'template_name' => $cTplData['template_name'],
+                        'template_header' => $cTplData['header'],
+                        'template_body' => $cTplData['body'],
+                        'template_footer' => $cTplData['footer'],
+                        'template_buttons' => $cTplData['buttons'],
                         'time' => 'All Day',
                         'calendar' => 'CRM Client',
                         'description' => 'Client ID: ' . $c->id,
@@ -817,5 +837,151 @@ class Calendar extends Controller
             ],
             'days' => $daysOutput
         ]);
+    }
+
+    /**
+     * Retrieve WhatsApp birthday template metadata for a client
+     */
+    public static function getBirthdayTemplateData(string $clientName): array
+    {
+        $template = WhatsAppTemplate::where('gupshup_template_id', 'af979f4a-dd25-4c3a-9fee-528d6ded4774')
+            ->orWhere('template_name', 'birthday_wishing_1')
+            ->first();
+
+        $headerText = "Happy Birthday {$clientName}";
+        $body = $template ? $template->body : "Wishing you a wonderful year ahead filled with happiness, good health, success, and prosperity. 💐\n\n🎁 A Special Birthday Reminder for Your Financial Future!\n\nAs you celebrate another year, let’s make sure your investments are moving in the right direction.\n\n📊 At Matsya Financial Services, we’d love to help you review your portfolio, assess your progress towards financial goals, and identify areas that may need attention.\n\n✅ Review your existing investments\n✅ Check alignment with your financial goals\n✅ Plan your next steps with greater clarity\n\n📲 Reply “*REVIEW*” to schedule your personal portfolio review with us.\n\nlet’s make this year count—not just for you, but for your financial future too! 🤝";
+        $footer = $template ? ($template->footer ?: "Warm regards,   Matsya Financial Services") : "Warm regards,   Matsya Financial Services";
+
+        // Formatted plain text version for WhatsApp Web URL fallback
+        $fullText = "*{$headerText}* 🎂🎉\n\n{$body}\n\n{$footer}\n📞 +91 8866044154";
+
+        return [
+            'template_id' => 'af979f4a-dd25-4c3a-9fee-528d6ded4774',
+            'template_name' => 'birthday_wishing_1',
+            'header' => $headerText,
+            'body' => $body,
+            'footer' => $footer,
+            'buttons' => [
+                ['type' => 'QUICK_REPLY', 'text' => 'REVIEW'],
+                ['type' => 'PHONE_NUMBER', 'text' => 'Call Now', 'phone_number' => '+918866044154']
+            ],
+            'full_message' => $fullText,
+        ];
+    }
+
+    /**
+     * Send Birthday Wish via Gupshup WhatsApp Template API
+     * Using template birthday_wishing_1 (ID: af979f4a-dd25-4c3a-9fee-528d6ded4774)
+     */
+    public function sendBirthdayWish(Request $request)
+    {
+        $request->validate([
+            'phone' => 'required|string',
+            'client_name' => 'required|string',
+        ]);
+
+        $clientName = trim($request->client_name);
+        $rawPhone = preg_replace('/[^0-9]/', '', $request->phone);
+        if (strlen($rawPhone) === 10) {
+            $rawPhone = '91' . $rawPhone;
+        }
+
+        $templateId = 'af979f4a-dd25-4c3a-9fee-528d6ded4774';
+        $templateName = 'birthday_wishing_1';
+
+        $apiKey = config('services.gupshup.api_key', 'sk_2481c74218e347b8ac4a2a48552574f3');
+        $sourcePhone = config('services.gupshup.source_phone', '919328282633');
+        $appName = config('services.gupshup.app_name', 'matsyaService');
+
+        // Formulate template JSON with client_name as {{1}}
+        $templateObj = [
+            'id' => $templateId,
+            'params' => [$clientName]
+        ];
+        $templateJson = json_encode($templateObj);
+
+        $tplData = self::getBirthdayTemplateData($clientName);
+        $fullDisplayText = $tplData['full_message'];
+
+        $postParams = [
+            'channel' => 'whatsapp',
+            'source' => $sourcePhone,
+            'destination' => $rawPhone,
+            'src.name' => $appName,
+            'template' => $templateJson,
+        ];
+
+        $requestPayload = [
+            'direction' => 'birthday_wish',
+            'channel' => 'whatsapp',
+            'source' => $sourcePhone,
+            'destination' => $rawPhone,
+            'src.name' => $appName,
+            'template' => $templateObj,
+            'template_name' => $templateName,
+            'client_name' => $clientName,
+            'client_code' => $request->client_code,
+            'message' => [
+                'type' => 'template',
+                'text' => $fullDisplayText,
+            ],
+            'client_ip' => $request->ip(),
+            'timestamp' => now()->toIso8601String()
+        ];
+
+        try {
+            $response = Http::withHeaders([
+                'Cache-Control' => 'no-cache',
+                'apikey' => $apiKey,
+            ])->asForm()->post('https://api.gupshup.io/wa/api/v1/template/msg', $postParams);
+
+            $responseData = $response->json() ?? ['status' => 'submitted', 'raw_body' => $response->body()];
+
+            // Log to crm_whatsapp_logs
+            $logRecord = null;
+            try {
+                $logRecord = CrmWhatsAppLog::create([
+                    'mobile_number' => $rawPhone,
+                    'request' => $requestPayload,
+                    'responce_send' => $responseData,
+                    'whatsapp_msg_template_id' => $templateId,
+                    'is_read' => 1,
+                    'read_at' => now(),
+                ]);
+            } catch (\Exception $logEx) {
+                Log::warning('Birthday WhatsApp Log error: ' . $logEx->getMessage());
+            }
+
+            if ($response->successful() && !isset($responseData['error']) && ($responseData['status'] ?? '') !== 'error') {
+                $messageId = $responseData['messageId'] ?? ($responseData['response']['id'] ?? ('GUP_BD_' . time()));
+                return response()->json([
+                    'status' => 'success',
+                    'message' => "Birthday wish sent successfully to {$clientName} (+{$rawPhone}) via WhatsApp API!",
+                    'message_id' => $messageId,
+                    'log_id' => $logRecord ? $logRecord->id : null,
+                    'template' => $templateName,
+                    'template_id' => $templateId,
+                    'recipient' => "+{$rawPhone}",
+                    'client_name' => $clientName,
+                    'timestamp' => now()->format('h:i A'),
+                    'response' => $responseData,
+                ]);
+            } else {
+                $err = $responseData['message'] ?? ($responseData['reason'] ?? ($responseData['error']['message'] ?? 'Gateway returned an error'));
+                return response()->json([
+                    'status' => 'error',
+                    'message' => "Gupshup API Gateway Error: {$err}",
+                    'response' => $responseData,
+                    'fallback_whatsapp_url' => 'https://wa.me/' . $rawPhone . '?text=' . urlencode($fullDisplayText)
+                ], 422);
+            }
+        } catch (\Exception $e) {
+            Log::error('Send Birthday Wish API Exception: ' . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'message' => "Server error sending birthday wish: " . $e->getMessage(),
+                'fallback_whatsapp_url' => 'https://wa.me/' . $rawPhone . '?text=' . urlencode($fullDisplayText)
+            ], 500);
+        }
     }
 }
