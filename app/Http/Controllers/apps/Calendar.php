@@ -21,7 +21,62 @@ class Calendar extends Controller
      */
     public function index()
     {
-        return view('content.apps.app-calendar');
+        $user = Auth::user();
+
+        // 1. Team members (staff/users)
+        $teamMembers = \App\Models\User::all(['id', 'name', 'email', 'role'])->map(function ($u) {
+            return [
+                'value' => $u->name,
+                'text' => $u->name . ($u->role ? " ({$u->role})" : ''),
+                'type' => 'user',
+                'avatar' => null,
+            ];
+        })->toArray();
+
+        // 2. User's Own CRM Clients (if RM, their own clients; otherwise all CRM clients)
+        $crmQuery = CrmClient::query();
+        if ($user && $user->role !== 'Super Admin' && CrmClient::where('rm_id', $user->id)->exists()) {
+            $crmQuery->where('rm_id', $user->id);
+        }
+        $crmClients = $crmQuery->orderBy('name')->get(['id', 'client_code', 'name', 'mobile']);
+
+        // 3. Franchise / Angel Clients (Active)
+        $angelClients = AngelClient::where('status', 'Active')
+            ->orderBy('client_name')
+            ->get(['client_code', 'client_name', 'mobile']);
+
+        $clientList = [];
+        foreach ($crmClients as $c) {
+            $label = $c->name;
+            if ($c->client_code) $label .= " ({$c->client_code})";
+            if ($c->mobile) $label .= " - {$c->mobile}";
+            $clientList[] = [
+                'value' => $c->name . ($c->client_code ? " ({$c->client_code})" : ''),
+                'text' => $label,
+                'name' => $c->name,
+                'code' => $c->client_code,
+                'phone' => $c->mobile,
+                'source' => 'crm',
+                'type' => 'client',
+            ];
+        }
+
+        foreach ($angelClients as $a) {
+            $label = $a->client_name;
+            if ($a->client_code) $label .= " ({$a->client_code})";
+            if ($a->mobile) $label .= " - {$a->mobile}";
+            $clientList[] = [
+                'value' => $a->client_name . ($a->client_code ? " ({$a->client_code})" : ''),
+                'text' => $label,
+                'name' => $a->client_name,
+                'code' => $a->client_code,
+                'phone' => $a->mobile,
+                'source' => 'angel',
+                'type' => 'client',
+            ];
+        }
+
+        return view('content.apps.app-calendar', compact('teamMembers', 'clientList'));
     }
 
     /**
@@ -140,9 +195,12 @@ class Calendar extends Controller
             'location' => 'nullable|string',
             'description' => 'nullable|string',
             'guests' => 'nullable',
+            'next_followup' => 'nullable|string',
+            'followup_date' => 'nullable|string',
         ]);
 
         $user = Auth::user();
+        $guests = is_array($request->input('guests')) ? $request->input('guests') : ($request->input('guests') ? explode(',', $request->input('guests')) : []);
 
         $event = CalendarEvent::create([
             'user_id' => $user->id,
@@ -154,12 +212,49 @@ class Calendar extends Controller
             'calendar' => ucfirst($validated['calendar'] ?? 'Business'),
             'location' => $validated['location'] ?? null,
             'description' => $validated['description'] ?? null,
-            'guests' => is_array($request->input('guests')) ? $request->input('guests') : ($request->input('guests') ? explode(',', $request->input('guests')) : []),
+            'guests' => $guests,
         ]);
+
+        $followupCreated = false;
+        if ($request->input('next_followup') === 'yes' && !empty($request->input('followup_date'))) {
+            try {
+                $fStart = Carbon::parse($request->input('followup_date'));
+                $fEnd = $fStart->copy()->addHour();
+
+                CalendarEvent::create([
+                    'user_id' => $user->id,
+                    'title' => 'Follow-up: ' . $validated['title'],
+                    'start' => $fStart,
+                    'end' => $fEnd,
+                    'all_day' => filter_var($validated['allDay'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    'url' => $validated['url'] ?? null,
+                    'calendar' => ucfirst($validated['calendar'] ?? 'Marketing'),
+                    'location' => $validated['location'] ?? null,
+                    'description' => 'Follow-up for: ' . $validated['title'] . (!empty($validated['description']) ? ("\n\nNotes: " . $validated['description']) : ''),
+                    'guests' => $guests,
+                ]);
+
+                // Update CRM Client next_followup_date if applicable
+                if (!empty($guests)) {
+                    foreach ($guests as $g) {
+                        $client = CrmClient::where('name', $g)
+                            ->orWhere('client_code', $g)
+                            ->orWhereRaw('? LIKE CONCAT("%", client_code, "%")', [$g])
+                            ->first();
+                        if ($client) {
+                            $client->update(['next_followup_date' => $fStart->toDateString()]);
+                        }
+                    }
+                }
+                $followupCreated = true;
+            } catch (\Exception $e) {
+                Log::warning('Error creating follow-up event: ' . $e->getMessage());
+            }
+        }
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Event added successfully.',
+            'message' => $followupCreated ? 'Event and follow-up scheduled successfully in calendar.' : 'Event added successfully.',
             'event' => [
                 'id' => (string) $event->id,
                 'url' => $event->url ?: '',
@@ -198,7 +293,11 @@ class Calendar extends Controller
             'location' => 'nullable|string',
             'description' => 'nullable|string',
             'guests' => 'nullable',
+            'next_followup' => 'nullable|string',
+            'followup_date' => 'nullable|string',
         ]);
+
+        $guests = is_array($request->input('guests')) ? $request->input('guests') : ($request->input('guests') ? explode(',', $request->input('guests')) : []);
 
         $event->update([
             'title' => $validated['title'],
@@ -209,12 +308,48 @@ class Calendar extends Controller
             'calendar' => ucfirst($validated['calendar'] ?? $event->calendar),
             'location' => $validated['location'] ?? null,
             'description' => $validated['description'] ?? null,
-            'guests' => is_array($request->input('guests')) ? $request->input('guests') : ($request->input('guests') ? explode(',', $request->input('guests')) : []),
+            'guests' => $guests,
         ]);
+
+        $followupCreated = false;
+        if ($request->input('next_followup') === 'yes' && !empty($request->input('followup_date'))) {
+            try {
+                $fStart = Carbon::parse($request->input('followup_date'));
+                $fEnd = $fStart->copy()->addHour();
+
+                CalendarEvent::create([
+                    'user_id' => Auth::id(),
+                    'title' => 'Follow-up: ' . $validated['title'],
+                    'start' => $fStart,
+                    'end' => $fEnd,
+                    'all_day' => filter_var($validated['allDay'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    'url' => $validated['url'] ?? null,
+                    'calendar' => ucfirst($validated['calendar'] ?? 'Marketing'),
+                    'location' => $validated['location'] ?? null,
+                    'description' => 'Follow-up for: ' . $validated['title'] . (!empty($validated['description']) ? ("\n\nNotes: " . $validated['description']) : ''),
+                    'guests' => $guests,
+                ]);
+
+                if (!empty($guests)) {
+                    foreach ($guests as $g) {
+                        $client = CrmClient::where('name', $g)
+                            ->orWhere('client_code', $g)
+                            ->orWhereRaw('? LIKE CONCAT("%", client_code, "%")', [$g])
+                            ->first();
+                        if ($client) {
+                            $client->update(['next_followup_date' => $fStart->toDateString()]);
+                        }
+                    }
+                }
+                $followupCreated = true;
+            } catch (\Exception $e) {
+                Log::warning('Error creating follow-up event during update: ' . $e->getMessage());
+            }
+        }
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Event updated successfully.',
+            'message' => $followupCreated ? 'Event updated and next follow-up added to calendar.' : 'Event updated successfully.',
             'event' => [
                 'id' => (string) $event->id,
                 'url' => $event->url ?: '',
@@ -567,6 +702,7 @@ class Calendar extends Controller
         if (str_contains($catLower, 'family')) return 'Family';
         if (str_contains($catLower, 'holiday') || str_contains($catLower, 'vacation')) return 'Holiday';
         if (str_contains($catLower, 'work') || str_contains($catLower, 'business')) return 'Business';
+        if (str_contains($catLower, 'marketing')) return 'Marketing';
         return 'ETC';
     }
 

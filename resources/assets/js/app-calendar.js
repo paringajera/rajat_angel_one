@@ -41,7 +41,8 @@ document.addEventListener('DOMContentLoaded', function () {
       Holiday: 'success',
       Personal: 'danger',
       Family: 'warning',
-      ETC: 'info'
+      ETC: 'info',
+      Marketing: 'secondary'
     };
 
     // External jQuery Elements
@@ -53,6 +54,47 @@ document.addEventListener('DOMContentLoaded', function () {
     let isFormValid = false;
     let eventToUpdate = null;
     let inlineCalInstance = null;
+
+    // Next Follow-up Elements
+    const followupNoRadio = document.getElementById('followupNo');
+    const followupYesRadio = document.getElementById('followupYes');
+    const followupDateWrapper = document.getElementById('followupDateWrapper');
+    const followupDate = document.getElementById('followupDate');
+    let followupPicker = null;
+
+    if (followupDate) {
+      followupPicker = followupDate.flatpickr({
+        monthSelectorType: 'static',
+        static: true,
+        enableTime: true,
+        altFormat: 'Y-m-dTH:i:S',
+        onReady: function (selectedDates, dateStr, instance) {
+          if (instance.isMobile) {
+            instance.mobileInput.setAttribute('step', null);
+          }
+        }
+      });
+    }
+
+    document.querySelectorAll('input[name="nextFollowupRadio"]').forEach(radio => {
+      radio.addEventListener('change', function () {
+        if (followupYesRadio && followupYesRadio.checked) {
+          if (followupDateWrapper) followupDateWrapper.classList.remove('d-none');
+          if (followupDate && !followupDate.value && eventStartDate.value) {
+            const defaultFollowup = moment(eventStartDate.value).add(3, 'days').format('YYYY-MM-DD HH:mm:ss');
+            if (followupPicker) {
+              followupPicker.setDate(defaultFollowup, true, 'Y-m-d');
+            } else {
+              followupDate.value = defaultFollowup;
+            }
+          }
+        } else {
+          if (followupDateWrapper) followupDateWrapper.classList.add('d-none');
+          if (followupPicker) followupPicker.clear();
+          if (followupDate) followupDate.value = '';
+        }
+      });
+    });
 
     // Offcanvas Instance
     const bsAddEventSidebar = new bootstrap.Offcanvas(addEventSidebar);
@@ -82,17 +124,36 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
 
-    // Render guest avatars
+    // Render guest avatars or client initials
     if (eventGuests.length) {
       function renderGuestAvatar(option) {
         if (!option.id) return option.text;
-        return `
+        const avatar = $(option.element).data('avatar');
+        const code = $(option.element).data('code');
+        const isClient = $(option.element).data('type') === 'client';
+
+        if (avatar && (avatar.endsWith('.png') || avatar.endsWith('.jpg'))) {
+          return `
 <div class='d-flex flex-wrap align-items-center'>
-<div class='avatar avatar-xs me-2'>
-<img src='${assetsPath}img/avatars/${$(option.element).data('avatar')}'
-alt='avatar' class='rounded-circle' />
-</div>
-      ${option.text}
+  <div class='avatar avatar-xs me-2'>
+    <img src='${assetsPath}img/avatars/${avatar}' alt='avatar' class='rounded-circle' />
+  </div>
+  <span>${option.text}</span>
+</div>`;
+        }
+
+        const cleanText = option.text.replace(/[^a-zA-Z]/g, '');
+        const initials = cleanText.substring(0, 2).toUpperCase() || 'CL';
+        const badgeBg = isClient ? 'bg-label-primary' : 'bg-label-info';
+
+        return `
+<div class='d-flex flex-wrap align-items-center justify-content-between w-100'>
+  <div class='d-flex align-items-center'>
+    <div class='avatar avatar-xs me-2'>
+      <span class='avatar-initial rounded-circle ${badgeBg} fs-tiny fw-bold'>${initials}</span>
+    </div>
+    <span>${option.text}</span>
+  </div>
 </div>`;
       }
       select2Focus(eventGuests);
@@ -107,6 +168,57 @@ alt='avatar' class='rounded-circle' />
         }
       });
     }
+
+    // Function to populate guests dropdown: Clients if Marketing, Team if otherwise
+    function updateGuestsByLabel(labelVal, preservedValues = null) {
+      if (!eventGuests.length) return;
+      const currentVal = preservedValues !== null ? preservedValues : (eventGuests.val() || []);
+      const labelText = document.querySelector('label[for="eventGuests"]');
+
+      eventGuests.empty();
+
+      if (labelVal === 'Marketing') {
+        if (labelText) labelText.textContent = 'Add Client (Optional)';
+        const clients = window.calendarClientOptions || [];
+        clients.forEach(c => {
+          const opt = new Option(c.text, c.value, false, false);
+          $(opt).attr('data-type', 'client');
+          if (c.code) $(opt).attr('data-code', c.code);
+          if (c.phone) $(opt).attr('data-phone', c.phone);
+          eventGuests.append(opt);
+        });
+      } else {
+        if (labelText) labelText.textContent = 'Add Guests';
+        const team = window.calendarTeamOptions || [];
+        team.forEach(t => {
+          const opt = new Option(t.text, t.value, false, false);
+          $(opt).attr('data-type', 'user');
+          if (t.avatar) $(opt).attr('data-avatar', t.avatar);
+          eventGuests.append(opt);
+        });
+      }
+
+      // Re-select preserved values if any
+      if (currentVal && currentVal.length) {
+        const valArr = Array.isArray(currentVal) ? currentVal : [currentVal];
+        valArr.forEach(v => {
+          if (v && !eventGuests.find(`option[value="${v}"]`).length) {
+            const opt = new Option(v, v, true, true);
+            $(opt).attr('data-type', labelVal === 'Marketing' ? 'client' : 'user');
+            eventGuests.append(opt);
+          }
+        });
+        eventGuests.val(valArr);
+      }
+      eventGuests.trigger('change');
+    }
+
+    // Initialize guests dropdown based on default label
+    updateGuestsByLabel(eventLabel.val() || 'Business');
+
+    eventLabel.on('change', function () {
+      updateGuestsByLabel($(this).val());
+    });
 
     // Event start (flatpicker)
     if (eventStartDate) {
@@ -171,11 +283,13 @@ alt='avatar' class='rounded-circle' />
         ? end.setDate(eventToUpdate.end, true, 'Y-m-d')
         : end.setDate(eventToUpdate.start, true, 'Y-m-d');
       eventLabel.val(eventToUpdate.extendedProps.calendar).trigger('change');
+      updateGuestsByLabel(eventToUpdate.extendedProps.calendar, eventToUpdate.extendedProps.guests || []);
+      if (followupNoRadio) followupNoRadio.checked = true;
+      if (followupDateWrapper) followupDateWrapper.classList.add('d-none');
+      if (followupPicker) followupPicker.clear();
+      if (followupDate) followupDate.value = '';
       eventToUpdate.extendedProps.location !== undefined
         ? (eventLocation.value = eventToUpdate.extendedProps.location)
-        : null;
-      eventToUpdate.extendedProps.guests !== undefined
-        ? eventGuests.val(eventToUpdate.extendedProps.guests).trigger('change')
         : null;
       eventToUpdate.extendedProps.description !== undefined
         ? (eventDescription.value = eventToUpdate.extendedProps.description)
@@ -458,6 +572,13 @@ alt='avatar' class='rounded-circle' />
     // Add new event / Update event button handler
     // ------------------------------------------------
     btnSubmit.addEventListener('click', e => {
+      const isFollowup = followupYesRadio && followupYesRadio.checked;
+      if (isFollowup && (!followupDate || !followupDate.value)) {
+        alert('Please select a valid Follow-up Date & Time or select No for Next Follow-up.');
+        if (followupDate) followupDate.focus();
+        return;
+      }
+
       if (btnSubmit.classList.contains('btn-add-event')) {
         if (isFormValid) {
           let newEvent = {
@@ -469,7 +590,9 @@ alt='avatar' class='rounded-circle' />
             location: eventLocation.value,
             description: eventDescription.value,
             guests: eventGuests.val(),
-            allDay: allDaySwitch.checked ? 1 : 0
+            allDay: allDaySwitch.checked ? 1 : 0,
+            next_followup: isFollowup ? 'yes' : 'no',
+            followup_date: isFollowup ? followupDate.value : ''
           };
           addEvent(newEvent);
         }
@@ -485,7 +608,9 @@ alt='avatar' class='rounded-circle' />
             location: eventLocation.value,
             description: eventDescription.value,
             guests: eventGuests.val(),
-            allDay: allDaySwitch.checked ? 1 : 0
+            allDay: allDaySwitch.checked ? 1 : 0,
+            next_followup: isFollowup ? 'yes' : 'no',
+            followup_date: isFollowup ? followupDate.value : ''
           };
           updateEvent(eventData);
         }
@@ -510,6 +635,12 @@ alt='avatar' class='rounded-circle' />
       allDaySwitch.checked = false;
       eventGuests.val('').trigger('change');
       eventDescription.value = '';
+      if (followupNoRadio) followupNoRadio.checked = true;
+      if (followupDateWrapper) followupDateWrapper.classList.add('d-none');
+      if (followupPicker) followupPicker.clear();
+      if (followupDate) followupDate.value = '';
+      eventLabel.val('Business').trigger('change');
+      updateGuestsByLabel('Business');
     }
 
     // When modal hides reset input values

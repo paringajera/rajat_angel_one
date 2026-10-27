@@ -557,9 +557,11 @@
         const safeTitle = escapeWidgetHtml(ev.title);
         const calCategory = ev.calendar || 'Business';
         let badgeColor = 'bg-label-primary';
-        if (calCategory.toLowerCase() === 'holiday') badgeColor = 'bg-label-success';
-        if (calCategory.toLowerCase() === 'personal') badgeColor = 'bg-label-info';
-        if (calCategory.toLowerCase() === 'family') badgeColor = 'bg-label-warning';
+        let categoryIcon = 'ri-calendar-event-line';
+        if (calCategory.toLowerCase() === 'holiday') { badgeColor = 'bg-label-success'; categoryIcon = 'ri-gift-line'; }
+        if (calCategory.toLowerCase() === 'personal') { badgeColor = 'bg-label-info'; categoryIcon = 'ri-user-line'; }
+        if (calCategory.toLowerCase() === 'family') { badgeColor = 'bg-label-warning'; categoryIcon = 'ri-team-line'; }
+        if (calCategory.toLowerCase() === 'marketing') { badgeColor = 'bg-label-secondary'; categoryIcon = 'ri-megaphone-line'; }
 
         html += `
           <div class="event-card-item calendar-event-item p-3 widget-item-event" 
@@ -568,8 +570,8 @@
                onclick="openEventQuickDetail(${ev.id}, 'event', '${day.key}')">
             <div class="d-flex align-items-start justify-content-between gap-2">
               <div class="d-flex align-items-center gap-2 overflow-hidden flex-grow-1">
-                <div class="avatar avatar-sm bg-label-primary text-primary rounded-circle flex-shrink-0 d-flex align-items-center justify-content-center">
-                  <i class="icon-base ri ri-calendar-event-line fs-5"></i>
+                <div class="avatar avatar-sm ${badgeColor} rounded-circle flex-shrink-0 d-flex align-items-center justify-content-center">
+                  <i class="icon-base ri ${categoryIcon} fs-5"></i>
                 </div>
                 <div class="overflow-hidden">
                   <h6 class="mb-0 text-dark fw-semibold text-truncate" style="font-size: 0.92rem;">${safeTitle}</h6>

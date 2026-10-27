@@ -29,6 +29,10 @@
 @endsection
 
 @section('page-script')
+<script>
+  window.calendarTeamOptions = @json($teamMembers ?? []);
+  window.calendarClientOptions = @json($clientList ?? []);
+</script>
 @vite([
 'resources/assets/js/app-calendar-events.js',
 'resources/assets/js/app-calendar.js',
@@ -149,9 +153,13 @@ document.addEventListener('DOMContentLoaded', function () {
               checked />
             <label class="form-check-label" for="select-holiday">Holiday</label>
           </div>
-          <div class="form-check form-check-info ms-3">
+          <div class="form-check form-check-info mb-5 ms-3">
             <input class="form-check-input input-filter" type="checkbox" id="select-etc" data-value="etc" checked />
             <label class="form-check-label" for="select-etc">ETC</label>
+          </div>
+          <div class="form-check form-check-secondary ms-3">
+            <input class="form-check-input input-filter" type="checkbox" id="select-marketing" data-value="marketing" checked />
+            <label class="form-check-label" for="select-marketing">Marketing</label>
           </div>
         </div>
       </div>
@@ -183,6 +191,7 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="form-floating form-floating-outline mb-5">
               <select class="select2 select-event-label form-select" id="eventLabel" name="eventLabel">
                 <option data-label="primary" value="Business" selected>Business</option>
+                <option data-label="secondary" value="Marketing">Marketing</option>
                 <option data-label="danger" value="Personal">Personal</option>
                 <option data-label="warning" value="Family">Family</option>
                 <option data-label="success" value="Holiday">Holiday</option>
@@ -212,15 +221,33 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
             <div class="form-floating form-floating-outline mb-5 select2-primary">
               <select class="select2 select-event-guests form-select" id="eventGuests" name="eventGuests" multiple>
-                <option data-avatar="1.png" value="Jane Foster">Jane Foster</option>
-                <option data-avatar="3.png" value="Donna Frank">Donna Frank</option>
-                <option data-avatar="5.png" value="Gabrielle Robertson">Gabrielle Robertson</option>
-                <option data-avatar="7.png" value="Lori Spears">Lori Spears</option>
-                <option data-avatar="9.png" value="Sandy Vega">Sandy Vega</option>
-                <option data-avatar="11.png" value="Cheryl May">Cheryl May</option>
               </select>
               <label for="eventGuests">Add Guests</label>
             </div>
+
+            <!-- Next Follow-up Section -->
+            <div class="mb-5 p-3 rounded border border-light-subtle bg-light bg-opacity-25" id="followupSection">
+              <div class="d-flex align-items-center justify-content-between">
+                <label class="form-label text-heading fw-medium mb-0">
+                  <i class="icon-base ri ri-calendar-check-line text-primary me-1"></i> Next Follow-up?
+                </label>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Next Followup Options">
+                  <input type="radio" class="btn-check" name="nextFollowupRadio" id="followupNo" value="no" checked autocomplete="off">
+                  <label class="btn btn-outline-secondary px-3" for="followupNo">No</label>
+
+                  <input type="radio" class="btn-check" name="nextFollowupRadio" id="followupYes" value="yes" autocomplete="off">
+                  <label class="btn btn-outline-primary px-3" for="followupYes">Yes</label>
+                </div>
+              </div>
+              <div class="form-floating form-floating-outline mt-3 d-none" id="followupDateWrapper">
+                <input type="text" class="form-control" id="followupDate" name="followupDate" placeholder="Select Follow-up Date" />
+                <label for="followupDate">Follow-up Date & Time</label>
+                <div class="form-text text-muted mt-1 small">
+                  <i class="icon-base ri ri-information-line text-primary me-1"></i> Adds both the main event and a follow-up event to the calendar.
+                </div>
+              </div>
+            </div>
+
             <div class="form-floating form-floating-outline mb-5">
               <input type="text" class="form-control" id="eventLocation" name="eventLocation"
                 placeholder="Enter Location" />
