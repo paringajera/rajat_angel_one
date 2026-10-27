@@ -675,8 +675,16 @@
       const waUrl = targetItem.whatsapp_url || '';
 
       const headerText = targetItem.template_header || `Happy Birthday ${safeName}`;
-      const bodyText = targetItem.template_body || targetItem.wish_message;
+      let bodyText = targetItem.template_body || targetItem.wish_message || '';
       const footerText = targetItem.template_footer || 'Warm regards,   Matsya Financial Services';
+
+      // Clean up bodyText so it never duplicates the header, never shows raw {{1}}, and removes flattened buttons/footer
+      bodyText = String(bodyText)
+        .replace(/^Happy\s+Birthday(\s+\{\{[0-9]+\}\}|\s+[^ \n\r]+(\s+[^ \n\r]+)*)?\s*[\r\n]*/i, '')
+        .replace(/\{\{1\}\}/g, safeName)
+        .replace(/\s*\|\s*\[.*?\](\s*\|\s*\[.*?\])*\s*$/i, '')
+        .replace(/\s*Warm\s+regards,?\s*Matsya\s+Financial\s+Services\s*$/i, '')
+        .trim();
 
       modalBody.innerHTML = `
         <div class="text-center p-3 mb-3 rounded shadow-xs" style="background: linear-gradient(135deg, #fff9f0 0%, #fff1d6 100%); border: 1px solid #ffe2b0;">

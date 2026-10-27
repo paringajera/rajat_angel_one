@@ -256,6 +256,20 @@ class WhatsAppTemplateService
         }
 
         $headerText = is_array($header) ? ($header['text'] ?? '') : (is_string($header) ? $header : '');
+
+        // Sanitize body: strip prepended header, flattened buttons, and trailing footer if present from Gupshup legacy data
+        if (!empty($headerText)) {
+            $headerPattern = '/^' . preg_quote($headerText, '/') . '\s*\n*/i';
+            $body = preg_replace($headerPattern, '', $body);
+        }
+        $body = preg_replace('/^Happy\s+Birthday\s*(\{\{[0-9]+\}\})?\s*\n*/i', '', $body);
+        $body = preg_replace('/\s*\|\s*\[.*?\](\s*\|\s*\[.*?\])*\s*$/i', '', $body);
+        if (!empty($footer) && is_string($footer)) {
+            $footerPattern = '/\s*' . preg_quote(trim($footer), '/') . '\s*$/i';
+            $body = preg_replace($footerPattern, '', $body);
+        }
+        $body = trim($body);
+
         $variables = array_values(array_unique(array_merge($this->extractVariables($body), $this->extractVariables($headerText))));
 
         return [

@@ -850,6 +850,14 @@ class Calendar extends Controller
 
         $headerText = "Happy Birthday {$clientName}";
         $body = $template ? $template->body : "Wishing you a wonderful year ahead filled with happiness, good health, success, and prosperity. 💐\n\n🎁 A Special Birthday Reminder for Your Financial Future!\n\nAs you celebrate another year, let’s make sure your investments are moving in the right direction.\n\n📊 At Matsya Financial Services, we’d love to help you review your portfolio, assess your progress towards financial goals, and identify areas that may need attention.\n\n✅ Review your existing investments\n✅ Check alignment with your financial goals\n✅ Plan your next steps with greater clarity\n\n📲 Reply “*REVIEW*” to schedule your personal portfolio review with us.\n\nlet’s make this year count—not just for you, but for your financial future too! 🤝";
+
+        // Sanitize body: strip any duplicated header, unreplaced {{1}}, trailing flattened buttons, or trailing footer
+        $body = preg_replace('/^Happy\s+Birthday(\s+\{\{[0-9]+\}\}|\s+' . preg_quote($clientName, '/') . ')?\s*\n*/i', '', $body);
+        $body = str_replace('{{1}}', $clientName, $body);
+        $body = preg_replace('/\s*\|\s*\[.*?\](\s*\|\s*\[.*?\])*\s*$/i', '', $body);
+        $body = preg_replace('/\s*Warm\s+regards,?\s*Matsya\s+Financial\s+Services\s*$/i', '', $body);
+        $body = trim($body);
+
         $footer = $template ? ($template->footer ?: "Warm regards,   Matsya Financial Services") : "Warm regards,   Matsya Financial Services";
 
         // Formatted plain text version for WhatsApp Web URL fallback
