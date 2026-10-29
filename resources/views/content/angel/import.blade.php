@@ -307,7 +307,7 @@ function syncFromGoogleSheet() {
       alertMsg.innerHTML = '<i class="ri-checkbox-circle-fill me-1"></i> ' + data.message;
       setTimeout(() => {
         window.location.reload();
-      }, 1500);
+      }, 2500);
     } else {
       alertBox.className = 'alert alert-danger show';
       alertMsg.innerHTML = '<i class="ri-error-warning-fill me-1"></i> ' + (data.message || 'An error occurred while fetching the sheet.');

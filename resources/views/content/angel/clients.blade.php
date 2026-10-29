@@ -106,6 +106,11 @@ $configData = Helper::appClasses();
                       <a href="tel:{{ $c->mobile }}" class="badge bg-label-secondary text-secondary text-decoration-none" title="Call">
                         <i class="ri-phone-line"></i>
                       </a>
+                      @if($c->welcome_whatsapp_sent_at)
+                        <span class="badge bg-label-info text-info ms-1" title="Welcome WhatsApp sent on {{ $c->welcome_whatsapp_sent_at->format('d M Y, h:i A') }}">
+                          <i class="ri-checkbox-circle-fill me-1"></i>Welcome Sent
+                        </span>
+                      @endif
                     </div>
                   @endif
                 </td>
@@ -273,7 +278,7 @@ function syncFromGoogleSheet() {
       alertMsg.innerHTML = '<i class="ri-checkbox-circle-fill me-1"></i> ' + data.message;
       setTimeout(() => {
         window.location.reload();
-      }, 1500);
+      }, 2500);
     } else {
       alertBox.className = 'alert alert-danger show';
       alertMsg.innerHTML = '<i class="ri-error-warning-fill me-1"></i> ' + (data.message || 'An error occurred while fetching the sheet.');

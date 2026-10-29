@@ -355,6 +355,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/clients', [\App\Http\Controllers\crm\AngelController::class, 'clients'])->name('clients');
         Route::get('/clients/{id}', [\App\Http\Controllers\crm\AngelController::class, 'showClient'])->name('clients.show');
         Route::post('/clients/{id}/update', [\App\Http\Controllers\crm\AngelController::class, 'updateClient'])->name('clients.update');
+        Route::post('/clients/{id}/send-welcome-whatsapp', [\App\Http\Controllers\crm\AngelController::class, 'sendWelcomeWhatsApp'])->name('clients.send-welcome-whatsapp');
         Route::get('/holdings', [\App\Http\Controllers\crm\AngelController::class, 'holdings'])->name('holdings');
         Route::get('/revenue', [\App\Http\Controllers\crm\AngelController::class, 'revenue'])->name('revenue');
         Route::get('/import', [\App\Http\Controllers\crm\AngelController::class, 'import'])->name('import');

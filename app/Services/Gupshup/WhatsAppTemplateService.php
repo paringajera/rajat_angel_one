@@ -3,6 +3,7 @@
 namespace App\Services\Gupshup;
 
 use App\Models\Crm\WhatsAppTemplate;
+use App\Models\Crm\CrmWhatsAppLog;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Exception;
@@ -447,4 +448,160 @@ class WhatsAppTemplateService
             throw $e;
         }
     }
+
+    /**
+     * Send pre-approved Welcome WhatsApp Template to newly added client via Gupshup Template API
+     * Template: welcome_to_matsya_financial_1 (ID: 2907b891-8e92-440c-a179-41df750f0e1d)
+     * Params: {{1}} = Client Name, {{2}} = Client Code
+     *
+     * @param string $clientName
+     * @param string $clientCode
+     * @param string|null $destinationPhone
+     * @return array
+     */
+    public function sendWelcomeClientMessage(string $clientName, string $clientCode, ?string $destinationPhone): array
+    {
+        if (empty($destinationPhone)) {
+            return [
+                'status' => 'skipped',
+                'message' => 'Destination phone number is empty',
+                'client_code' => $clientCode,
+            ];
+        }
+
+        // Sanitize destination phone number (India: 10 digits -> prepend 91)
+        $rawPhone = preg_replace('/[^0-9]/', '', (string)$destinationPhone);
+        if (str_starts_with($rawPhone, '0') && strlen($rawPhone) === 11) {
+            $rawPhone = substr($rawPhone, 1);
+        }
+        if (strlen($rawPhone) === 10) {
+            $rawPhone = '91' . $rawPhone;
+        }
+
+        if (strlen($rawPhone) < 10) {
+            Log::warning("Cannot send welcome WhatsApp: Invalid phone number '{$destinationPhone}' for client '{$clientCode}'");
+            return [
+                'status' => 'skipped',
+                'message' => 'Invalid phone number length',
+                'phone' => $destinationPhone,
+                'client_code' => $clientCode,
+            ];
+        }
+
+        $templateId = '2907b891-8e92-440c-a179-41df750f0e1d';
+        $templateName = 'welcome_to_matsya_financial_1';
+
+        $sourcePhone = config('services.gupshup.source_phone', env('GUPSHUP_SOURCE_PHONE', '919328282633'));
+        $appName = config('services.gupshup.app_name', env('GUPSHUP_APP_NAME', 'matsyaService'));
+        $apiKey = $this->apiKey;
+
+        // Clean values for variables: {{1}} = Name, {{2}} = Client Code
+        $cleanName = trim($clientName) !== '' ? trim($clientName) : 'Client';
+        $cleanCode = trim($clientCode);
+
+        $templateObj = [
+            'id' => $templateId,
+            'params' => [$cleanName, $cleanCode],
+        ];
+        $templateJson = json_encode($templateObj);
+
+        $postParams = [
+            'channel' => 'whatsapp',
+            'source' => $sourcePhone,
+            'destination' => $rawPhone,
+            'src.name' => $appName,
+            'template' => $templateJson,
+        ];
+
+        // Readable body text for logging in CRM
+        $displayText = "Dear {$cleanName}, congratulations on joining us!\n\nYour Angel One Demat account has been successfully opened. 🎉\n\n📋 Your Account Details\n\n🆔 Client Code: {$cleanCode}\n🏢 Broker: Angel One\n\n🤝 What happens next?\n\n✅ Account Setup: Get assistance with your account and app setup.\n✅ Market Updates: Receive important market news and educational insights.\n✅ Portfolio Guidance: Schedule a personal portfolio review to understand your investments and financial goals.\n✅ Dedicated Support: Contact us whenever you need assistance.\n\n📲 Save our contact for quick support and important updates.\n\nWe look forward to being a part of your financial journey!";
+
+        $requestPayload = [
+            'direction' => 'auto_welcome_new_client',
+            'channel' => 'whatsapp',
+            'source' => $sourcePhone,
+            'destination' => $rawPhone,
+            'src.name' => $appName,
+            'template' => $templateObj,
+            'template_name' => $templateName,
+            'client_code' => $cleanCode,
+            'client_name' => $cleanName,
+            'message' => [
+                'type' => 'template',
+                'text' => $displayText,
+            ],
+            'client_ip' => request()->ip() ?? '127.0.0.1',
+            'timestamp' => now()->toIso8601String(),
+        ];
+
+        try {
+            $response = Http::withHeaders([
+                'Cache-Control' => 'no-cache',
+                'apikey' => $apiKey,
+            ])->asForm()->post('https://api.gupshup.io/wa/api/v1/template/msg', $postParams);
+
+            $responseData = $response->json() ?? ['status' => 'submitted', 'raw_body' => $response->body()];
+
+            // Log record in crm_whatsapp_logs table
+            $logRecord = null;
+            try {
+                $logRecord = CrmWhatsAppLog::create([
+                    'mobile_number' => $rawPhone,
+                    'request' => $requestPayload,
+                    'responce_send' => $responseData,
+                    'whatsapp_msg_template_id' => $templateId,
+                    'is_read' => 1,
+                    'read_at' => now(),
+                ]);
+            } catch (\Exception $logEx) {
+                Log::warning('Could not write welcome WhatsApp log to CrmWhatsAppLog: ' . $logEx->getMessage());
+            }
+
+            $isSuccess = $response->successful() && !isset($responseData['error']) && ($responseData['status'] ?? '') !== 'error';
+
+            if ($isSuccess) {
+                Log::info("Welcome WhatsApp sent successfully to {$cleanCode} ({$rawPhone})");
+                return [
+                    'status' => 'success',
+                    'client_code' => $cleanCode,
+                    'phone' => $rawPhone,
+                    'response' => $responseData,
+                    'log_id' => $logRecord ? $logRecord->id : null,
+                ];
+            }
+
+            $errMsg = $responseData['message'] ?? ($responseData['reason'] ?? ($responseData['error']['message'] ?? 'Gateway rejected template message'));
+            Log::warning("Welcome WhatsApp to {$cleanCode} failed: {$errMsg}", ['response' => $responseData]);
+
+            return [
+                'status' => 'failed',
+                'message' => $errMsg,
+                'client_code' => $cleanCode,
+                'phone' => $rawPhone,
+                'response' => $responseData,
+                'log_id' => $logRecord ? $logRecord->id : null,
+            ];
+        } catch (\Exception $e) {
+            Log::error("Welcome WhatsApp exception for {$cleanCode}: " . $e->getMessage());
+
+            try {
+                CrmWhatsAppLog::create([
+                    'mobile_number' => $rawPhone,
+                    'request' => $requestPayload,
+                    'responce_send' => ['status' => 'exception', 'error' => $e->getMessage()],
+                    'whatsapp_msg_template_id' => $templateId,
+                    'is_read' => 1,
+                    'read_at' => now(),
+                ]);
+            } catch (\Exception $ignored) {}
+
+            return [
+                'status' => 'failed',
+                'message' => $e->getMessage(),
+                'client_code' => $cleanCode,
+                'phone' => $rawPhone,
+            ];
+        }
+    }
 }
+

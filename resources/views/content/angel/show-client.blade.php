@@ -62,9 +62,25 @@ $configData = Helper::appClasses();
                   <i class="ri-calendar-line me-1 text-secondary"></i> Created: 
                   <strong>{{ $client->client_code_generation_date ? date('d M Y', strtotime($client->client_code_generation_date)) : 'N/A' }}</strong>
                 </li>
+                <li class="list-inline-item">
+                  <i class="ri-whatsapp-fill me-1 text-success"></i> Welcome WhatsApp: 
+                  @if($client->welcome_whatsapp_sent_at)
+                    <span class="badge bg-label-success" id="welcomeStatusBadge" title="Sent at {{ $client->welcome_whatsapp_sent_at->format('d M Y, h:i A') }}">
+                      <i class="ri-checkbox-circle-fill me-1"></i>Sent ({{ $client->welcome_whatsapp_sent_at->format('d M Y') }})
+                    </span>
+                  @else
+                    <span class="badge bg-label-secondary" id="welcomeStatusBadge">Not Sent</span>
+                  @endif
+                </li>
               </ul>
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              @if($client->mobile)
+              <button type="button" class="btn btn-success" id="btnSendWelcomeWa" onclick="sendWelcomeWhatsApp('{{ $client->id }}')">
+                <i class="ri-whatsapp-line me-1" id="iconSendWelcomeWa"></i>
+                <span id="textSendWelcomeWa">{{ $client->welcome_whatsapp_sent_at ? 'Resend Welcome WhatsApp' : 'Send Welcome WhatsApp' }}</span>
+              </button>
+              @endif
               <a href="{{ route('angel.clients') }}" class="btn btn-outline-secondary">
                 <i class="ri-arrow-left-line me-1"></i> Back to Clients List
               </a>
@@ -538,4 +554,53 @@ $configData = Helper::appClasses();
   </div>
   @endif
 </div>
+
+<script>
+function sendWelcomeWhatsApp(clientId) {
+  const btn = document.getElementById('btnSendWelcomeWa');
+  const icon = document.getElementById('iconSendWelcomeWa');
+  const text = document.getElementById('textSendWelcomeWa');
+  const badge = document.getElementById('welcomeStatusBadge');
+
+  if (!btn) return;
+  if (!confirm('Are you sure you want to send the WhatsApp Welcome Message template (welcome_to_matsya_financial_1) to this client?')) {
+    return;
+  }
+
+  btn.disabled = true;
+  if (icon) icon.className = 'ri-loader-4-line spinner-border spinner-border-sm me-1';
+  if (text) text.innerText = 'Sending WhatsApp...';
+
+  fetch("{{ url('/angel/clients') }}/" + clientId + "/send-welcome-whatsapp", {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-TOKEN': '{{ csrf_token() }}',
+      'Accept': 'application/json'
+    }
+  })
+  .then(res => res.json())
+  .then(data => {
+    btn.disabled = false;
+    if (icon) icon.className = 'ri-whatsapp-line me-1';
+    if (text) text.innerText = 'Resend Welcome WhatsApp';
+
+    if (data.status === 'success') {
+      if (badge) {
+        badge.className = 'badge bg-label-success';
+        badge.innerHTML = '<i class="ri-checkbox-circle-fill me-1"></i>Sent (' + (data.welcome_whatsapp_sent_at || 'Just now') + ')';
+      }
+      alert('Success: ' + data.message);
+    } else {
+      alert('Error: ' + (data.message || 'Failed to send WhatsApp message.'));
+    }
+  })
+  .catch(err => {
+    btn.disabled = false;
+    if (icon) icon.className = 'ri-whatsapp-line me-1';
+    if (text) text.innerText = 'Send Welcome WhatsApp';
+    alert('Connection error: ' + err.message);
+  });
+}
+</script>
 @endsection

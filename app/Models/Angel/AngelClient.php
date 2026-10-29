@@ -15,6 +15,7 @@ class AngelClient extends Model
         'client_code',
         'client_name',
         'mobile',
+        'welcome_whatsapp_sent_at',
         'status',
         'subscriptions',
         'pan_aadhaar_seeded',
@@ -44,6 +45,7 @@ class AngelClient extends Model
         'first_traded_date' => 'date',
         'last_traded_date' => 'date',
         'client_code_generation_date' => 'datetime',
+        'welcome_whatsapp_sent_at' => 'datetime',
     ];
 
     public function mtf()

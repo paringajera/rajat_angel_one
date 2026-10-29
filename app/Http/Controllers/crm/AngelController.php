@@ -11,6 +11,7 @@ use App\Models\Angel\AngelMfHolding;
 use App\Models\Angel\AngelRevenueDrilldown;
 use App\Models\Angel\AngelIpo;
 use App\Services\AngelExcelParser;
+use App\Services\Gupshup\WhatsAppTemplateService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -542,6 +543,7 @@ class AngelController extends Controller
         $inserted = 0;
         $updated = 0;
         $skipped = 0;
+        $newClients = [];
 
         DB::beginTransaction();
         try {
@@ -583,19 +585,90 @@ class AngelController extends Controller
                     $existing->update($clientData);
                     $updated++;
                 } else {
-                    AngelClient::create(array_merge(['client_code' => $clientCode], $clientData));
+                    $newEntry = AngelClient::create(array_merge(['client_code' => $clientCode], $clientData));
                     $inserted++;
+                    $newClients[] = [
+                        'id' => $newEntry->id,
+                        'client_code' => $clientCode,
+                        'client_name' => $clientName,
+                        'mobile' => $clientData['mobile'],
+                    ];
                 }
             }
 
             DB::commit();
 
+            // Auto-send WhatsApp Welcome message to newly added clients
+            $whatsappSent = 0;
+            $whatsappFailed = 0;
+            $whatsappSkipped = 0;
+            $whatsappDetails = [];
+
+            if (!empty($newClients)) {
+                $templateService = app(WhatsAppTemplateService::class);
+                foreach ($newClients as $newC) {
+                    if (empty($newC['mobile'])) {
+                        $whatsappSkipped++;
+                        continue;
+                    }
+
+                    try {
+                        $res = $templateService->sendWelcomeClientMessage(
+                            (string) ($newC['client_name'] ?? 'Client'),
+                            (string) $newC['client_code'],
+                            (string) $newC['mobile']
+                        );
+
+                        if (($res['status'] ?? '') === 'success') {
+                            $whatsappSent++;
+                            AngelClient::where('id', $newC['id'])->update(['welcome_whatsapp_sent_at' => now()]);
+                            $whatsappDetails[] = [
+                                'client_code' => $newC['client_code'],
+                                'client_name' => $newC['client_name'],
+                                'phone' => $newC['mobile'],
+                                'status' => 'success',
+                            ];
+                        } elseif (($res['status'] ?? '') === 'skipped') {
+                            $whatsappSkipped++;
+                        } else {
+                            $whatsappFailed++;
+                            $whatsappDetails[] = [
+                                'client_code' => $newC['client_code'],
+                                'client_name' => $newC['client_name'],
+                                'phone' => $newC['mobile'],
+                                'status' => 'failed',
+                                'error' => $res['message'] ?? 'Failed to send WhatsApp',
+                            ];
+                        }
+                    } catch (Exception $we) {
+                        Log::error("Failed to auto-send welcome WhatsApp to {$newC['client_code']}: " . $we->getMessage());
+                        $whatsappFailed++;
+                    }
+                }
+            }
+
+            $message = "Successfully fetched & inserted into DB! Inserted: {$inserted}, Updated: {$updated}, Skipped: {$skipped}.";
+            if ($inserted > 0) {
+                $message .= " Welcome WhatsApp: {$whatsappSent} sent";
+                if ($whatsappFailed > 0) {
+                    $message .= ", {$whatsappFailed} failed";
+                }
+                if ($whatsappSkipped > 0) {
+                    $message .= ", {$whatsappSkipped} skipped (no valid phone)";
+                }
+                $message .= ".";
+            }
+
             return response()->json([
                 'status' => 'success',
-                'message' => "Successfully fetched & inserted into DB! Inserted: {$inserted}, Updated: {$updated}, Skipped: {$skipped}.",
+                'message' => $message,
                 'inserted' => $inserted,
                 'updated' => $updated,
                 'skipped' => $skipped,
+                'whatsapp_sent' => $whatsappSent,
+                'whatsapp_failed' => $whatsappFailed,
+                'whatsapp_skipped' => $whatsappSkipped,
+                'whatsapp_details' => $whatsappDetails,
             ]);
         } catch (Exception $e) {
             DB::rollBack();
@@ -604,6 +677,43 @@ class AngelController extends Controller
                 'message' => 'Database ingestion error: ' . $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Send or resend Welcome WhatsApp message to a specific client
+     */
+    public function sendWelcomeWhatsApp(Request $request, $id)
+    {
+        $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+
+        if (empty($client->mobile)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "Client {$client->client_code} has no mobile number registered.",
+            ], 422);
+        }
+
+        $templateService = app(WhatsAppTemplateService::class);
+        $res = $templateService->sendWelcomeClientMessage(
+            (string) ($client->client_name ?: 'Client'),
+            (string) $client->client_code,
+            (string) $client->mobile
+        );
+
+        if (($res['status'] ?? '') === 'success') {
+            $client->update(['welcome_whatsapp_sent_at' => now()]);
+            return response()->json([
+                'status' => 'success',
+                'message' => "Welcome WhatsApp message sent successfully to {$client->client_name} ({$client->mobile})!",
+                'welcome_whatsapp_sent_at' => $client->welcome_whatsapp_sent_at ? $client->welcome_whatsapp_sent_at->format('d M Y, h:i A') : now()->format('d M Y, h:i A'),
+            ]);
+        }
+
+        return response()->json([
+            'status' => 'error',
+            'message' => "Failed to send WhatsApp: " . ($res['message'] ?? 'Gateway rejected message'),
+            'details' => $res,
+        ], 422);
     }
 
     /**
