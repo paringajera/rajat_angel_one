@@ -330,6 +330,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/whatsapp-templates/sync', [\App\Http\Controllers\crm\WhatsAppTemplateController::class, 'sync'])->name('whatsapp.templates.sync');
         Route::post('/whatsapp-templates/{id}/sync', [\App\Http\Controllers\crm\WhatsAppTemplateController::class, 'syncOne'])->name('whatsapp.templates.sync_one');
         Route::post('/whatsapp-templates/test-send', [\App\Http\Controllers\crm\WhatsAppTemplateController::class, 'sendTest'])->name('whatsapp.templates.test_send');
+        Route::post('/whatsapp-templates/{id}/update-media', [\App\Http\Controllers\crm\WhatsAppTemplateController::class, 'updateMedia'])->name('whatsapp.templates.update_media');
 
         // IMAP Email Communication
         Route::get('/email', [\App\Http\Controllers\crm\CrmEmailController::class, 'index'])->name('email.index');

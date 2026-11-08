@@ -363,6 +363,42 @@
             </div>
           </div>
 
+          <!-- TEMPLATE HEADER IMAGE / MEDIA SELECTOR -->
+          <div class="card border border-info border-opacity-50 shadow-xs mb-4" id="tplMediaConfigCard" style="display: none;">
+            <div class="card-header bg-label-info py-2 d-flex justify-content-between align-items-center">
+              <span class="fw-bold text-dark fs-small">
+                <i class="icon-base ri ri-image-2-line text-info me-1"></i> Template Header Image / Media Attachment
+              </span>
+              <span class="badge" id="tplMediaStatusBadge">Active Image Attached</span>
+            </div>
+            <div class="card-body py-3">
+              <div class="alert alert-info py-2 px-3 fs-tiny mb-3">
+                <i class="icon-base ri ri-information-line me-1"></i>
+                <strong>Meta WhatsApp Rule:</strong> Ye template <code>IMAGE</code> header ke sath Meta approved hai. WhatsApp par message tabhi deliver hoga jab sath me valid Image link attach hogi. Aap yahan se image choose ya update kar sakte hain.
+              </div>
+
+              <div class="row g-3 align-items-end mb-2">
+                <div class="col-md-5">
+                  <label class="form-label fs-tiny fw-semibold text-dark mb-1">Option A: Upload New Image File</label>
+                  <input type="file" id="modalMediaFileInput" class="form-control form-control-sm" accept="image/*">
+                  <small class="text-muted fs-tiny">Select image from computer (JPG, PNG, WebP)</small>
+                </div>
+                <div class="col-md-5">
+                  <label class="form-label fs-tiny fw-semibold text-dark mb-1">Option B: OR Direct Image URL (HTTPS)</label>
+                  <input type="url" id="modalMediaUrlInput" class="form-control form-control-sm" placeholder="https://example.com/diwali_banner.jpg">
+                  <small class="text-muted fs-tiny">Public accessible HTTPS image link</small>
+                </div>
+                <div class="col-md-2">
+                  <button type="button" id="btnSaveTemplateMedia" class="btn btn-sm btn-success w-100">
+                    <i class="icon-base ri ri-save-line me-1"></i> Save Image
+                  </button>
+                </div>
+              </div>
+
+              <div id="mediaUpdateFeedback" class="alert py-2 px-3 fs-tiny mt-2 mb-0" style="display: none;"></div>
+            </div>
+          </div>
+
           <!-- SEND TEST MESSAGE CARD (FOR APPROVED TEMPLATES) -->
           <div class="card border border-primary shadow-xs mb-4" id="tplTestSendCard">
             <div class="card-header bg-label-primary py-2 d-flex justify-content-between align-items-center">
@@ -383,6 +419,8 @@
               <form id="formSendTestMessage">
                 @csrf
                 <input type="hidden" id="testTplId" name="template_id" value="">
+                <input type="hidden" id="testMediaUrlHidden" name="media_url" value="">
+                <input type="hidden" id="testMediaTypeHidden" name="template_type" value="">
 
                 <div class="row g-3">
                   <!-- Destination Phone Number -->
@@ -600,6 +638,11 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // Track active template in modal
+  let currentActiveTemplate = null;
+  let currentActiveMediaUrl = '';
+  let currentActiveTemplateType = 'TEXT';
+
   // View template details modal handler
   const viewButtons = document.querySelectorAll('.btn-view-template');
   const modalElement = document.getElementById('viewTemplateModal');
@@ -625,6 +668,7 @@ document.addEventListener('DOMContentLoaded', function() {
       .then(data => {
         if (data.status === 'success') {
           const t = data.template;
+          currentActiveTemplate = t;
 
           document.getElementById('tplDetailName').textContent = t.template_name || 'Unnamed';
           document.getElementById('tplDetailGupshupId').textContent = t.gupshup_template_id || '-';
@@ -638,7 +682,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
           // Rejection reason
           const rejSection = document.getElementById('rejectionSection');
-          if (t.rejection_reason) {
+          if (t.rejection_reason && t.rejection_reason !== 'NONE') {
             document.getElementById('tplDetailRejectionReason').textContent = t.rejection_reason;
             rejSection.style.display = 'block';
           } else {
@@ -654,6 +698,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
           const mediaUrl = t.media_url || (t.header && t.header.media_url ? t.header.media_url : null);
           const tplType = (t.template_type || '').toUpperCase();
+
+          currentActiveMediaUrl = mediaUrl || '';
+          currentActiveTemplateType = tplType || 'TEXT';
+
+          const hiddenMediaUrl = document.getElementById('testMediaUrlHidden');
+          const hiddenMediaType = document.getElementById('testMediaTypeHidden');
+          if (hiddenMediaUrl) hiddenMediaUrl.value = currentActiveMediaUrl;
+          if (hiddenMediaType) hiddenMediaType.value = currentActiveTemplateType;
 
           if (mediaUrl || ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(tplType)) {
             mediaHeaderBox.style.display = 'block';
@@ -674,6 +726,35 @@ document.addEventListener('DOMContentLoaded', function() {
             }
           } else {
             mediaHeaderBox.style.display = 'none';
+          }
+
+          // Configure Media Selection Card
+          const mediaConfigCard = document.getElementById('tplMediaConfigCard');
+          const mediaStatusBadge = document.getElementById('tplMediaStatusBadge');
+          const modalMediaUrlInput = document.getElementById('modalMediaUrlInput');
+          const modalMediaFileInput = document.getElementById('modalMediaFileInput');
+          const mediaFeedback = document.getElementById('mediaUpdateFeedback');
+
+          if (mediaFeedback) {
+            mediaFeedback.style.display = 'none';
+            mediaFeedback.innerHTML = '';
+          }
+          if (modalMediaFileInput) modalMediaFileInput.value = '';
+
+          if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(tplType) || mediaUrl) {
+            if (mediaConfigCard) mediaConfigCard.style.display = 'block';
+            if (modalMediaUrlInput) modalMediaUrlInput.value = mediaUrl || '';
+            if (mediaStatusBadge) {
+              if (mediaUrl) {
+                mediaStatusBadge.className = 'badge bg-success';
+                mediaStatusBadge.innerHTML = '<i class="icon-base ri ri-checkbox-circle-line me-1"></i>Image Attached & Ready';
+              } else {
+                mediaStatusBadge.className = 'badge bg-warning text-dark';
+                mediaStatusBadge.innerHTML = '<i class="icon-base ri ri-alert-line me-1"></i>Image Required by Meta';
+              }
+            }
+          } else {
+            if (mediaConfigCard) mediaConfigCard.style.display = 'none';
           }
 
           // Header Text
@@ -895,7 +976,9 @@ document.addEventListener('DOMContentLoaded', function() {
         body: JSON.stringify({
           phone: phone,
           template_id: templateId,
-          params: params
+          params: params,
+          media_url: (document.getElementById('testMediaUrlHidden') ? document.getElementById('testMediaUrlHidden').value : '') || currentActiveMediaUrl,
+          template_type: (document.getElementById('testMediaTypeHidden') ? document.getElementById('testMediaTypeHidden').value : '') || currentActiveTemplateType
         })
       })
       .then(res => res.json().then(data => ({ status: res.status, ok: res.ok, body: data })))
@@ -920,6 +1003,151 @@ document.addEventListener('DOMContentLoaded', function() {
         testAlertBox.className = 'alert alert-danger py-2 px-3 fs-tiny mb-3';
         testAlertBox.innerHTML = '<strong><i class="icon-base ri ri-wifi-off-line me-1"></i> Network Error:</strong> Could not connect to test send endpoint.';
         testAlertBox.style.display = 'block';
+      });
+    });
+  }
+
+  // Live preview when URL is typed
+  const modalMediaUrlInput = document.getElementById('modalMediaUrlInput');
+  const modalMediaFileInput = document.getElementById('modalMediaFileInput');
+  const btnSaveTemplateMedia = document.getElementById('btnSaveTemplateMedia');
+  const mediaFeedback = document.getElementById('mediaUpdateFeedback');
+
+  if (modalMediaUrlInput) {
+    modalMediaUrlInput.addEventListener('input', function() {
+      const val = this.value.trim();
+      const mediaHeaderBox = document.getElementById('tplMediaHeaderBox');
+      const headerImg = document.getElementById('tplHeaderImg');
+      const hiddenMediaUrl = document.getElementById('testMediaUrlHidden');
+      if (val) {
+        mediaHeaderBox.style.display = 'block';
+        headerImg.src = val;
+        headerImg.style.display = 'block';
+        if (hiddenMediaUrl) hiddenMediaUrl.value = val;
+      }
+    });
+  }
+
+  // Live preview when local image is chosen
+  if (modalMediaFileInput) {
+    modalMediaFileInput.addEventListener('change', function() {
+      if (this.files && this.files[0]) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const mediaHeaderBox = document.getElementById('tplMediaHeaderBox');
+          const headerImg = document.getElementById('tplHeaderImg');
+          mediaHeaderBox.style.display = 'block';
+          headerImg.src = e.target.result;
+          headerImg.style.display = 'block';
+        };
+        reader.readAsDataURL(this.files[0]);
+      }
+    });
+  }
+
+  // Save / Update Image Attachment for this template
+  if (btnSaveTemplateMedia) {
+    btnSaveTemplateMedia.addEventListener('click', function() {
+      if (!currentActiveTemplate) {
+        alert('No active template selected.');
+        return;
+      }
+
+      const fileInput = document.getElementById('modalMediaFileInput');
+      const urlInput = document.getElementById('modalMediaUrlInput');
+      const hasFile = fileInput && fileInput.files && fileInput.files[0];
+      const hasUrl = urlInput && urlInput.value.trim();
+
+      if (!hasFile && !hasUrl) {
+        if (mediaFeedback) {
+          mediaFeedback.className = 'alert alert-warning py-2 px-3 fs-tiny mt-2 mb-0';
+          mediaFeedback.innerHTML = '<i class="icon-base ri ri-alert-line me-1"></i> Please choose an image file or enter an image URL to save.';
+          mediaFeedback.style.display = 'block';
+        }
+        return;
+      }
+
+      const originalBtnHtml = btnSaveTemplateMedia.innerHTML;
+      btnSaveTemplateMedia.disabled = true;
+      btnSaveTemplateMedia.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span> Saving...';
+      if (mediaFeedback) mediaFeedback.style.display = 'none';
+
+      const formData = new FormData();
+      if (hasFile) {
+        formData.append('media_file', fileInput.files[0]);
+      } else if (hasUrl) {
+        formData.append('media_url', urlInput.value.trim());
+      }
+      formData.append('template_type', currentActiveTemplateType || 'IMAGE');
+
+      const targetId = currentActiveTemplate.id || currentActiveTemplate.gupshup_template_id;
+
+      fetch(`{{ url('dashboard/crm/whatsapp-templates') }}/${targetId}/update-media`, {
+        method: 'POST',
+        headers: {
+          'X-CSRF-TOKEN': '{{ csrf_token() }}',
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: formData
+      })
+      .then(res => res.json().then(data => ({ status: res.status, ok: res.ok, body: data })))
+      .then(({ ok, body }) => {
+        btnSaveTemplateMedia.disabled = false;
+        btnSaveTemplateMedia.innerHTML = originalBtnHtml;
+
+        if (ok && body.status === 'success') {
+          currentActiveMediaUrl = body.media_url;
+          currentActiveTemplateType = body.template_type || 'IMAGE';
+
+          const hiddenMediaUrl = document.getElementById('testMediaUrlHidden');
+          const hiddenMediaType = document.getElementById('testMediaTypeHidden');
+          if (hiddenMediaUrl) hiddenMediaUrl.value = currentActiveMediaUrl;
+          if (hiddenMediaType) hiddenMediaType.value = currentActiveTemplateType;
+
+          const headerImg = document.getElementById('tplHeaderImg');
+          if (headerImg) {
+            headerImg.src = currentActiveMediaUrl;
+            headerImg.style.display = 'block';
+          }
+          const mediaHeaderBox = document.getElementById('tplMediaHeaderBox');
+          if (mediaHeaderBox) mediaHeaderBox.style.display = 'block';
+
+          const mediaStatusBadge = document.getElementById('tplMediaStatusBadge');
+          if (mediaStatusBadge) {
+            mediaStatusBadge.className = 'badge bg-success';
+            mediaStatusBadge.innerHTML = '<i class="icon-base ri ri-checkbox-circle-line me-1"></i>Image Attached & Ready';
+          }
+
+          const testMediaInd = document.getElementById('testMediaIndicator');
+          const testMediaUrlText = document.getElementById('testMediaUrlText');
+          if (testMediaInd && testMediaUrlText) {
+            testMediaInd.style.display = 'block';
+            testMediaUrlText.textContent = currentActiveMediaUrl;
+          }
+
+          if (mediaFeedback) {
+            mediaFeedback.className = 'alert alert-success py-2 px-3 fs-tiny mt-2 mb-0';
+            mediaFeedback.innerHTML = `<i class="icon-base ri ri-checkbox-circle-fill me-1"></i> ${body.message || 'Image saved successfully!'}`;
+            mediaFeedback.style.display = 'block';
+          }
+        } else {
+          if (mediaFeedback) {
+            mediaFeedback.className = 'alert alert-danger py-2 px-3 fs-tiny mt-2 mb-0';
+            mediaFeedback.innerHTML = `<i class="icon-base ri ri-error-warning-fill me-1"></i> ${body.message || 'Failed to save image.'}`;
+            mediaFeedback.style.display = 'block';
+          }
+        }
+      })
+      .catch(err => {
+        console.error('Update media error:', err);
+        btnSaveTemplateMedia.disabled = false;
+        btnSaveTemplateMedia.innerHTML = originalBtnHtml;
+        if (mediaFeedback) {
+          mediaFeedback.className = 'alert alert-danger py-2 px-3 fs-tiny mt-2 mb-0';
+          mediaFeedback.innerHTML = '<i class="icon-base ri ri-wifi-off-line me-1"></i> Network error while saving image.';
+          mediaFeedback.style.display = 'block';
+        }
       });
     });
   }

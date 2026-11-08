@@ -222,6 +222,15 @@ class WhatsAppTemplateService
             }
         }
 
+        // Meta can also be a JSON-encoded string from Gupshup API
+        $metaObj = $tpl['meta'] ?? null;
+        if (is_string($metaObj)) {
+            $decodedMeta = json_decode($metaObj, true);
+            if (is_array($decodedMeta)) {
+                $metaObj = $decodedMeta;
+            }
+        }
+
         // Extract body text
         $body = '';
         if (is_array($containerMeta) && !empty($containerMeta['data']) && is_string($containerMeta['data'])) {
@@ -245,15 +254,24 @@ class WhatsAppTemplateService
         // Extract rejection reason
         $rejectionReason = $tpl['reason'] ?? $tpl['rejectionReason'] ?? $tpl['meta']['reason'] ?? null;
 
-        // Extract media url from response or containerMeta
-        $mediaUrl = $tpl['media_url'] ?? $tpl['exampleMedia'] ?? null;
-        if (empty($mediaUrl) && is_array($header) && !empty($header['media_url'])) {
-            $mediaUrl = $header['media_url'];
-        } elseif (empty($mediaUrl) && is_array($header) && !empty($header['url'])) {
-            $mediaUrl = $header['url'];
+        // Extract media url from response, containerMeta, or meta
+        $mediaUrl = $tpl['media_url'] ?? $tpl['mediaUrl'] ?? $tpl['exampleMedia'] ?? null;
+        if (empty($mediaUrl) && is_array($containerMeta)) {
+            $mediaUrl = $containerMeta['mediaUrl'] ?? $containerMeta['media_url'] ?? $containerMeta['sampleMedia'] ?? null;
         }
-        if (empty($mediaUrl) && is_array($containerMeta) && !empty($containerMeta['sampleMedia'])) {
-            $mediaUrl = $containerMeta['sampleMedia'];
+        if (empty($mediaUrl) && is_array($metaObj)) {
+            $mediaUrl = $metaObj['mediaUrl'] ?? $metaObj['media_url'] ?? $metaObj['sampleMedia'] ?? null;
+        }
+        if (empty($mediaUrl) && is_array($header)) {
+            $mediaUrl = $header['media_url'] ?? $header['url'] ?? $header['link'] ?? null;
+        }
+
+        if (strtoupper($templateType) === 'IMAGE' && !empty($mediaUrl) && empty($header)) {
+            $header = [
+                'type' => 'IMAGE',
+                'media_url' => $mediaUrl,
+                'url' => $mediaUrl,
+            ];
         }
 
         $headerText = is_array($header) ? ($header['text'] ?? '') : (is_string($header) ? $header : '');

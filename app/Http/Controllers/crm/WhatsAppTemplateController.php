@@ -306,8 +306,36 @@ class WhatsAppTemplateController extends Controller
         $mediaUrl = $request->input('media_url')
             ?: ($template->media_url ?? ($template->header['media_url'] ?? ($template->header['url'] ?? null)));
 
+        // Fallback: check gupshup_response if mediaUrl is still empty
+        if (empty($mediaUrl) && $template && !empty($template->gupshup_response)) {
+            $rawGup = $template->gupshup_response;
+            $cMeta = $rawGup['containerMeta'] ?? null;
+            if (is_string($cMeta)) {
+                $cMeta = json_decode($cMeta, true);
+            }
+            if (is_array($cMeta) && !empty($cMeta['mediaUrl'])) {
+                $mediaUrl = $cMeta['mediaUrl'];
+            }
+            if (empty($mediaUrl) && !empty($rawGup['meta'])) {
+                $mMeta = $rawGup['meta'];
+                if (is_string($mMeta)) {
+                    $mMeta = json_decode($mMeta, true);
+                }
+                if (is_array($mMeta) && !empty($mMeta['mediaUrl'])) {
+                    $mediaUrl = $mMeta['mediaUrl'];
+                }
+            }
+        }
+
         $templateType = strtoupper($request->input('template_type') ?: ($template->template_type ?? 'TEXT'));
         $isMedia = in_array($templateType, ['IMAGE', 'VIDEO', 'DOCUMENT']) && !empty($mediaUrl);
+
+        if ($templateType === 'IMAGE' && empty($mediaUrl)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'This is an approved IMAGE template. Meta WhatsApp requires an Image URL or uploaded photo before sending. Please select or upload an image before sending test message.',
+            ], 422);
+        }
 
         $postParams = [
             'channel' => 'whatsapp',
@@ -396,5 +424,58 @@ class WhatsAppTemplateController extends Controller
                 'message' => 'Exception occurred while sending test template: ' . $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Update template media / image attachment
+     */
+    public function updateMedia(Request $request, $id)
+    {
+        $request->validate([
+            'media_file' => 'nullable|file|mimes:jpeg,png,jpg,webp,gif|max:10240',
+            'media_url' => 'nullable|url|max:2048',
+            'template_type' => 'nullable|string|in:IMAGE,VIDEO,DOCUMENT,TEXT',
+        ]);
+
+        $template = WhatsAppTemplate::where('id', $id)
+            ->orWhere('gupshup_template_id', $id)
+            ->firstOrFail();
+
+        $mediaUrl = null;
+        if ($request->hasFile('media_file')) {
+            $path = $request->file('media_file')->store('whatsapp/templates', 'public');
+            $mediaUrl = url('storage/' . $path);
+        } elseif ($request->filled('media_url')) {
+            $mediaUrl = trim($request->media_url);
+        }
+
+        if (empty($mediaUrl)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Please select an image file to upload or enter a valid image URL.',
+            ], 422);
+        }
+
+        $type = strtoupper($request->input('template_type', $template->template_type ?: 'IMAGE'));
+        if ($type === 'TEXT') {
+            $type = 'IMAGE';
+        }
+
+        $template->media_url = $mediaUrl;
+        $template->template_type = $type;
+        $header = is_array($template->header) ? $template->header : [];
+        $header['type'] = $type;
+        $header['media_url'] = $mediaUrl;
+        $header['url'] = $mediaUrl;
+        $template->header = $header;
+        $template->save();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Template image updated successfully! It will now be sent automatically.',
+            'media_url' => $mediaUrl,
+            'template_type' => $type,
+            'template' => $template,
+        ]);
     }
 }
