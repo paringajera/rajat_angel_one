@@ -367,9 +367,12 @@ class CrmWhatsAppController extends Controller
     /**
      * Helper to extract real message text from any payload structure (Gupshup v2, Meta v3, Outgoing sent logs, Response JSONs)
      */
-    private function extractMessageText($req)
+    private function extractMessageText($req, $log = null)
     {
         if (empty($req) || !is_array($req)) {
+            if ($log && !empty($log->whatsapp_msg_template_id)) {
+                return $this->getTemplateDisplayText($log->whatsapp_msg_template_id);
+            }
             return '';
         }
 
@@ -456,13 +459,70 @@ class CrmWhatsAppController extends Controller
             return $req['message_text'];
         }
 
+        // 6. Template or Broadcast payload: resolve from template & parameters
+        $tplIdentifier = $req['template']['id'] ?? ($log->whatsapp_msg_template_id ?? ($req['template_id'] ?? null));
+        if (!empty($tplIdentifier)) {
+            $params = $req['template']['params'] ?? ($req['params'] ?? []);
+            $recipientName = $req['recipient_name'] ?? ($req['client_name'] ?? '');
+            return $this->getTemplateDisplayText($tplIdentifier, $params, $recipientName);
+        }
+
         return '';
+    }
+
+    /**
+     * Reconstruct human-readable text for WhatsApp template by ID and parameters
+     */
+    private function getTemplateDisplayText($tplIdentifier, $params = [], $recipientName = '')
+    {
+        if (empty($tplIdentifier)) {
+            return '';
+        }
+
+        static $tplCache = [];
+        if (!isset($tplCache[$tplIdentifier])) {
+            $tplCache[$tplIdentifier] = \App\Models\Crm\WhatsAppTemplate::where('gupshup_template_id', $tplIdentifier)
+                ->orWhere('id', $tplIdentifier)
+                ->orWhere('template_name', $tplIdentifier)
+                ->first();
+        }
+
+        $dbTpl = $tplCache[$tplIdentifier];
+        if ($dbTpl) {
+            $displayText = '';
+            if (!empty($dbTpl->header) && !empty($dbTpl->header['text'])) {
+                $displayText .= $dbTpl->header['text'] . "\n\n";
+            }
+            $displayText .= ($dbTpl->body ?? '');
+            if (!empty($dbTpl->footer)) {
+                $displayText .= "\n\n" . $dbTpl->footer;
+            }
+
+            if (is_array($params)) {
+                foreach (array_values($params) as $idx => $val) {
+                    $num = $idx + 1;
+                    $strVal = (string) $val;
+                    if ($strVal === '{name}' && !empty($recipientName)) {
+                        $strVal = $recipientName;
+                    }
+                    $displayText = str_replace("{{{$num}}}", $strVal, $displayText);
+                }
+            }
+
+            if (!empty($recipientName)) {
+                $displayText = str_replace('{name}', $recipientName, $displayText);
+            }
+
+            return trim($displayText);
+        }
+
+        return "Template Message [{$tplIdentifier}]";
     }
 
     /**
      * Extract media details (url, type, filename, caption) from Gupshup/Meta payload or text
      */
-    private function extractMediaInfo($req)
+    private function extractMediaInfo($req, $log = null)
     {
         $info = [
             'url' => null,
@@ -471,6 +531,21 @@ class CrmWhatsAppController extends Controller
             'filename' => null,
             'caption' => null,
         ];
+
+        if (empty($req) || !is_array($req)) {
+            $tplIdentifier = $log->whatsapp_msg_template_id ?? null;
+            if ($tplIdentifier) {
+                $t = \App\Models\Crm\WhatsAppTemplate::where('gupshup_template_id', $tplIdentifier)
+                    ->orWhere('id', $tplIdentifier)
+                    ->orWhere('template_name', $tplIdentifier)
+                    ->first();
+                if ($t && !empty($t->media_url)) {
+                    $info['url'] = $t->media_url;
+                    $info['type'] = strtolower($t->template_type ?: 'image');
+                }
+            }
+            return $info;
+        }
 
         // 0. Outbound Sent Structure (media_url, image link, originalUrl)
         if (!empty($req['media_url']) && is_string($req['media_url'])) {
@@ -556,12 +631,31 @@ class CrmWhatsAppController extends Controller
         }
 
         // 3. Fallback: Parse URL from message text
-        $text = $this->extractMessageText($req);
+        $text = $this->extractMessageText($req, $log);
         if (!empty($text)) {
             if (preg_match('/(?:\[Media\/Document\]:|\[Image\]:|\[Document\]:)?\s*(https?:\/\/[^\s]+)/i', $text, $matches)) {
                 $url = $matches[1];
                 $info['url'] = $url;
                 $info['type'] = $this->guessMediaTypeFromUrl($url, null);
+            }
+        }
+
+        // 4. Fallback: Check template media if url is still empty
+        if (empty($info['url'])) {
+            $tplIdentifier = $req['template']['id'] ?? ($log->whatsapp_msg_template_id ?? ($req['template_id'] ?? null));
+            if ($tplIdentifier) {
+                static $mediaTplCache = [];
+                if (!isset($mediaTplCache[$tplIdentifier])) {
+                    $mediaTplCache[$tplIdentifier] = \App\Models\Crm\WhatsAppTemplate::where('gupshup_template_id', $tplIdentifier)
+                        ->orWhere('id', $tplIdentifier)
+                        ->orWhere('template_name', $tplIdentifier)
+                        ->first();
+                }
+                $t = $mediaTplCache[$tplIdentifier];
+                if ($t && !empty($t->media_url)) {
+                    $info['url'] = $t->media_url;
+                    $info['type'] = strtolower($t->template_type ?: 'image');
+                }
             }
         }
 
@@ -740,12 +834,12 @@ class CrmWhatsAppController extends Controller
                     }
                 }
 
-                $snippetText = $this->extractMessageText($req);
-                $mediaInfo = $this->extractMediaInfo($req);
+                $snippetText = $this->extractMessageText($req, $log);
+                $mediaInfo = $this->extractMediaInfo($req, $log);
 
                 if (empty($lastSnippet)) {
                     if (!empty($snippetText)) {
-                        $lastSnippet = $snippetText;
+                        $lastSnippet = Str::limit($snippetText, 45);
                         $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
                     } elseif (!empty($mediaInfo['url'])) {
                         $typeLabel = ucfirst($mediaInfo['type'] ?: 'Media');
@@ -907,11 +1001,11 @@ class CrmWhatsAppController extends Controller
             $time = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
             $date = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('d M Y') : '';
 
-            $reqText = $this->extractMessageText($req);
-            $respText = $this->extractMessageText($resp);
+            $reqText = $this->extractMessageText($req, $log);
+            $respText = $this->extractMessageText($resp, $log);
 
-            $reqMedia = $this->extractMediaInfo($req);
-            $respMedia = $this->extractMediaInfo($resp);
+            $reqMedia = $this->extractMediaInfo($req, $log);
+            $respMedia = $this->extractMediaInfo($resp, $log);
 
             if ($this->isIncomingPayload($req)) {
                 // Inbound webhook record: $req is received from mobile
@@ -948,6 +1042,11 @@ class CrmWhatsAppController extends Controller
                 }
             } else {
                 // Outbound web send record: $req is sent from web to mobile
+                if (empty($reqText) && (!empty($log->whatsapp_msg_template_id) || !empty($req['template']))) {
+                    $tplId = $log->whatsapp_msg_template_id ?: ($req['template']['id'] ?? 'template');
+                    $reqText = "Template Message [{$tplId}]";
+                }
+
                 if (!empty($reqText) || !empty($reqMedia['url'])) {
                     $messages[] = [
                         'id' => $log->id,
@@ -1749,9 +1848,24 @@ class CrmWhatsAppController extends Controller
                 'template' => json_encode($templateObj),
             ];
 
+            $displayText = $dbTemplate->body ?? "Broadcast Template [{$gupshupId}]";
+            if (!empty($dbTemplate->header) && !empty($dbTemplate->header['text'])) {
+                $displayText = $dbTemplate->header['text'] . "\n\n" . $displayText;
+            }
+            if (!empty($dbTemplate->footer)) {
+                $displayText .= "\n\n" . $dbTemplate->footer;
+            }
+            foreach ($itemParams as $idx => $val) {
+                $num = $idx + 1;
+                $displayText = str_replace("{{{$num}}}", (string) $val, $displayText);
+            }
+            if (!empty($name)) {
+                $displayText = str_replace('{name}', $name, $displayText);
+            }
+
             $messagePayload = [
                 'type' => $isMedia ? strtolower($templateType) : 'template',
-                'text' => $dbTemplate->body ?? "Broadcast Template [{$gupshupId}]",
+                'text' => trim($displayText),
             ];
 
             if ($isMedia) {
@@ -1777,6 +1891,8 @@ class CrmWhatsAppController extends Controller
                 'template' => $templateObj,
                 'media_url' => $mediaUrl,
                 'media_type' => $isMedia ? strtolower($templateType) : null,
+                'message' => $messagePayload,
+                'text' => trim($displayText),
                 'recipient_name' => $name,
                 'client_ip' => $request->ip(),
                 'timestamp' => now()->toIso8601String(),

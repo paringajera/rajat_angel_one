@@ -549,3 +549,36 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/laravel/user-management', [UserManagement::class, 'UserManagement'])->name('laravel-example-user-management');
     Route::resource('/user-list', UserManagement::class);
 });
+
+// Public Media Storage Direct Serving (Prevents 403 Forbidden on Apache / cPanel / Hostinger symlinks)
+Route::get('/storage/{path}', function ($path) {
+    $candidates = [
+        storage_path('app/public/' . $path),
+        public_path('storage/' . $path),
+        public_path('uploads/' . $path),
+    ];
+    foreach ($candidates as $filePath) {
+        if (file_exists($filePath) && is_file($filePath)) {
+            $mime = mime_content_type($filePath) ?: 'image/jpeg';
+            return response()->file($filePath, [
+                'Content-Type' => $mime,
+                'Access-Control-Allow-Origin' => '*',
+                'Cache-Control' => 'public, max-age=86400',
+            ]);
+        }
+    }
+    abort(404);
+})->where('path', '.*');
+
+Route::get('/uploads/{path}', function ($path) {
+    $filePath = public_path('uploads/' . $path);
+    if (file_exists($filePath) && is_file($filePath)) {
+        $mime = mime_content_type($filePath) ?: 'image/jpeg';
+        return response()->file($filePath, [
+            'Content-Type' => $mime,
+            'Access-Control-Allow-Origin' => '*',
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
+    }
+    abort(404);
+})->where('path', '.*');
