@@ -479,12 +479,28 @@ class CrmWhatsAppController extends Controller
             return '';
         }
 
+        // Filter out status receipts and internal system log markers
+        if (in_array($tplIdentifier, ['error_log', 'webhook', 'message-event', 'status_event', 'message', 'template']) 
+            || str_starts_with($tplIdentifier, 'wamid.') 
+            || str_starts_with($tplIdentifier, 'auto_reply_')) {
+            return '';
+        }
+
         static $tplCache = [];
         if (!isset($tplCache[$tplIdentifier])) {
-            $tplCache[$tplIdentifier] = \App\Models\Crm\WhatsAppTemplate::where('gupshup_template_id', $tplIdentifier)
+            $tpl = \App\Models\Crm\WhatsAppTemplate::where('gupshup_template_id', $tplIdentifier)
                 ->orWhere('id', $tplIdentifier)
                 ->orWhere('template_name', $tplIdentifier)
+                ->orWhere('gupshup_response', 'like', '%' . $tplIdentifier . '%')
                 ->first();
+
+            if (!$tpl) {
+                $tpl = \App\Models\Crm\WhatsAppTemplate::whereRaw('LOWER(template_name) = ?', [strtolower($tplIdentifier)])
+                    ->orWhereRaw('REPLACE(template_name, "-", "_") = ?', [str_replace('-', '_', $tplIdentifier)])
+                    ->first();
+            }
+
+            $tplCache[$tplIdentifier] = $tpl;
         }
 
         $dbTpl = $tplCache[$tplIdentifier];
@@ -516,7 +532,8 @@ class CrmWhatsAppController extends Controller
             return trim($displayText);
         }
 
-        return "Template Message [{$tplIdentifier}]";
+        // Never display raw ID bracket placeholders like 'Template Message [034NEUGf...]'
+        return '';
     }
 
     /**
@@ -643,12 +660,13 @@ class CrmWhatsAppController extends Controller
         // 4. Fallback: Check template media if url is still empty
         if (empty($info['url'])) {
             $tplIdentifier = $req['template']['id'] ?? ($log->whatsapp_msg_template_id ?? ($req['template_id'] ?? null));
-            if ($tplIdentifier) {
+            if ($tplIdentifier && !in_array($tplIdentifier, ['error_log', 'webhook', 'message-event', 'status_event'])) {
                 static $mediaTplCache = [];
                 if (!isset($mediaTplCache[$tplIdentifier])) {
                     $mediaTplCache[$tplIdentifier] = \App\Models\Crm\WhatsAppTemplate::where('gupshup_template_id', $tplIdentifier)
                         ->orWhere('id', $tplIdentifier)
                         ->orWhere('template_name', $tplIdentifier)
+                        ->orWhere('gupshup_response', 'like', '%' . $tplIdentifier . '%')
                         ->first();
                 }
                 $t = $mediaTplCache[$tplIdentifier];
@@ -998,6 +1016,27 @@ class CrmWhatsAppController extends Controller
             $req = $this->parseJsonData($log->request);
             $resp = $this->parseJsonData($log->responce_send);
 
+            // Skip internal system error logs
+            if (($log->mobile_number ?? '') === 'ERROR' || ($log->whatsapp_msg_template_id ?? '') === 'error_log') {
+                continue;
+            }
+
+            // Delivery status callback from Gupshup/Meta (message-event: enqueued, sent, delivered, read, failed)
+            // NEVER display status callbacks as separate chat message bubbles!
+            if (isset($req['type']) && $req['type'] === 'message-event') {
+                $eventId = $req['payload']['id'] ?? ($log->whatsapp_msg_template_id ?? null);
+                $eventStatus = $req['payload']['type'] ?? null;
+                if ($eventId && $eventStatus) {
+                    foreach ($messages as &$m) {
+                        if (($m['gupshup_id'] ?? '') === $eventId || ($m['id'] ?? '') == $eventId) {
+                            $m['status'] = $eventStatus; // Update ticks (e.g. delivered, read)
+                        }
+                    }
+                    unset($m);
+                }
+                continue;
+            }
+
             $time = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
             $date = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('d M Y') : '';
 
@@ -1042,11 +1081,7 @@ class CrmWhatsAppController extends Controller
                 }
             } else {
                 // Outbound web send record: $req is sent from web to mobile
-                if (empty($reqText) && (!empty($log->whatsapp_msg_template_id) || !empty($req['template']))) {
-                    $tplId = $log->whatsapp_msg_template_id ?: ($req['template']['id'] ?? 'template');
-                    $reqText = "Template Message [{$tplId}]";
-                }
-
+                // Only render if there is actual message text or media attachment
                 if (!empty($reqText) || !empty($reqMedia['url'])) {
                     $messages[] = [
                         'id' => $log->id,
@@ -1059,7 +1094,7 @@ class CrmWhatsAppController extends Controller
                         'time' => $time,
                         'date' => $date,
                         'status' => $resp['status'] ?? 'submitted',
-                        'gupshup_id' => $resp['messageId'] ?? null
+                        'gupshup_id' => $resp['messageId'] ?? ($resp['response']['id'] ?? null)
                     ];
                 }
             }
@@ -1144,7 +1179,7 @@ class CrmWhatsAppController extends Controller
             }
         }
         if (empty($displayText)) {
-            $displayText = "Template [{$templateId}]";
+            $displayText = $dbTemplate->body ?? ($dbTemplate->template_name ?? '');
         }
 
         $postParams = [
@@ -1157,7 +1192,7 @@ class CrmWhatsAppController extends Controller
 
         $messagePayload = [
             'type' => $isMedia ? strtolower($templateType) : 'template',
-            'text' => $displayText,
+            'text' => trim($displayText),
         ];
 
         if ($isMedia) {
@@ -1184,6 +1219,7 @@ class CrmWhatsAppController extends Controller
             'media_url' => $mediaUrl,
             'media_type' => $isMedia ? strtolower($templateType) : null,
             'message' => $messagePayload,
+            'text' => trim($displayText),
             'client_ip' => $request->ip(),
             'timestamp' => now()->toIso8601String()
         ];
@@ -2178,10 +2214,28 @@ class CrmWhatsAppController extends Controller
             }
 
             // Extract template ID / message ID / payload event type
-            $templateId = $request->input('payload.id')
-                ?? $request->input('whatsapp_msg_template_id')
-                ?? $request->input('payload.type')
-                ?? ($rawPayload['type'] ?? 'webhook');
+            if ($eventType === 'message-event') {
+                $templateId = 'status_event';
+                // If this is a delivery / read receipt, update the status of the original sent message log
+                $msgId = $request->input('payload.id');
+                $eventStatus = $request->input('payload.type'); // delivered, read, etc.
+                if (!empty($msgId) && !empty($eventStatus)) {
+                    $originalLog = CrmWhatsAppLog::where('responce_send', 'like', '%' . $msgId . '%')
+                        ->orWhere('request', 'like', '%' . $msgId . '%')
+                        ->latest('id')
+                        ->first();
+                    if ($originalLog) {
+                        $resp = $this->parseJsonData($originalLog->responce_send);
+                        $resp['status'] = $eventStatus;
+                        $resp['status_updated_at'] = now()->toIso8601String();
+                        $originalLog->update(['responce_send' => $resp]);
+                    }
+                }
+            } else {
+                $templateId = $request->input('whatsapp_msg_template_id')
+                    ?? $request->input('template_id')
+                    ?? ($rawPayload['type'] ?? 'inbound_msg');
+            }
 
             $isIncoming = $this->isIncomingPayload($rawPayload);
 

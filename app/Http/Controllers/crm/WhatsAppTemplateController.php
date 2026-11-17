@@ -345,9 +345,23 @@ class WhatsAppTemplateController extends Controller
             'template' => $templateJson,
         ];
 
+        $testDisplayText = '';
+        if (!empty($template->header) && !empty($template->header['text'])) {
+            $testDisplayText .= $template->header['text'] . "\n\n";
+        }
+        $testDisplayText .= ($template->body ?? '');
+        if (!empty($template->footer)) {
+            $testDisplayText .= "\n\n" . $template->footer;
+        }
+        foreach (array_values($cleanParams) as $idx => $val) {
+            $num = $idx + 1;
+            $testDisplayText = str_replace("{{{$num}}}", (string) $val, $testDisplayText);
+        }
+        $testDisplayText = trim($testDisplayText) ?: ($template->body ?? $template->template_name);
+
         $messagePayload = [
             'type' => $isMedia ? strtolower($templateType) : 'template',
-            'text' => $template->body ?? "Test Template [{$gupshupId}]",
+            'text' => $testDisplayText,
         ];
 
         if ($isMedia) {
@@ -374,6 +388,7 @@ class WhatsAppTemplateController extends Controller
             'media_url' => $mediaUrl,
             'media_type' => $isMedia ? strtolower($templateType) : null,
             'message' => $messagePayload,
+            'text' => $testDisplayText,
             'client_ip' => $request->ip(),
             'timestamp' => now()->toIso8601String(),
         ];
