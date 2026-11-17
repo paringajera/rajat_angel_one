@@ -805,10 +805,21 @@ class Calendar extends Controller
                             if (empty($clientCode)) $clientCode = $angelClient->client_code;
                         }
 
-                        // Also check CRM Client
+                        // Also check CRM Client (by code, then by name)
                         if (!$mobile && $clientCode) {
                             $crmClient = CrmClient::where('client_code', $clientCode)->first();
                             if ($crmClient) $mobile = $crmClient->mobile;
+                        }
+                        if (!$mobile && !empty($clientName)) {
+                            $crmClient = CrmClient::where('name', 'like', $clientName . '%')->first();
+                            if ($crmClient) {
+                                $mobile = $crmClient->mobile;
+                                if (empty($clientCode)) $clientCode = $crmClient->client_code;
+                            }
+                        }
+                        // Last resort: also try angelClient by partial name if mobile still empty but angelClient found without mobile
+                        if (!$mobile && $angelClient && !empty($angelClient->mobile)) {
+                            $mobile = $angelClient->mobile;
                         }
 
                         $age = null;
