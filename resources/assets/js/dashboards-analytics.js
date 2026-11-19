@@ -40,6 +40,25 @@
   bodyColor = config.colors.bodyColor;
   fontFamily = config.fontFamily;
 
+  // Dynamic dashboard data (injected by the Blade view)
+  const ad = window.analyticsData || {};
+  const zeros = n => Array(n).fill(0);
+  const inrShort = v => {
+    const a = Math.abs(v);
+    if (a >= 10000000) return '₹' + +(v / 10000000).toFixed(2) + 'Cr';
+    if (a >= 100000) return '₹' + +(v / 100000).toFixed(2) + 'L';
+    if (a >= 1000) return '₹' + +(v / 1000).toFixed(1) + 'k';
+    return '₹' + +Number(v).toFixed(2);
+  };
+  const lastMonths = n => {
+    const out = [];
+    const d = new Date();
+    for (let i = n - 1; i >= 0; i--) {
+      out.push(new Date(d.getFullYear(), d.getMonth() - i, 1).toLocaleString('en', { month: 'short' }));
+    }
+    return out;
+  };
+
   // Chart Colors
   const chartColors = {
     donut: {
@@ -105,17 +124,20 @@
       },
       series: [
         {
-          name: 'Income',
-          data: [70, 90, 80, 95, 75, 90]
+          name: 'Revenue',
+          data: (ad.performance && ad.performance.revenue) || zeros(6)
         },
         {
-          name: 'Net Worth',
-          data: [110, 78, 95, 85, 95, 78]
+          name: 'Commission',
+          data: (ad.performance && ad.performance.commission) || zeros(6)
         }
       ],
+      tooltip: {
+        y: { formatter: val => inrShort(val) }
+      },
       colors: [config.colors.warning, config.colors.primary],
       xaxis: {
-        categories: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+        categories: (ad.performance && ad.performance.categories) || lastMonths(6),
         labels: {
           show: true,
           style: {
@@ -186,7 +208,8 @@
       },
       series: [
         {
-          data: [0, 20, 5, 30, 15, 45]
+          name: 'Messages',
+          data: ad.whatsapp || zeros(6)
         }
       ],
       tooltip: {
@@ -315,11 +338,11 @@
       series: [
         {
           name: 'Last Week',
-          data: [83, 153, 213, 279, 213, 153, 83]
+          data: (ad.transactions && ad.transactions.last_week) || zeros(7)
         },
         {
           name: 'This Week',
-          data: [-84, -156, -216, -282, -216, -156, -84]
+          data: ((ad.transactions && ad.transactions.this_week) || zeros(7)).map(v => -v)
         }
       ]
     };
@@ -354,12 +377,12 @@
       },
       series: [
         {
-          name: 'Earning',
-          data: [120, 200, 150, 120]
+          name: 'Revenue',
+          data: (ad.revenue && ad.revenue.earning) || zeros(4)
         },
         {
-          name: 'Expense',
-          data: [72, 120, 50, 65]
+          name: 'Commission',
+          data: (ad.revenue && ad.revenue.expense) || zeros(4)
         }
       ],
       legend: {
@@ -464,8 +487,8 @@
           bottom: -15
         }
       },
-      series: [64],
-      labels: ['Progress']
+      series: [ad.overview || 0],
+      labels: ['Active Clients']
     };
   if (typeof overviewChartEl !== undefined && overviewChartEl !== null) {
     const overviewChart = new ApexCharts(overviewChartEl, overviewChartConfig);
@@ -486,8 +509,8 @@
       },
       series: [
         {
-          name: 'Sales',
-          data: [17165, 13850, 12375, 9567, 7880]
+          name: 'Leads',
+          data: (ad.regions && ad.regions.data) || []
         }
       ],
       plotOptions: {
@@ -539,10 +562,11 @@
         }
       },
       xaxis: {
-        categories: ['US', 'IN', 'JA', 'CA', 'AU'],
+        categories: (ad.regions && ad.regions.categories) || [],
         labels: {
           formatter: function (val) {
-            return Number(val / 1000) + 'K';
+            const n = Number(val);
+            return n >= 1000 ? +(n / 1000).toFixed(1) + 'K' : Math.round(n);
           },
           style: {
             fontSize: '13px',
@@ -586,6 +610,8 @@
   }
 
   const weeklySalesEl = document.querySelector('#weeklySalesChart'),
+    weekly = ad.weekly || { categories: lastMonths(7), earning: zeros(7), expense: zeros(7), net: zeros(7) },
+    weeklyMax = Math.max(1, ...weekly.earning.map(Math.abs), ...weekly.expense.map(Math.abs), ...weekly.net.map(Math.abs)) * 1.1,
     weeklySalesConfig = {
       chart: {
         stacked: true,
@@ -596,22 +622,22 @@
           show: false
         }
       },
-      tooltip: { enabled: false },
+      tooltip: { enabled: true, shared: true, intersect: false, y: { formatter: val => inrShort(Math.abs(val)) } },
       series: [
         {
           type: 'column',
-          name: 'Earning',
-          data: [90, 52, 67, 45, 75, 55, 48]
+          name: 'Revenue',
+          data: weekly.earning
         },
         {
           type: 'column',
-          name: 'Expense',
-          data: [-53, -29, -67, -84, -60, -40, -77]
+          name: 'Commission',
+          data: weekly.expense
         },
         {
           type: 'line',
-          name: 'Expense',
-          data: [73, 20, 50, -20, 58, 15, 31]
+          name: 'Net',
+          data: weekly.net
         }
       ],
       plotOptions: {
@@ -653,7 +679,7 @@
       xaxis: {
         axisTicks: { show: false },
         axisBorder: { show: false },
-        categories: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
+        categories: weekly.categories,
         labels: {
           style: {
             colors: labelColor,
@@ -663,8 +689,8 @@
         }
       },
       yaxis: {
-        max: 100,
-        min: -100,
+        max: weeklyMax,
+        min: -weeklyMax,
         show: false
       },
       states: {
@@ -688,6 +714,8 @@
   // Visits By Day Bar Chart
   // --------------------------------------------------------------------
   const visitsByDayChartEl = document.querySelector('#visitsByDayChart'),
+    visitsData = ad.visitsByDay || zeros(7),
+    visitsTop = [...visitsData].sort((a, b) => b - a)[2] || 0,
     visitsByDayChartConfig = {
       chart: {
         height: 240,
@@ -708,11 +736,13 @@
       },
       series: [
         {
-          data: [38, 55, 48, 65, 80, 38, 48]
+          name: 'Messages',
+          data: visitsData
         }
       ],
       tooltip: {
-        enabled: false
+        enabled: true,
+        x: { show: true, formatter: (v, o) => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][o.dataPointIndex] }
       },
       legend: {
         show: false
@@ -720,15 +750,8 @@
       dataLabels: {
         enabled: false
       },
-      colors: [
-        config.colors_label.warning,
-        config.colors.warning,
-        config.colors_label.warning,
-        config.colors.warning,
-        config.colors.warning,
-        config.colors_label.warning,
-        config.colors_label.warning
-      ],
+      // Highlight the three busiest days
+      colors: visitsData.map(v => (v > 0 && v >= visitsTop ? config.colors.warning : config.colors_label.warning)),
       grid: {
         show: false,
         padding: {

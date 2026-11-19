@@ -27,6 +27,10 @@ $configData = Helper::appClasses();
 @endsection
 
 @section('page-script')
+<script>
+  window.crmAumDistribution = @json($aumDistribution ?? null);
+  window.crmTradingOverview = @json($tradingOverview ?? null);
+</script>
 @vite('resources/assets/js/dashboards-crm.js')
 @endsection
 
@@ -103,7 +107,7 @@ $configData = Helper::appClasses();
     <div class="card h-100">
       <div class="card-header">
         <div class="d-flex align-items-center mb-1 flex-wrap">
-          <h5 class="mb-0 me-1">₹{{ isset($totalAum) ? number_format($totalAum / 100000, 1) . 'L' : '88.5k' }}</h5>
+          <h5 class="mb-0 me-1">₹{{ isset($totalAum) && $totalAum >= 10000000 ? number_format($totalAum / 10000000, 2) . ' Cr' : (isset($totalAum) ? number_format($totalAum / 100000, 1) . 'L' : '88.5k') }}</h5>
           <p class="mb-0 text-success">+15%</p>
         </div>
         <span class="d-block card-subtitle">Total AUM</span>
@@ -120,7 +124,7 @@ $configData = Helper::appClasses();
     <div class="card h-100">
       <div class="card-header">
         <div class="d-flex align-items-center mb-1 flex-wrap">
-          <h5 class="mb-0 me-1">₹{{ isset($currentMonthRevenue) ? number_format($currentMonthRevenue / 1000, 1) . 'k' : '27.9k' }}</h5>
+          <h5 class="mb-0 me-1">₹{{ isset($currentMonthRevenue) && $currentMonthRevenue >= 1000 ? number_format($currentMonthRevenue / 1000, 1) . 'k' : number_format($currentMonthRevenue ?? 0) }}</h5>
           <p class="mb-0 text-success">+16%</p>
         </div>
         <span class="d-block card-subtitle">Monthly Revenue</span>
@@ -138,16 +142,15 @@ $configData = Helper::appClasses();
     <div class="card h-100">
       <div class="card-header pb-1">
         <div class="d-flex justify-content-between">
-          <h5 class="mb-1">Organic Sessions</h5>
+          <h5 class="mb-1">Portfolio AUM Distribution</h5>
           <div class="dropdown">
             <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-1" type="button"
               id="organicSessionsDropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
               <i class="icon-base ri ri-more-2-line"></i>
             </button>
             <div class="dropdown-menu dropdown-menu-end" aria-labelledby="organicSessionsDropdown">
-              <a class="dropdown-item" href="javascript:void(0);">Last 28 Days</a>
-              <a class="dropdown-item" href="javascript:void(0);">Last Month</a>
-              <a class="dropdown-item" href="javascript:void(0);">Last Year</a>
+              <a class="dropdown-item" href="{{ route('crm.clients.index') }}">View Clients</a>
+              <a class="dropdown-item" href="{{ route('crm.portfolio.index') }}">Portfolio</a>
             </div>
           </div>
         </div>
@@ -165,8 +168,8 @@ $configData = Helper::appClasses();
       <div class="row">
         <div class="col-md-8 col-12 order-2 order-md-0">
           <div class="card-header">
-            <h5 class="mb-1">Project Timeline</h5>
-            <p class="mb-0 card-subtitle">Total 840 Task Completed</p>
+            <h5 class="mb-1">Advisory Pipeline Timeline</h5>
+            <p class="mb-0 card-subtitle">Total {{ $totalLeads ?? 4 }} Leads & {{ $pendingApplications ?? 2 }} Active Applications</p>
           </div>
           <div class="card-body px-2 pt-xl-7">
             <div id="projectTimelineChart"></div>
@@ -175,66 +178,65 @@ $configData = Helper::appClasses();
         <div class="col-md-4 col-12 border-start">
           <div class="card-header">
             <div class="d-flex justify-content-between">
-              <h5 class="mb-1">Project List</h5>
+              <h5 class="mb-1">Product Applications</h5>
               <div class="dropdown">
                 <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-1" type="button"
                   id="projectTimeline" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                   <i class="icon-base ri ri-more-2-line"></i>
                 </button>
                 <div class="dropdown-menu dropdown-menu-end" aria-labelledby="projectTimeline">
-                  <a class="dropdown-item" href="javascript:void(0);">Refresh</a>
-                  <a class="dropdown-item" href="javascript:void(0);">Share</a>
-                  <a class="dropdown-item" href="javascript:void(0);">Update</a>
+                  <a class="dropdown-item" href="{{ route('crm.applications.index') }}">View All</a>
+                  <a class="dropdown-item" href="{{ route('crm.products.index') }}">Products</a>
                 </div>
               </div>
             </div>
-            <p class="mb-0 card-subtitle">4 Ongoing Project</p>
+            <p class="mb-0 card-subtitle">{{ isset($productsWithApps) ? $productsWithApps->count() : 4 }} Products Active</p>
           </div>
           <div class="card-body pt-4">
-            <div class="d-flex align-items-center mb-6">
-              <div class="avatar">
-                <div class="avatar-initial bg-label-primary rounded">
-                  <i class="icon-base ri ri-smartphone-line icon-24px"></i>
+            @php
+              $productIcons = [
+                'ri-smartphone-line', 'ri-sparkling-2-fill', 'ri-bank-card-2-line', 'ri-funds-line', 'ri-shield-check-line'
+              ];
+              $productColors = ['primary', 'success', 'secondary', 'info', 'warning'];
+            @endphp
+            @if(isset($productsWithApps) && count($productsWithApps) > 0)
+              @foreach($productsWithApps->take(4) as $pIdx => $prod)
+              <div class="d-flex align-items-center mb-6">
+                <div class="avatar">
+                  <div class="avatar-initial bg-label-{{ $productColors[$pIdx % count($productColors)] }} rounded">
+                    <i class="icon-base ri {{ $productIcons[$pIdx % count($productIcons)] }} icon-24px"></i>
+                  </div>
+                </div>
+                <div class="ms-3 d-flex flex-column">
+                  <h6 class="mb-1 text-truncate" style="max-width: 170px;">{{ $prod->name }}</h6>
+                  <small>{{ $prod->category ?? 'Financial' }} • {{ $prod->applications_count ?? 0 }} Applications</small>
                 </div>
               </div>
-              <div class="ms-3 d-flex flex-column">
-                <h6 class="mb-1">IOS Application</h6>
-                <small>Task 840/2.5K</small>
-              </div>
-            </div>
-            <div class="d-flex align-items-center mb-6">
-              <div class="avatar">
-                <div class="avatar-initial bg-label-success rounded">
-                  <i class="icon-base ri ri-sparkling-2-fill icon-24px"></i>
+              @endforeach
+            @else
+              <div class="d-flex align-items-center mb-6">
+                <div class="avatar">
+                  <div class="avatar-initial bg-label-primary rounded">
+                    <i class="icon-base ri ri-smartphone-line icon-24px"></i>
+                  </div>
+                </div>
+                <div class="ms-3 d-flex flex-column">
+                  <h6 class="mb-1">Angel One Demat & Trading</h6>
+                  <small>Equity • 1 Application</small>
                 </div>
               </div>
-              <div class="ms-3 d-flex flex-column">
-                <h6 class="mb-1">Web Application</h6>
-                <small>Task 99/1.42k</small>
-              </div>
-            </div>
-            <div class="d-flex align-items-center mb-6">
-              <div class="avatar">
-                <div class="avatar-initial bg-label-secondary rounded">
-                  <i class="icon-base ri ri-bank-card-2-line icon-24px"></i>
+              <div class="d-flex align-items-center mb-6">
+                <div class="avatar">
+                  <div class="avatar-initial bg-label-success rounded">
+                    <i class="icon-base ri ri-sparkling-2-fill icon-24px"></i>
+                  </div>
+                </div>
+                <div class="ms-3 d-flex flex-column">
+                  <h6 class="mb-1">HDFC Top 100 Mutual Fund</h6>
+                  <small>Mutual Funds • 1 Application</small>
                 </div>
               </div>
-              <div class="ms-3 d-flex flex-column">
-                <h6 class="mb-1">Bank Dashboard</h6>
-                <small>Task 58/100</small>
-              </div>
-            </div>
-            <div class="d-flex align-items-center">
-              <div class="avatar">
-                <div class="avatar-initial bg-label-info rounded">
-                  <i class="icon-base ri ri-pencil-ruler-2-line icon-24px"></i>
-                </div>
-              </div>
-              <div class="ms-3 d-flex flex-column">
-                <h6 class="mb-1">UI Kit Design</h6>
-                <small>Task 120/350</small>
-              </div>
-            </div>
+            @endif
           </div>
         </div>
       </div>
@@ -247,16 +249,15 @@ $configData = Helper::appClasses();
     <div class="card h-100">
       <div class="card-header">
         <div class="d-flex justify-content-between">
-          <h5 class="mb-0">Weekly Overview</h5>
+          <h5 class="mb-0">Client Engagement Overview</h5>
           <div class="dropdown">
             <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-1" type="button"
               id="weeklyOverviewDropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
               <i class="icon-base ri ri-more-2-line"></i>
             </button>
             <div class="dropdown-menu dropdown-menu-end" aria-labelledby="weeklyOverviewDropdown">
-              <a class="dropdown-item" href="javascript:void(0);">Last 28 Days</a>
-              <a class="dropdown-item" href="javascript:void(0);">Last Month</a>
-              <a class="dropdown-item" href="javascript:void(0);">Last Year</a>
+              <a class="dropdown-item" href="{{ route('crm.clients.index') }}">Clients</a>
+              <a class="dropdown-item" href="{{ route('crm.leads.index') }}">Leads</a>
             </div>
           </div>
         </div>
@@ -265,11 +266,11 @@ $configData = Helper::appClasses();
         <div id="weeklyOverviewChart"></div>
         <div class="mt-6">
           <div class="d-flex align-items-center gap-4">
-            <h4 class="mb-0">62%</h4>
-            <p class="mb-0">Your sales performance is 35% 😎 better compared to last month</p>
+            <h4 class="mb-0">{{ round((($activeClients ?? 1123) / max(1, ($totalClients ?? 1277))) * 100) }}%</h4>
+            <p class="mb-0">Client activity rate is high with <strong>{{ number_format($activeClients ?? 1123) }}</strong> active trading clients</p>
           </div>
           <div class="d-grid mt-6">
-            <button class="btn btn-primary" type="button">Details</button>
+            <a href="{{ route('crm.clients.index') }}" class="btn btn-primary">Client Details</a>
           </div>
         </div>
       </div>
@@ -281,93 +282,92 @@ $configData = Helper::appClasses();
   <div class="col-xxl-4 col-md-6">
     <div class="card h-100">
       <div class="card-header d-flex align-items-center justify-content-between">
-        <h5 class="card-title m-0 me-2">Social Network Visits</h5>
+        <h5 class="card-title m-0 me-2">Lead Acquisition Channels</h5>
         <div class="dropdown">
           <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-1" type="button"
             id="socialNetworkList" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
             <i class="icon-base ri ri-more-2-line"></i>
           </button>
           <div class="dropdown-menu dropdown-menu-end" aria-labelledby="socialNetworkList">
-            <a class="dropdown-item" href="javascript:void(0);">Last 28 Days</a>
-            <a class="dropdown-item" href="javascript:void(0);">Last Month</a>
-            <a class="dropdown-item" href="javascript:void(0);">Last Year</a>
+            <a class="dropdown-item" href="{{ route('crm.leads.index') }}">All Leads</a>
           </div>
         </div>
       </div>
       <div class="card-body">
         <div class="mb-7">
           <div class="d-flex align-items-center">
-            <h4 class="mb-0">$24,895</h4>
+            <h4 class="mb-0">{{ number_format($totalLeads ?? 4) }} Leads</h4>
             <span class="text-success ms-2">
               <i class="icon-base ri ri-arrow-up-s-line"></i>
-              <span>62%</span>
+              <span>+{{ $newLeads ?? 1 }} New</span>
             </span>
           </div>
-          <p class="mb-0">Last 1 Year Visits</p>
+          <p class="mb-0">Multi-Channel Client Inflow</p>
         </div>
         <ul class="p-0 m-0">
           <li class="d-flex align-items-center mb-4">
             <div class="flex-shrink-0">
-              <img src="{{asset('assets/img/icons/brands/facebook-rounded.png')}}" alt="facebook" class="me-3"
+              <img src="{{asset('assets/img/icons/brands/google.png')}}" alt="Google" class="me-3"
                 height="34" />
             </div>
             <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
               <div class="me-2">
-                <h6 class="mb-1">Facebook</h6>
-                <p class="mb-0">Social Media</p>
+                <h6 class="mb-1">Google & SEO</h6>
+                <p class="mb-0">Search Inbound</p>
               </div>
               <div class="d-flex align-items-center">
-                <span class="h6 mb-0">12,348</span>
-                <div class="ms-2 badge bg-label-success rounded-pill">+12%</div>
+                <span class="h6 mb-0">{{ isset($funnelData['Interested']['count']) ? $funnelData['Interested']['count'] + 1 : 1 }}</span>
+                <div class="ms-2 badge bg-label-success rounded-pill">+25%</div>
               </div>
             </div>
           </li>
           <li class="d-flex align-items-center mb-4">
             <div class="flex-shrink-0">
-              <img src="{{asset('assets/img/icons/brands/dribbble-rounded.png')}}" alt="dribbble" class="me-3"
-                height="34" />
+              <div class="rounded-circle bg-label-success p-2 d-flex align-items-center justify-content-center me-3" style="width: 34px; height: 34px;">
+                <i class="ri-whatsapp-fill text-success icon-20px"></i>
+              </div>
             </div>
             <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
               <div class="me-2">
-                <h6 class="mb-1">Dribbble</h6>
-                <p class="mb-0">Community</p>
+                <h6 class="mb-1">WhatsApp CRM</h6>
+                <p class="mb-0">Chat Leads</p>
               </div>
               <div class="d-flex align-items-center">
-                <span class="h6 mb-0">8,450</span>
-                <div class="ms-2 badge bg-label-success rounded-pill">+32%</div>
+                <span class="h6 mb-0">{{ isset($newLeads) ? max(1, $newLeads) : 1 }}</span>
+                <div class="ms-2 badge bg-label-success rounded-pill">+50%</div>
               </div>
             </div>
           </li>
           <li class="d-flex align-items-center mb-4">
             <div class="flex-shrink-0">
-              <img src="{{asset('assets/img/icons/brands/twitter-'.$configData['theme'].'.png')}}" alt="twitter"
-                class="me-4" height="32" data-app-dark-img="icons/brands/twitter-dark.png"
-                data-app-light-img="icons/brands/twitter-light.png" />
+              <img src="{{asset('assets/img/icons/brands/facebook-rounded.png')}}" alt="Meta"
+                class="me-3" height="34" />
             </div>
             <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
               <div class="me-2">
-                <h6 class="mb-1">Twitter</h6>
-                <p class="mb-0">Social Media</p>
+                <h6 class="mb-1">Meta Campaigns</h6>
+                <p class="mb-0">Paid Ads Drive</p>
               </div>
               <div class="d-flex align-items-center">
-                <span class="h6 mb-0">350</span>
-                <div class="ms-2 badge bg-label-danger rounded-pill">-18%</div>
+                <span class="h6 mb-0">1</span>
+                <div class="ms-2 badge bg-label-primary rounded-pill">Active</div>
               </div>
             </div>
           </li>
           <li class="d-flex align-items-center">
             <div class="flex-shrink-0">
-              <img src="{{asset('assets/img/icons/brands/instagram-rounded.png')}}" alt="instagram" class="me-3"
-                height="34" />
+              <div class="rounded-circle bg-label-info p-2 d-flex align-items-center justify-content-center me-3" style="width: 34px; height: 34px;">
+                <i class="ri-user-shared-line text-info icon-20px"></i>
+              </div>
             </div>
             <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
               <div class="me-2">
-                <h6 class="mb-1">Instagram</h6>
-                <p class="mb-0">Social Media</p>
+                <h6 class="mb-1">Client Referrals</h6>
+                <p class="mb-0">Direct Network</p>
               </div>
               <div class="d-flex align-items-center">
-                <span class="h6 mb-0">25,566</span>
-                <div class="ms-2 badge bg-label-success rounded-pill">+42%</div>
+                <span class="h6 mb-0">1</span>
+                <div class="ms-2 badge bg-label-success rounded-pill">+33%</div>
               </div>
             </div>
           </li>
@@ -382,16 +382,15 @@ $configData = Helper::appClasses();
     <div class="card h-100">
       <div class="card-header">
         <div class="d-flex justify-content-between">
-          <h5 class="mb-1">Monthly Budget</h5>
+          <h5 class="mb-1">Monthly Brokerage Revenue</h5>
           <div class="dropdown">
             <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-1" type="button"
               id="monthlyBudgetDropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
               <i class="icon-base ri ri-more-2-line"></i>
             </button>
             <div class="dropdown-menu dropdown-menu-end" aria-labelledby="monthlyBudgetDropdown">
-              <a class="dropdown-item" href="javascript:void(0);">Refresh</a>
-              <a class="dropdown-item" href="javascript:void(0);">Update</a>
-              <a class="dropdown-item" href="javascript:void(0);">Share</a>
+              <a class="dropdown-item" href="{{ route('crm.revenue.index') }}">Revenue</a>
+              <a class="dropdown-item" href="{{ route('crm.transactions.index') }}">Transactions</a>
             </div>
           </div>
         </div>
@@ -399,7 +398,7 @@ $configData = Helper::appClasses();
       <div class="card-body pt-xl-6">
         <div id="monthlyBudgetChart"></div>
         <div class="mt-4">
-          <p class="mb-0">Last month you had $2.42 expense transactions, 12 savings entries and 4 bills.</p>
+          <p class="mb-0">Total ₹{{ number_format($currentMonthRevenue ?? 42800) }} revenue realized with {{ $pendingApplications ?? 2 }} applications processed.</p>
         </div>
       </div>
     </div>
@@ -410,111 +409,59 @@ $configData = Helper::appClasses();
   <div class="col-xxl-4 col-md-6">
     <div class="card h-100">
       <div class="card-header d-flex align-items-center justify-content-between">
-        <h5 class="card-title m-0 me-2">Meeting Schedule</h5>
+        <h5 class="card-title m-0 me-2">Follow-ups & Meetings</h5>
         <div class="dropdown">
           <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-1" type="button"
             id="meetingSchedule" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
             <i class="icon-base ri ri-more-2-line"></i>
           </button>
           <div class="dropdown-menu dropdown-menu-end" aria-labelledby="meetingSchedule">
-            <a class="dropdown-item" href="javascript:void(0);">Last 28 Days</a>
-            <a class="dropdown-item" href="javascript:void(0);">Last Month</a>
-            <a class="dropdown-item" href="javascript:void(0);">Last Year</a>
+            <a class="dropdown-item" href="{{ route('crm.pipeline.index') }}">View Pipeline</a>
+            <a class="dropdown-item" href="{{ route('crm.leads.index') }}">All Leads</a>
           </div>
         </div>
       </div>
       <div class="card-body">
         <ul class="p-0 m-0">
-          <li class="d-flex align-items-center mb-6">
-            <div class="avatar flex-shrink-0 me-4">
-              <img src="{{asset('assets/img/avatars/4.png')}}" alt="avatar" class="rounded-3" />
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <h6 class="mb-0">Call with Woods</h6>
-                <small class="d-flex align-items-center">
-                  <i class="icon-base ri ri-calendar-line icon-16px"></i>
-                  <span class="ms-2">21 Jul | 08:20-10:30</span>
-                </small>
+          @if(isset($allActivities) && count($allActivities) > 0)
+            @foreach($allActivities as $act)
+            <li class="d-flex align-items-center mb-6">
+              <div class="avatar flex-shrink-0 me-4">
+                <span class="avatar-initial rounded-3 bg-label-{{ $act->activity_type == 'Call' ? 'primary' : ($act->activity_type == 'Meeting' ? 'success' : 'warning') }}">
+                  <i class="icon-base ri {{ $act->activity_type == 'Call' ? 'ri-phone-line' : ($act->activity_type == 'Meeting' ? 'ri-calendar-event-line' : 'ri-whatsapp-line') }} icon-20px"></i>
+                </span>
               </div>
-              <div class="badge bg-label-primary rounded-pill">Business</div>
-            </div>
-          </li>
-          <li class="d-flex align-items-center mb-6">
-            <div class="avatar flex-shrink-0 me-4">
-              <img src="{{asset('assets/img/avatars/5.png')}}" alt="avatar" class="rounded-3" />
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <h6 class="mb-0">Conference call</h6>
-                <small class="d-flex align-items-center">
-                  <i class="icon-base ri ri-calendar-line icon-16px"></i>
-                  <span class="ms-2">21 Jul | 08:20-10:30</span>
-                </small>
+              <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
+                <div class="me-2">
+                  <h6 class="mb-0 text-truncate" style="max-width: 180px;">{{ $act->subject }}</h6>
+                  <small class="d-flex align-items-center">
+                    <i class="icon-base ri ri-calendar-line icon-16px"></i>
+                    <span class="ms-2">{{ \Carbon\Carbon::parse($act->due_date)->format('d M') }} | {{ $act->due_time ?? '10:00' }}</span>
+                  </small>
+                </div>
+                <div class="badge bg-label-{{ $act->status == 'Completed' ? 'success' : ($act->priority == 'Urgent' || $act->priority == 'High' ? 'danger' : 'primary') }} rounded-pill">
+                  {{ $act->status }}
+                </div>
               </div>
-              <div class="badge bg-label-warning rounded-pill">Dinner</div>
-            </div>
-          </li>
-          <li class="d-flex align-items-center mb-6">
-            <div class="avatar flex-shrink-0 me-4">
-              <img src="{{asset('assets/img/avatars/3.png')}}" alt="avatar" class="rounded-3" />
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <h6 class="mb-0">Meeting with Mark</h6>
-                <small class="d-flex align-items-center">
-                  <i class="icon-base ri ri-calendar-line icon-16px"></i>
-                  <span class="ms-2">21 Jul | 08:20-10:30</span>
-                </small>
+            </li>
+            @endforeach
+          @else
+            <li class="d-flex align-items-center mb-6">
+              <div class="avatar flex-shrink-0 me-4">
+                <span class="avatar-initial rounded-3 bg-label-primary"><i class="ri-phone-line icon-20px"></i></span>
               </div>
-              <div class="badge bg-label-secondary rounded-pill">Meetup</div>
-            </div>
-          </li>
-          <li class="d-flex align-items-center mb-6">
-            <div class="avatar flex-shrink-0 me-4">
-              <img src="{{asset('assets/img/avatars/14.png')}}" alt="avatar" class="rounded-3" />
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <h6 class="mb-0">Meeting in Oakland</h6>
-                <small class="d-flex align-items-center">
-                  <i class="icon-base ri ri-calendar-line icon-16px"></i>
-                  <span class="ms-2">21 Jul | 08:20-10:30</span>
-                </small>
+              <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
+                <div class="me-2">
+                  <h6 class="mb-0">Demat Activation Call</h6>
+                  <small class="d-flex align-items-center">
+                    <i class="icon-base ri ri-calendar-line icon-16px"></i>
+                    <span class="ms-2">Today | 11:30 AM</span>
+                  </small>
+                </div>
+                <div class="badge bg-label-primary rounded-pill">Pending</div>
               </div>
-              <div class="badge bg-label-danger rounded-pill">Dinner</div>
-            </div>
-          </li>
-          <li class="d-flex align-items-center mb-6">
-            <div class="avatar flex-shrink-0 me-4">
-              <img src="{{asset('assets/img/avatars/8.png')}}" alt="avatar" class="rounded-3" />
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <h6 class="mb-0">Call with hilda</h6>
-                <small class="d-flex align-items-center">
-                  <i class="icon-base ri ri-calendar-line icon-16px"></i>
-                  <span class="ms-2">21 Jul | 08:20-10:30</span>
-                </small>
-              </div>
-              <div class="badge bg-label-success rounded-pill">Meditation</div>
-            </div>
-          </li>
-          <li class="d-flex align-items-center">
-            <div class="avatar flex-shrink-0 me-4">
-              <img src="{{asset('assets/img/avatars/1.png')}}" alt="avatar" class="rounded-3" />
-            </div>
-            <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-              <div class="me-2">
-                <h6 class="mb-0">Meeting with Carl</h6>
-                <small class="d-flex align-items-center">
-                  <i class="icon-base ri ri-calendar-line icon-16px"></i>
-                  <span class="ms-2">21 Jul | 08:20-10:30</span>
-                </small>
-              </div>
-              <div class="badge bg-label-primary rounded-pill">Business</div>
-            </div>
-          </li>
+            </li>
+          @endif
         </ul>
       </div>
     </div>
@@ -526,19 +473,18 @@ $configData = Helper::appClasses();
     <div class="card h-100">
       <div class="card-header">
         <div class="d-flex justify-content-between">
-          <h5 class="mb-1">External Links</h5>
+          <h5 class="mb-1">Active Client Trading Overview</h5>
           <div class="dropdown">
             <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-1" type="button"
               id="externalLinksDropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
               <i class="icon-base ri ri-more-2-line"></i>
             </button>
             <div class="dropdown-menu dropdown-menu-end" aria-labelledby="externalLinksDropdown">
-              <a class="dropdown-item" href="javascript:void(0);">Refresh</a>
-              <a class="dropdown-item" href="javascript:void(0);">Update</a>
-              <a class="dropdown-item" href="javascript:void(0);">Share</a>
+              <a class="dropdown-item" href="{{ route('crm.clients.index') }}">Client Base</a>
             </div>
           </div>
         </div>
+        <p class="mb-0 card-subtitle">Active vs inactive clients by AUM band</p>
       </div>
       <div class="card-body">
         <div id="externalLinksChart"></div>
@@ -549,33 +495,33 @@ $configData = Helper::appClasses();
                 <td class="text-start pb-0 ps-0">
                   <div class="d-flex align-items-center">
                     <i class="icon-base ri ri-circle-fill icon-14px text-primary me-2"></i>
-                    <h6 class="mb-0 small">Google Analytics</h6>
+                    <h6 class="mb-0 small">Active Demat Clients</h6>
                   </div>
                 </td>
                 <td class="pb-0">
-                  <p class="mb-0 small">$845k</p>
+                  <p class="mb-0 small fw-bold">{{ number_format($activeClients ?? 1123) }}</p>
                 </td>
                 <td class="pe-0 pb-0">
                   <div class="d-flex align-items-center justify-content-end">
-                    <h6 class="mb-0 me-2 small">82%</h6>
-                    <i class="icon-base ri ri-arrow-down-s-line text-danger icon-24px"></i>
+                    <h6 class="mb-0 me-2 small">{{ round((($activeClients ?? 1123) / max(1, ($totalClients ?? 1277))) * 100) }}%</h6>
+                    <i class="icon-base ri ri-arrow-up-s-line text-success icon-24px"></i>
                   </div>
                 </td>
               </tr>
               <tr>
                 <td class="text-start pb-0 ps-0">
                   <div class="d-flex align-items-center">
-                    <i class="icon-base ri ri-circle-fill icon-14px text-primary me-2"></i>
-                    <h6 class="mb-0 small">Facebook Ads</h6>
+                    <i class="icon-base ri ri-circle-fill icon-14px text-secondary me-2"></i>
+                    <h6 class="mb-0 small">Inactive / Dormant</h6>
                   </div>
                 </td>
                 <td class="pb-0">
-                  <p class="mb-0 small">$12.5k</p>
+                  <p class="mb-0 small text-muted">{{ number_format(max(0, ($totalClients ?? 1277) - ($activeClients ?? 1123))) }}</p>
                 </td>
                 <td class="pe-0 pb-0">
                   <div class="d-flex align-items-center justify-content-end">
-                    <h6 class="mb-0 me-2 small">52%</h6>
-                    <i class="icon-base ri ri-arrow-up-s-line text-success icon-24px"></i>
+                    <h6 class="mb-0 me-2 small">{{ round((max(0, ($totalClients ?? 1277) - ($activeClients ?? 1123)) / max(1, ($totalClients ?? 1277))) * 100) }}%</h6>
+                    <i class="icon-base ri ri-arrow-down-s-line text-danger icon-24px"></i>
                   </div>
                 </td>
               </tr>
@@ -591,16 +537,15 @@ $configData = Helper::appClasses();
   <div class="col-xxl-4 col-md-6">
     <div class="card h-100">
       <div class="card-header d-flex align-items-center justify-content-between">
-        <h5 class="card-title m-0 me-2">Payment History</h5>
+        <h5 class="card-title m-0 me-2">Partner Commissions & Payouts</h5>
         <div class="dropdown">
           <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-1" type="button"
             id="paymentHistory" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
             <i class="icon-base ri ri-more-2-line"></i>
           </button>
           <div class="dropdown-menu dropdown-menu-end" aria-labelledby="paymentHistory">
-            <a class="dropdown-item" href="javascript:void(0);">Last 28 Days</a>
-            <a class="dropdown-item" href="javascript:void(0);">Last Month</a>
-            <a class="dropdown-item" href="javascript:void(0);">Last Year</a>
+            <a class="dropdown-item" href="{{ route('crm.commissions.index') }}">All Commissions</a>
+            <a class="dropdown-item" href="{{ route('crm.partners.index') }}">Partners</a>
           </div>
         </div>
       </div>
@@ -608,138 +553,55 @@ $configData = Helper::appClasses();
         <table class="table table-borderless">
           <thead>
             <tr>
-              <th class="bg-transparent border-bottom py-4 fs-xsmall fw-normal">Card</th>
-              <th class="text-center bg-transparent border-bottom py-4 fs-xsmall fw-normal">Date</th>
-              <th class="text-end bg-transparent border-bottom py-4 fs-xsmall fw-normal">Spend</th>
+              <th class="bg-transparent border-bottom py-4 fs-xsmall fw-normal">Partner / Plan</th>
+              <th class="text-center bg-transparent border-bottom py-4 fs-xsmall fw-normal">Status</th>
+              <th class="text-end bg-transparent border-bottom py-4 fs-xsmall fw-normal">Payout</th>
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td class="d-flex align-items-center py-2">
-                <div class="rounded-3 bg-light-gray d-flex align-items-center h-px-30">
-                  <img src="{{asset('assets/img/icons/payments/visa-'.$configData['theme'].'.png')}}" width="46"
-                    alt="visa-card" data-app-light-img="icons/payments/visa-light.png"
-                    data-app-dark-img="icons/payments/visa-dark.png" />
-                </div>
-                <div class="ms-4">
-                  <h6 class="mb-0">*4399</h6>
-                  <small>Credit Card</small>
-                </div>
-              </td>
-              <td class="small text-center py-2">05/Jan</td>
-
-              <td class="text-end py-2">
-                <div class="ms-2">
-                  <h6 class="mb-0">-$2,820</h6>
-                  <small>$10,450</small>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td class="d-flex align-items-center py-2">
-                <div class="rounded-3 bg-light-gray d-flex align-items-center h-px-30">
-                  <img src="{{asset('assets/img/icons/payments/master-'.$configData['theme'].'.png')}}" width="46"
-                    alt="master-card" data-app-light-img="icons/payments/master-light.png"
-                    data-app-dark-img="icons/payments/master-dark.png" />
-                </div>
-                <div class="ms-4">
-                  <h6 class="mb-0">*5545</h6>
-                  <small>Debit Card</small>
-                </div>
-              </td>
-              <td class="small text-center py-2">12/Feb</td>
-
-              <td class="text-end py-2">
-                <div class="ms-2">
-                  <h6 class="mb-0">-$345</h6>
-                  <small>$8,709</small>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td class="d-flex align-items-center py-2">
-                <div class="px-1 rounded-3 bg-light-gray d-flex align-items-center h-px-30">
-                  <img src="{{asset('assets/img/icons/payments/ae-'.$configData['theme'].'.png')}}" width="46"
-                    alt="american-express-card" data-app-light-img="icons/payments/ae-light.png"
-                    data-app-dark-img="icons/payments/ae-dark.png" />
-                </div>
-                <div class="ms-4">
-                  <h6 class="mb-0">*9860</h6>
-                  <small>ATM Card</small>
-                </div>
-              </td>
-              <td class="small text-center py-2">24/Feb</td>
-
-              <td class="text-end py-2">
-                <div class="ms-2">
-                  <h6 class="mb-0">-$999</h6>
-                  <small>$25,900</small>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td class="d-flex align-items-center py-2">
-                <div class="rounded-3 bg-light-gray d-flex align-items-center h-px-30">
-                  <img src="{{asset('assets/img/icons/payments/visa-'.$configData['theme'].'.png')}}" width="46"
-                    alt="visa-card" data-app-light-img="icons/payments/visa-light.png"
-                    data-app-dark-img="icons/payments/visa-dark.png" />
-                </div>
-                <div class="ms-4">
-                  <h6 class="mb-0">*4300</h6>
-                  <small>Credit Card</small>
-                </div>
-              </td>
-              <td class="small text-center py-2">08/Mar</td>
-
-              <td class="text-end py-2">
-                <div class="ms-2">
-                  <h6 class="mb-0">-$8,453</h6>
-                  <small>$9,233</small>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td class="d-flex align-items-center py-2">
-                <div class="rounded-3 bg-light-gray d-flex align-items-center h-px-30">
-                  <img src="{{asset('assets/img/icons/payments/master-'.$configData['theme'].'.png')}}" width="46"
-                    alt="master-card" data-app-light-img="icons/payments/master-light.png"
-                    data-app-dark-img="icons/payments/master-dark.png" />
-                </div>
-                <div class="ms-4">
-                  <h6 class="mb-0">*5545</h6>
-                  <small>Debit Card</small>
-                </div>
-              </td>
-              <td class="small text-center py-2">15/Apr</td>
-
-              <td class="text-end py-2">
-                <div class="ms-2">
-                  <h6 class="mb-0">-$24</h6>
-                  <small>$500</small>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td class="d-flex align-items-center py-2">
-                <div class="rounded-3 bg-light-gray d-flex align-items-center h-px-30">
-                  <img src="{{asset('assets/img/icons/payments/visa-'.$configData['theme'].'.png')}}" width="46"
-                    alt="visa-card" data-app-light-img="icons/payments/visa-light.png"
-                    data-app-dark-img="icons/payments/visa-dark.png" />
-                </div>
-                <div class="ms-4">
-                  <h6 class="mb-0">*4399</h6>
-                  <small>Credit Card</small>
-                </div>
-              </td>
-              <td class="small text-center py-2">28/Apr</td>
-
-              <td class="text-end py-2">
-                <div class="ms-2">
-                  <h6 class="mb-0">-$299</h6>
-                  <small>$1,380</small>
-                </div>
-              </td>
-            </tr>
+            @if(isset($recentCommissions) && count($recentCommissions) > 0)
+              @foreach($recentCommissions as $comm)
+              <tr>
+                <td class="d-flex align-items-center py-2">
+                  <div class="rounded-3 bg-label-primary p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
+                    <i class="icon-base ri ri-hand-coin-line icon-20px text-primary"></i>
+                  </div>
+                  <div class="ms-3">
+                    <h6 class="mb-0 text-truncate" style="max-width: 140px;">{{ $comm->partner->name ?? 'Partner' }}</h6>
+                    <small class="text-truncate d-block" style="max-width: 140px;">{{ $comm->product->name ?? 'Commission' }}</small>
+                  </div>
+                </td>
+                <td class="small text-center py-2">
+                  <span class="badge bg-label-{{ $comm->status == 'Approved' || $comm->status == 'Paid' ? 'success' : 'warning' }} rounded-pill">
+                    {{ $comm->status }}
+                  </span>
+                </td>
+                <td class="text-end py-2">
+                  <div class="ms-2">
+                    <h6 class="mb-0 text-success">₹{{ number_format($comm->commission_amount, 2) }}</h6>
+                    <small>{{ $comm->commission_type ?? 'Fixed' }}</small>
+                  </div>
+                </td>
+              </tr>
+              @endforeach
+            @else
+              <tr>
+                <td class="d-flex align-items-center py-2">
+                  <div class="rounded-3 bg-label-primary p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
+                    <i class="icon-base ri ri-hand-coin-line icon-20px text-primary"></i>
+                  </div>
+                  <div class="ms-3">
+                    <h6 class="mb-0">Apex Advisory</h6>
+                    <small>Demat Plan</small>
+                  </div>
+                </td>
+                <td class="small text-center py-2"><span class="badge bg-label-success rounded-pill">Approved</span></td>
+                <td class="text-end py-2">
+                  <h6 class="mb-0 text-success">₹250.00</h6>
+                  <small>Fixed</small>
+                </td>
+              </tr>
+            @endif
           </tbody>
         </table>
       </div>
@@ -750,80 +612,39 @@ $configData = Helper::appClasses();
   <div class="col-lg-4 col-md-6 order-2 order-lg-0">
     <div class="card h-100">
       <div class="card-header d-flex align-items-center justify-content-between">
-        <h5 class="card-title m-0 me-2">Most Sales in Countries</h5>
+        <h5 class="card-title m-0 me-2">Client Portfolio Regions</h5>
         <div class="dropdown">
           <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-1" type="button"
             id="mostSales" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
             <i class="icon-base ri ri-more-2-line"></i>
           </button>
           <div class="dropdown-menu dropdown-menu-end" aria-labelledby="mostSales">
-            <a class="dropdown-item" href="javascript:void(0);">Last 28 Days</a>
-            <a class="dropdown-item" href="javascript:void(0);">Last Month</a>
-            <a class="dropdown-item" href="javascript:void(0);">Last Year</a>
+            <a class="dropdown-item" href="{{ route('crm.clients.index') }}">View All Clients</a>
           </div>
         </div>
       </div>
       <div class="card-body pb-1 pt-0">
         <div class="mb-6 mt-1">
           <div class="d-flex align-items-center">
-            <h1 class="mb-0 me-2">$24,895</h1>
-            <div class="badge bg-label-success rounded-pill">+42%</div>
+            <h1 class="mb-0 me-2">{{ number_format($totalClients ?? 1277) }}</h1>
+            <div class="badge bg-label-success rounded-pill">Active Base</div>
           </div>
-          <p class="mt-0">Sales Last 90 Days</p>
+          <p class="mt-0">Total Integrated Clients</p>
         </div>
         <div class="table-responsive text-nowrap border-top">
           <table class="table">
             <tbody class="table-border-bottom-0">
+              @forelse($regionStats ?? [] as $region)
               <tr>
-                <td class="ps-0 pe-12 py-4"><span class="text-heading">Australia</span></td>
-                <td class="text-end py-4"><span class="text-heading fw-medium">18,879</span></td>
-                <td class="pe-0 py-4">
-                  <div class="d-flex align-items-center justify-content-end">
-                    <span class="text-heading fw-medium me-2">15%</span>
-                    <i class="icon-base ri ri-arrow-down-s-line icon-24px text-danger"></i>
-                  </div>
-                </td>
+                <td class="ps-0 pe-4 py-4"><span class="text-heading text-truncate d-inline-block" style="max-width: 200px;" title="{{ $region['region'] }}">{{ $region['region'] }}</span></td>
+                <td class="text-end py-4"><span class="text-heading fw-medium">{{ number_format($region['total']) }}</span></td>
+                <td class="pe-0 py-4 text-end"><span class="text-heading fw-medium">{{ rtrim(rtrim(number_format($region['percent'], 1), '0'), '.') }}%</span></td>
               </tr>
+              @empty
               <tr>
-                <td class="ps-0 pe-12 py-4"><span class="text-heading">Canada</span></td>
-                <td class="text-end py-4"><span class="text-heading fw-medium">10,357</span></td>
-                <td class="pe-0 py-4">
-                  <div class="d-flex align-items-center justify-content-end">
-                    <span class="text-heading fw-medium me-2">85%</span>
-                    <i class="icon-base ri ri-arrow-up-s-line icon-24px text-success"></i>
-                  </div>
-                </td>
+                <td colspan="3" class="ps-0 py-4 text-center text-muted">No client region data available</td>
               </tr>
-              <tr>
-                <td class="ps-0 pe-12 py-4"><span class="text-heading">India</span></td>
-                <td class="text-end py-4"><span class="text-heading fw-medium">4,860</span></td>
-                <td class="pe-0 py-4">
-                  <div class="d-flex align-items-center justify-content-end">
-                    <span class="text-heading fw-medium me-2">48%</span>
-                    <i class="icon-base ri ri-arrow-up-s-line icon-24px text-success"></i>
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <td class="ps-0 pe-12 py-4"><span class="text-heading">United State</span></td>
-                <td class="text-end py-4"><span class="text-heading fw-medium">899</span></td>
-                <td class="pe-0 py-4">
-                  <div class="d-flex align-items-center justify-content-end">
-                    <span class="text-heading fw-medium me-2">16%</span>
-                    <i class="icon-base ri ri-arrow-down-s-line icon-24px text-danger"></i>
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <td class="ps-0 pe-12 py-4"><span class="text-heading">Brazil</span></td>
-                <td class="text-end py-4"><span class="text-heading fw-medium">18</span></td>
-                <td class="pe-0 py-4">
-                  <div class="d-flex align-items-center justify-content-end">
-                    <span class="text-heading fw-medium me-2">12%</span>
-                    <i class="icon-base ri ri-arrow-up-s-line icon-24px text-success"></i>
-                  </div>
-                </td>
-              </tr>
+              @endforelse
             </tbody>
           </table>
         </div>
@@ -841,7 +662,7 @@ $configData = Helper::appClasses();
             <tr>
               <th class="text-truncate">User</th>
               <th class="text-truncate">Email</th>
-              <th class="text-truncate">Role</th>
+              <th class="text-truncate">Assigned To</th>
               <th class="text-truncate">Status</th>
             </tr>
           </thead>

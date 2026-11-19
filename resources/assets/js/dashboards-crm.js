@@ -295,8 +295,8 @@
   // Project Timeline Range Bar Chart
   // --------------------------------------------------------------------
   const projectTimelineEl = document.querySelector('#projectTimelineChart'),
-    labels = ['Development Apps', 'UI Design', 'IOS Application', 'Web App Wireframing', 'Prototyping'],
-    labelsResponsive = ['Development', 'UI Design', 'Application', 'App Wireframing', 'Prototyping'],
+    labels = ['Demat Opening', 'Mutual Funds', 'PMS Advisory', 'IPO Subscriptions', 'Insurance Plans'],
+    labelsResponsive = ['Demat', 'MF SIP', 'PMS', 'IPO', 'Insurance'],
     projectTimelineConfig = {
       chart: {
         height: 240,
@@ -308,7 +308,7 @@
         {
           data: [
             {
-              x: 'Catherine',
+              x: 'Rajesh RM',
               y: [
                 new Date(`${new Date().getFullYear()}-01-01`).getTime(),
                 new Date(`${new Date().getFullYear()}-05-02`).getTime()
@@ -316,7 +316,7 @@
               fillColor: config.colors.primary
             },
             {
-              x: 'Janelle',
+              x: 'Priya Sales',
               y: [
                 new Date(`${new Date().getFullYear()}-02-18`).getTime(),
                 new Date(`${new Date().getFullYear()}-05-30`).getTime()
@@ -324,7 +324,7 @@
               fillColor: config.colors.success
             },
             {
-              x: 'Wellington',
+              x: 'Amit Tele',
               y: [
                 new Date(`${new Date().getFullYear()}-02-07`).getTime(),
                 new Date(`${new Date().getFullYear()}-05-31`).getTime()
@@ -332,7 +332,7 @@
               fillColor: config.colors.secondary
             },
             {
-              x: 'Blake',
+              x: 'Admin Ops',
               y: [
                 new Date(`${new Date().getFullYear()}-01-14`).getTime(),
                 new Date(`${new Date().getFullYear()}-06-30`).getTime()
@@ -340,7 +340,7 @@
               fillColor: config.colors.info
             },
             {
-              x: 'Quinn',
+              x: 'Advisor Desk',
               y: [
                 new Date(`${new Date().getFullYear()}-04-01`).getTime(),
                 new Date(`${new Date().getFullYear()}-07-31`).getTime()
@@ -447,14 +447,19 @@
   // Organic Sessions Donut Chart
   // --------------------------------------------------------------------
   const organicSessionsEl = document.querySelector('#organicSessionsChart'),
+    crmAumDist = window.crmAumDistribution || {
+      labels: ['Equity Portfolio', 'Mutual Funds', 'CRM Advisory AUM', 'Cash / Margin'],
+      series: [83, 16, 1, 0],
+      total_formatted: '₹25.17Cr'
+    },
     organicSessionsConfig = {
       chart: {
         height: 322,
         type: 'donut',
         parentHeightOffset: 0
       },
-      labels: ['USA', 'India', 'Canada', 'Japan', 'France'],
-      tooltip: { enabled: false },
+      labels: crmAumDist.labels,
+      tooltip: { enabled: true },
       dataLabels: { enabled: false },
       stroke: {
         width: 3,
@@ -491,34 +496,31 @@
                 fontFamily: 'Inter',
                 color: headingColor,
                 formatter: function (val) {
-                  return parseInt(val) + 'K';
+                  return parseInt(val) + '%';
                 }
               },
               total: {
                 show: true,
-                label: '2022',
+                label: 'Total AUM',
                 fontSize: '0.9375rem',
                 fontFamily: 'Inter',
                 color: bodyColor,
                 formatter: function (w) {
-                  return '89K';
+                  return crmAumDist.total_formatted || '₹25.17Cr';
                 }
               }
             }
           }
         }
       },
-      series: [13, 18, 18, 24, 16],
-      tooltip: {
-        enabled: false
-      },
+      series: crmAumDist.series,
       legend: {
         position: 'bottom',
         fontFamily: 'Inter',
-        fontSize: '15px',
+        fontSize: '14px',
         markers: { strokeWidth: 0 },
         itemMargin: {
-          horizontal: 24,
+          horizontal: 16,
           vertical: 8
         },
         labels: {
@@ -839,6 +841,7 @@
   // External Links Stacked Bar Chart
   // --------------------------------------------------------------------
   const externalLinksChartEl = document.querySelector('#externalLinksChart'),
+    crmTrading = window.crmTradingOverview || { categories: [], active: [], inactive: [] },
     externalLinksChartConfig = {
       chart: {
         type: 'bar',
@@ -851,12 +854,12 @@
       },
       series: [
         {
-          name: 'Google Analytics',
-          data: [155, 135, 320, 100, 150, 335, 160]
+          name: 'Active Clients',
+          data: crmTrading.active
         },
         {
-          name: 'Facebook Ads',
-          data: [110, 235, 125, 230, 215, 115, 200]
+          name: 'Inactive / Dormant',
+          data: crmTrading.inactive
         }
       ],
       plotOptions: {
@@ -873,7 +876,10 @@
         enabled: false
       },
       tooltip: {
-        enabled: false
+        enabled: true,
+        shared: true,
+        intersect: false,
+        y: { formatter: val => val + ' clients' }
       },
       stroke: {
         curve: 'smooth',
@@ -896,7 +902,7 @@
         }
       },
       xaxis: {
-        categories: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+        categories: crmTrading.categories,
         labels: {
           show: false
         },
