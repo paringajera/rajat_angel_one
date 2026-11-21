@@ -125,6 +125,16 @@ $configData = Helper::appClasses();
           <i class="ri-money-rupee-circle-line me-1"></i> Revenue Drilldown ({{ count($revenues) }})
         </button>
       </li>
+      <li class="nav-item">
+        <button class="nav-link {{ $clientProfile ? 'text-success' : '' }}" id="questionnaire-tab" data-bs-toggle="tab" data-bs-target="#tab-questionnaire" type="button" role="tab">
+          <i class="ri-survey-line me-1"></i> Client Questionnaire
+          @if($clientProfile)
+            <span class="badge bg-label-success ms-1" style="font-size:0.65rem;">Filled</span>
+          @else
+            <span class="badge bg-label-warning ms-1" style="font-size:0.65rem;">Pending</span>
+          @endif
+        </button>
+      </li>
       @if($mtf)
       <li class="nav-item">
         <button class="nav-link" id="mtf-tab" data-bs-toggle="tab" data-bs-target="#tab-mtf" type="button" role="tab">
@@ -488,7 +498,7 @@ $configData = Helper::appClasses();
     </div>
   </div>
 
-  <!-- TAB 4: REVENUE DRILLDOWN -->
+  <!-- TAB: REVENUE DRILLDOWN -->
   <div class="tab-pane fade" id="tab-revenue" role="tabpanel">
     <div class="card shadow-sm">
       <div class="card-header border-bottom">
@@ -526,6 +536,283 @@ $configData = Helper::appClasses();
       </div>
     </div>
   </div>
+
+  <!-- TAB: CLIENT QUESTIONNAIRE (25 Questions) -->
+  <div class="tab-pane fade" id="tab-questionnaire" role="tabpanel">
+    <div class="card shadow-sm">
+      <div class="card-header border-bottom bg-light d-flex align-items-center justify-content-between">
+        <h5 class="card-title mb-0 d-flex align-items-center">
+          <i class="ri-survey-line me-2 text-primary"></i>
+          Client Profiling – 25 Questions
+          <span class="badge bg-label-secondary ms-2 fw-normal small">New Client Onboarding · 5–7 Minutes</span>
+        </h5>
+        @if($clientProfile)
+          <span class="badge bg-success"><i class="ri-checkbox-circle-fill me-1"></i>Profile Saved on {{ $clientProfile->updated_at->format('d M Y') }}</span>
+        @endif
+      </div>
+      <div class="card-body pt-4">
+        <form action="{{ route('angel.clients.save-profile', $client->id) }}" method="POST">
+          @csrf
+
+          {{-- SECTION 1 --}}
+          <div class="mb-5">
+            <h6 class="fw-bold text-primary mb-3 border-bottom pb-2">
+              <i class="ri-user-3-line me-1"></i> Section 1: Personal & Professional Details
+            </h6>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">1. Date of Birth</label>
+                <input type="date" name="date_of_birth" class="form-control"
+                  value="{{ old('date_of_birth', $clientProfile?->date_of_birth?->format('Y-m-d')) }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">2. Occupation</label>
+                <select name="occupation" class="form-select">
+                  <option value="">— Select —</option>
+                  @foreach(['Salaried','Business Owner','Professional','Self-employed','Retired','Student','Other'] as $opt)
+                    <option value="{{ $opt }}" {{ old('occupation', $clientProfile?->occupation) === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">3. Company / Business Name</label>
+                <input type="text" name="company_name" class="form-control" placeholder="e.g. ABC Pvt Ltd"
+                  value="{{ old('company_name', $clientProfile?->company_name) }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">4. Marital Status</label>
+                <select name="marital_status" class="form-select">
+                  <option value="">— Select —</option>
+                  @foreach(['Single','Married','Divorced','Widowed'] as $opt)
+                    <option value="{{ $opt }}" {{ old('marital_status', $clientProfile?->marital_status) === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">5. Number of Financial Dependents</label>
+                <input type="number" name="dependents" class="form-control" min="0" max="20" placeholder="e.g. 2"
+                  value="{{ old('dependents', $clientProfile?->dependents) }}">
+              </div>
+            </div>
+          </div>
+
+          {{-- SECTION 2 --}}
+          <div class="mb-5">
+            <h6 class="fw-bold text-success mb-3 border-bottom pb-2">
+              <i class="ri-money-rupee-circle-line me-1"></i> Section 2: Income & Financial Position
+            </h6>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">6. Approximate Annual Income</label>
+                <select name="annual_income" class="form-select">
+                  <option value="">— Select —</option>
+                  @foreach(['Below ₹5L','₹5–10L','₹10–15L','₹15–25L','₹25–50L','₹50L–₹1Cr','Above ₹1Cr'] as $opt)
+                    <option value="{{ $opt }}" {{ old('annual_income', $clientProfile?->annual_income) === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">7. Avg Monthly Household Expense (₹)</label>
+                <input type="number" name="monthly_expense" class="form-control text-end" min="0" step="100" placeholder="e.g. 30000"
+                  value="{{ old('monthly_expense', $clientProfile?->monthly_expense) }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">8. Ongoing Loans / EMIs?</label>
+                <select name="has_loans" class="form-select">
+                  <option value="">— Select —</option>
+                  <option value="1" {{ old('has_loans', $clientProfile?->has_loans) == true ? 'selected' : '' }}>Yes</option>
+                  <option value="0" {{ old('has_loans', $clientProfile?->has_loans) === false && $clientProfile !== null ? 'selected' : '' }}>No</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">9. Monthly Savings (₹)</label>
+                <input type="number" name="monthly_savings" class="form-control text-end" min="0" step="100" placeholder="e.g. 10000"
+                  value="{{ old('monthly_savings', $clientProfile?->monthly_savings) }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">10. Monthly Investment Amount (₹)</label>
+                <input type="number" name="monthly_investment" class="form-control text-end" min="0" step="100" placeholder="e.g. 5000"
+                  value="{{ old('monthly_investment', $clientProfile?->monthly_investment) }}">
+              </div>
+            </div>
+          </div>
+
+          {{-- SECTION 3 --}}
+          <div class="mb-5">
+            <h6 class="fw-bold text-info mb-3 border-bottom pb-2">
+              <i class="ri-funds-line me-1"></i> Section 3: Existing Investments
+            </h6>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">11. Invests in Stock Market?</label>
+                <select name="invests_in_stocks" class="form-select">
+                  <option value="">— Select —</option>
+                  <option value="1" {{ old('invests_in_stocks', $clientProfile?->invests_in_stocks) == true ? 'selected' : '' }}>Yes</option>
+                  <option value="0" {{ old('invests_in_stocks', $clientProfile?->invests_in_stocks) === false && $clientProfile !== null ? 'selected' : '' }}>No</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">12. Approx. Equity Portfolio Value (₹)</label>
+                <input type="number" name="equity_portfolio_value" class="form-control text-end" min="0" step="1000" placeholder="e.g. 500000"
+                  value="{{ old('equity_portfolio_value', $clientProfile?->equity_portfolio_value) }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">13. Invests in Mutual Funds?</label>
+                <select name="invests_in_mf" class="form-select">
+                  <option value="">— Select —</option>
+                  <option value="1" {{ old('invests_in_mf', $clientProfile?->invests_in_mf) == true ? 'selected' : '' }}>Yes</option>
+                  <option value="0" {{ old('invests_in_mf', $clientProfile?->invests_in_mf) === false && $clientProfile !== null ? 'selected' : '' }}>No</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">14. Current Monthly SIP Amount (₹)</label>
+                <input type="number" name="monthly_sip_amount" class="form-control text-end" min="0" step="100" placeholder="e.g. 5000"
+                  value="{{ old('monthly_sip_amount', $clientProfile?->monthly_sip_amount) }}">
+              </div>
+              <div class="col-md-8">
+                <label class="form-label fw-semibold">15. Where else do you invest? <small class="text-muted">(Select all that apply)</small></label>
+                @php $otherInvs = old('other_investments', $clientProfile?->other_investments ?? []); @endphp
+                <div class="d-flex flex-wrap gap-3 mt-1">
+                  @foreach(['Fixed Deposits','PPF / EPF','NPS','Gold','Real Estate','Bonds','Insurance Policies','Other'] as $inv)
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" name="other_investments[]"
+                        value="{{ $inv }}" id="inv_{{ $loop->index }}"
+                        {{ in_array($inv, (array)$otherInvs) ? 'checked' : '' }}>
+                      <label class="form-check-label" for="inv_{{ $loop->index }}">{{ $inv }}</label>
+                    </div>
+                  @endforeach
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {{-- SECTION 4 --}}
+          <div class="mb-5">
+            <h6 class="fw-bold text-warning mb-3 border-bottom pb-2">
+              <i class="ri-line-chart-line me-1"></i> Section 4: Trading & Investment Behaviour
+            </h6>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">16. Preferred Trading Style</label>
+                <select name="trading_style" class="form-select">
+                  <option value="">— Select —</option>
+                  @foreach(['Intraday','Options Trading','Swing Trading','Positional Trading','Long-term Investing','Not Active'] as $opt)
+                    <option value="{{ $opt }}" {{ old('trading_style', $clientProfile?->trading_style) === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="col-md-8">
+                <label class="form-label fw-semibold">17. Segments you trade in <small class="text-muted">(Select all that apply)</small></label>
+                @php $segs = old('trading_segments', $clientProfile?->trading_segments ?? []); @endphp
+                <div class="d-flex flex-wrap gap-3 mt-1">
+                  @foreach(['Equity Cash','Futures & Options','Commodity','Currency'] as $seg)
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" name="trading_segments[]"
+                        value="{{ $seg }}" id="seg_{{ $loop->index }}"
+                        {{ in_array($seg, (array)$segs) ? 'checked' : '' }}>
+                      <label class="form-check-label" for="seg_{{ $loop->index }}">{{ $seg }}</label>
+                    </div>
+                  @endforeach
+                </div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">18. Uses Margin Trading Facility (MTF)?</label>
+                <select name="uses_mtf" class="form-select">
+                  <option value="">— Select —</option>
+                  <option value="1" {{ old('uses_mtf', $clientProfile?->uses_mtf) == true ? 'selected' : '' }}>Yes</option>
+                  <option value="0" {{ old('uses_mtf', $clientProfile?->uses_mtf) === false && $clientProfile !== null ? 'selected' : '' }}>No</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">19. Years of Stock Market Experience</label>
+                <select name="market_experience" class="form-select">
+                  <option value="">— Select —</option>
+                  @foreach(['Beginner','1–3 Years','3–5 Years','More than 5 Years'] as $opt)
+                    <option value="{{ $opt }}" {{ old('market_experience', $clientProfile?->market_experience) === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">20. Primary Objective of Investing</label>
+                <select name="investment_objective" class="form-select">
+                  <option value="">— Select —</option>
+                  @foreach(['Wealth Creation','Regular Income','Short-term Profit','Retirement Planning','Capital Protection','Tax Saving'] as $opt)
+                    <option value="{{ $opt }}" {{ old('investment_objective', $clientProfile?->investment_objective) === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                  @endforeach
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {{-- SECTION 5 --}}
+          <div class="mb-5">
+            <h6 class="fw-bold text-danger mb-3 border-bottom pb-2">
+              <i class="ri-shield-check-line me-1"></i> Section 5: Financial Protection & Future Requirements
+            </h6>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">21. Has Life / Term Insurance?</label>
+                <select name="has_life_insurance" class="form-select">
+                  <option value="">— Select —</option>
+                  <option value="1" {{ old('has_life_insurance', $clientProfile?->has_life_insurance) == true ? 'selected' : '' }}>Yes</option>
+                  <option value="0" {{ old('has_life_insurance', $clientProfile?->has_life_insurance) === false && $clientProfile !== null ? 'selected' : '' }}>No</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">22. Has Health Insurance?</label>
+                <select name="has_health_insurance" class="form-select">
+                  <option value="">— Select —</option>
+                  <option value="1" {{ old('has_health_insurance', $clientProfile?->has_health_insurance) == true ? 'selected' : '' }}>Yes</option>
+                  <option value="0" {{ old('has_health_insurance', $clientProfile?->has_health_insurance) === false && $clientProfile !== null ? 'selected' : '' }}>No</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">23. Biggest Financial Goal</label>
+                <select name="financial_goal" class="form-select">
+                  <option value="">— Select —</option>
+                  @foreach(['Wealth Creation','Child Education','Retirement','Buying Property','Business Expansion','Financial Freedom','Other'] as $opt)
+                    <option value="{{ $opt }}" {{ old('financial_goal', $clientProfile?->financial_goal) === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">24. Interested in increasing investments through SIP or Lump Sum?</label>
+                <select name="interested_in_sip_lumpsum" class="form-select">
+                  <option value="">— Select —</option>
+                  @foreach(['Yes','No','Maybe'] as $opt)
+                    <option value="{{ $opt }}" {{ old('interested_in_sip_lumpsum', $clientProfile?->interested_in_sip_lumpsum) === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">25. Interested in a complimentary portfolio review with Matsya?</label>
+                <select name="interested_in_review" class="form-select">
+                  <option value="">— Select —</option>
+                  @foreach(['Yes','No','Later'] as $opt)
+                    <option value="{{ $opt }}" {{ old('interested_in_review', $clientProfile?->interested_in_review) === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="col-12">
+                <label class="form-label fw-semibold">Additional Notes / Advisor Remarks</label>
+                <textarea name="notes" class="form-control" rows="3" placeholder="Any extra information about this client...">{{ old('notes', $clientProfile?->notes) }}</textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+            <button type="reset" class="btn btn-label-secondary">
+              <i class="ri-refresh-line me-1"></i> Reset
+            </button>
+            <button type="submit" class="btn btn-primary px-5">
+              <i class="ri-save-line me-1"></i> Save Client Profile
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  {{-- END: Client Questionnaire Tab --}}
 
   <!-- TAB 5: ACTIVE MTF DETAILS -->
   @if($mtf)

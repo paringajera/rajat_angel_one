@@ -10,6 +10,7 @@ use App\Models\Angel\AngelDpHolding;
 use App\Models\Angel\AngelMfHolding;
 use App\Models\Angel\AngelRevenueDrilldown;
 use App\Models\Angel\AngelIpo;
+use App\Models\Angel\AngelClientProfile;
 use App\Services\AngelExcelParser;
 use App\Services\Gupshup\WhatsAppTemplateService;
 use Illuminate\Support\Facades\DB;
@@ -772,8 +773,62 @@ class AngelController extends Controller
         $dpHoldings = AngelDpHolding::where('client_code', $client->client_code)->get();
         $mfHoldings = AngelMfHolding::where('client_code', $client->client_code)->get();
         $revenues = AngelRevenueDrilldown::where('client_code', $client->client_code)->orderBy('report_date', 'desc')->get();
+        $clientProfile = AngelClientProfile::where('client_code', $client->client_code)->first();
 
-        return view('content.angel.show-client', compact('client', 'mtf', 'dpHoldings', 'mfHoldings', 'revenues'));
+        return view('content.angel.show-client', compact('client', 'mtf', 'dpHoldings', 'mfHoldings', 'revenues', 'clientProfile'));
+    }
+
+    /**
+     * Save / Update the 25-question Client Profile
+     */
+    public function saveClientProfile(Request $request, $id)
+    {
+        $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+
+        $data = $request->validate([
+            'date_of_birth'              => 'nullable|date',
+            'occupation'                 => 'nullable|string|max:100',
+            'company_name'               => 'nullable|string|max:200',
+            'marital_status'             => 'nullable|string|max:50',
+            'dependents'                 => 'nullable|integer|min:0|max:20',
+            'annual_income'              => 'nullable|string|max:50',
+            'monthly_expense'            => 'nullable|numeric|min:0',
+            'has_loans'                  => 'nullable|boolean',
+            'monthly_savings'            => 'nullable|numeric|min:0',
+            'monthly_investment'         => 'nullable|numeric|min:0',
+            'invests_in_stocks'          => 'nullable|boolean',
+            'equity_portfolio_value'     => 'nullable|numeric|min:0',
+            'invests_in_mf'              => 'nullable|boolean',
+            'monthly_sip_amount'         => 'nullable|numeric|min:0',
+            'other_investments'          => 'nullable|array',
+            'other_investments.*'        => 'nullable|string|max:100',
+            'trading_style'              => 'nullable|string|max:100',
+            'trading_segments'           => 'nullable|array',
+            'trading_segments.*'         => 'nullable|string|max:100',
+            'uses_mtf'                   => 'nullable|boolean',
+            'market_experience'          => 'nullable|string|max:50',
+            'investment_objective'       => 'nullable|string|max:100',
+            'has_life_insurance'         => 'nullable|boolean',
+            'has_health_insurance'       => 'nullable|boolean',
+            'financial_goal'             => 'nullable|string|max:100',
+            'interested_in_sip_lumpsum'  => 'nullable|string|max:20',
+            'interested_in_review'       => 'nullable|string|max:20',
+            'notes'                      => 'nullable|string|max:2000',
+        ]);
+
+        // Convert checkbox booleans
+        foreach (['has_loans','invests_in_stocks','invests_in_mf','uses_mtf','has_life_insurance','has_health_insurance'] as $boolField) {
+            $data[$boolField] = $request->has($boolField) ? (bool) $request->input($boolField) : null;
+        }
+
+        $data['client_code'] = $client->client_code;
+
+        AngelClientProfile::updateOrCreate(
+            ['client_code' => $client->client_code],
+            $data
+        );
+
+        return redirect()->back()->with('success', 'Client profile questionnaire saved successfully!');
     }
 
     /**
