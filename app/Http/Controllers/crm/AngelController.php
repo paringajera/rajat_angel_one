@@ -832,6 +832,23 @@ class AngelController extends Controller
     }
 
     /**
+     * Client Profile PDF – print-ready standalone page
+     */
+    public function clientProfilePdf($id)
+    {
+        $client        = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $clientProfile = AngelClientProfile::where('client_code', $client->client_code)->first();
+        $mtf           = AngelMtfClient::where('client_code', $client->client_code)->first();
+        $dpHoldings    = AngelDpHolding::where('client_code', $client->client_code)->get();
+        $mfHoldings    = AngelMfHolding::where('client_code', $client->client_code)->get();
+        $revenues      = AngelRevenueDrilldown::where('client_code', $client->client_code)->orderBy('report_date', 'desc')->take(10)->get();
+
+        return view('content.angel.client-profile-pdf', compact(
+            'client', 'clientProfile', 'mtf', 'dpHoldings', 'mfHoldings', 'revenues'
+        ));
+    }
+
+    /**
      * Display Angel One IPOs list page & auto-sync if empty or requested
      */
     public function ipo(Request $request)

@@ -75,6 +75,9 @@ $configData = Helper::appClasses();
               </ul>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
+              <a href="{{ route('angel.clients.profile-pdf', ['id' => $client->id, 'print' => 1]) }}" target="_blank" class="btn btn-primary">
+                <i class="ri-file-pdf-line me-1"></i> Download PDF
+              </a>
               @if($client->mobile)
               <button type="button" class="btn btn-success" id="btnSendWelcomeWa" onclick="sendWelcomeWhatsApp('{{ $client->id }}')">
                 <i class="ri-whatsapp-line me-1" id="iconSendWelcomeWa"></i>
@@ -540,15 +543,22 @@ $configData = Helper::appClasses();
   <!-- TAB: CLIENT QUESTIONNAIRE (25 Questions) -->
   <div class="tab-pane fade" id="tab-questionnaire" role="tabpanel">
     <div class="card shadow-sm">
-      <div class="card-header border-bottom bg-light d-flex align-items-center justify-content-between">
+      <div class="card-header border-bottom bg-light d-flex align-items-center justify-content-between flex-wrap gap-2">
         <h5 class="card-title mb-0 d-flex align-items-center">
           <i class="ri-survey-line me-2 text-primary"></i>
           Client Profiling – 25 Questions
           <span class="badge bg-label-secondary ms-2 fw-normal small">New Client Onboarding · 5–7 Minutes</span>
         </h5>
-        @if($clientProfile)
-          <span class="badge bg-success"><i class="ri-checkbox-circle-fill me-1"></i>Profile Saved on {{ $clientProfile->updated_at->format('d M Y') }}</span>
-        @endif
+        <div class="d-flex align-items-center gap-2">
+          @if($clientProfile)
+            <span class="badge bg-success"><i class="ri-checkbox-circle-fill me-1"></i>Profile Saved on {{ $clientProfile->updated_at->format('d M Y') }}</span>
+          @else
+            <span class="badge bg-label-warning"><i class="ri-time-line me-1"></i>Form Not Filled</span>
+          @endif
+          <a href="{{ route('angel.clients.profile-pdf', ['id' => $client->id, 'print' => 1]) }}" target="_blank" class="btn btn-sm btn-primary">
+            <i class="ri-file-pdf-line me-1"></i> Download Profile PDF
+          </a>
+        </div>
       </div>
       <div class="card-body pt-4">
         <form action="{{ route('angel.clients.save-profile', $client->id) }}" method="POST">
@@ -800,13 +810,20 @@ $configData = Helper::appClasses();
             </div>
           </div>
 
-          <div class="d-flex justify-content-end gap-2 pt-3 border-top">
-            <button type="reset" class="btn btn-label-secondary">
-              <i class="ri-refresh-line me-1"></i> Reset
-            </button>
-            <button type="submit" class="btn btn-primary px-5">
-              <i class="ri-save-line me-1"></i> Save Client Profile
-            </button>
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top">
+            <div>
+              <a href="{{ route('angel.clients.profile-pdf', ['id' => $client->id, 'print' => 1]) }}" target="_blank" class="btn btn-label-primary">
+                <i class="ri-printer-line me-1"></i> Print / Download PDF
+              </a>
+            </div>
+            <div class="d-flex gap-2">
+              <button type="reset" class="btn btn-label-secondary">
+                <i class="ri-refresh-line me-1"></i> Reset
+              </button>
+              <button type="submit" class="btn btn-primary px-5">
+                <i class="ri-save-line me-1"></i> Save Client Profile
+              </button>
+            </div>
           </div>
         </form>
       </div>
