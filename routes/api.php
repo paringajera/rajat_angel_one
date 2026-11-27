@@ -2,6 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\StaticUserController;
 use App\Http\Controllers\crm\CrmWhatsAppController;
 
 /*
@@ -24,3 +25,6 @@ Route::match(['get', 'post'], '/webhook/whatsapp', [CrmWhatsAppController::class
 // Gupshup Template Send API Endpoint
 Route::post('/v1/whatsapp/send/template', [CrmWhatsAppController::class, 'sendTemplateMessage']);
 Route::post('/v1/whatsapp/send', [CrmWhatsAppController::class, 'sendMessage']);
+
+// Static user details API (no token required)
+Route::match(['get', 'post'], '/user-details', [StaticUserController::class, 'getDetails']);
