@@ -27,7 +27,7 @@ class StaticUserController extends Controller
 
         return response()->json([
             'name' => 'Parin Gajera',
-            'number' => '1800221945',
+            'number' => '8511355303',
         ], 200);
     }
 }
