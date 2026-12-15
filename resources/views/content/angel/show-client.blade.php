@@ -96,10 +96,31 @@ $configData = Helper::appClasses();
 </div>
 
 <!-- Success / Error Feedback Alert -->
+@php
+  $isFollowupTab = session('active_tab') === 'followup-note'
+    || request()->get('tab') === 'followup-note'
+    || $errors->hasAny(['entry_type', 'title', 'note', 'followup_date', 'followup_time', 'next_followup_date', 'status']);
+@endphp
+
 @if(session('success'))
 <div class="alert alert-success alert-dismissible fade show d-flex align-items-center mb-4" role="alert">
   <i class="ri-checkbox-circle-fill me-2 fs-4"></i>
   <div>{{ session('success') }}</div>
+  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+@endif
+
+@if($errors->any())
+<div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
+  <div class="d-flex align-items-center mb-1">
+    <i class="ri-error-warning-fill me-2 fs-4"></i>
+    <strong>Please fix the following errors:</strong>
+  </div>
+  <ul class="mb-0 ps-4">
+    @foreach($errors->all() as $error)
+      <li>{{ $error }}</li>
+    @endforeach
+  </ul>
   <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
 </div>
 @endif
@@ -109,7 +130,7 @@ $configData = Helper::appClasses();
   <div class="col-12">
     <ul class="nav nav-pills flex-column flex-sm-row row-gap-2" id="clientTabs" role="tablist">
       <li class="nav-item">
-        <button class="nav-link active" id="profile-tab" data-bs-toggle="tab" data-bs-target="#tab-profile" type="button" role="tab">
+        <button class="nav-link {{ !$isFollowupTab ? 'active' : '' }}" id="profile-tab" data-bs-toggle="tab" data-bs-target="#tab-profile" type="button" role="tab">
           <i class="ri-user-3-line me-1"></i> Profile & Edit Form
         </button>
       </li>
@@ -138,6 +159,11 @@ $configData = Helper::appClasses();
           @endif
         </button>
       </li>
+      <li class="nav-item">
+        <button class="nav-link {{ $isFollowupTab ? 'active' : '' }}" id="followup-note-tab" data-bs-toggle="tab" data-bs-target="#tab-followup-note" type="button" role="tab">
+          <i class="ri-sticky-note-line me-1"></i> Followup / Note ({{ count($followups) }})
+        </button>
+      </li>
       @if($mtf)
       <li class="nav-item">
         <button class="nav-link" id="mtf-tab" data-bs-toggle="tab" data-bs-target="#tab-mtf" type="button" role="tab">
@@ -152,7 +178,7 @@ $configData = Helper::appClasses();
 <!-- Tab Contents -->
 <div class="tab-content p-0">
   <!-- TAB 1: PROFILE & EDIT FORM -->
-  <div class="tab-pane fade show active" id="tab-profile" role="tabpanel">
+  <div class="tab-pane fade {{ !$isFollowupTab ? 'show active' : '' }}" id="tab-profile" role="tabpanel">
     <div class="row g-4">
       <!-- Left Sidebar Information Card -->
       <div class="col-xl-4 col-lg-5">
@@ -831,6 +857,182 @@ $configData = Helper::appClasses();
   </div>
   {{-- END: Client Questionnaire Tab --}}
 
+  {{-- TAB: FOLLOWUP / NOTE --}}
+  <div class="tab-pane fade {{ $isFollowupTab ? 'show active' : '' }}" id="tab-followup-note" role="tabpanel">
+    <!-- Top: Add Meeting / Followup / Note Form -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header border-bottom d-flex justify-content-between align-items-center">
+        <div>
+          <h5 class="card-title mb-0"><i class="ri-add-circle-line me-2 text-primary"></i>Add Followup / Meeting / Note</h5>
+          <small class="text-muted">Record customer meetings, calls, follow-ups, or general notes for {{ $client->client_name ?? $client->client_code }}</small>
+        </div>
+      </div>
+      <div class="card-body pt-4">
+        <form id="followupNoteForm" action="{{ route('angel.clients.followups.store', $client->id) }}" method="POST">
+          @csrf
+          <div class="row g-3">
+            <div class="col-md-4" id="followupTypeCol">
+              <label class="form-label fw-semibold">Type <span class="text-danger">*</span></label>
+              <select name="entry_type" id="followupEntryType" class="form-select" required>
+                <option value="" {{ !old('entry_type') ? 'selected' : '' }}>-- Select Type --</option>
+                <option value="Note" {{ old('entry_type') === 'Note' ? 'selected' : '' }}>Note</option>
+                <option value="Meeting" {{ old('entry_type') === 'Meeting' ? 'selected' : '' }}>Meeting</option>
+                <option value="Call" {{ old('entry_type') === 'Call' ? 'selected' : '' }}>Call</option>
+                <option value="Follow-up" {{ old('entry_type') === 'Follow-up' ? 'selected' : '' }}>Follow-up</option>
+              </select>
+            </div>
+
+            <div class="col-md-8" id="followupTitleCol">
+              <label class="form-label fw-semibold">Subject / Title <span class="text-muted fw-normal">(Optional)</span></label>
+              <input type="text" name="title" id="followupTitleInput" class="form-control" value="{{ old('title') }}" placeholder="e.g. Quick remark or topic">
+            </div>
+
+            <div class="col-md-4 d-none" id="followupStatusGroup">
+              <label class="form-label fw-semibold">Status</label>
+              <select name="status" id="followupStatusInput" class="form-select" disabled>
+                <option value="Scheduled" {{ old('status', 'Scheduled') === 'Scheduled' ? 'selected' : '' }}>Scheduled</option>
+                <option value="Completed" {{ old('status') === 'Completed' ? 'selected' : '' }}>Completed</option>
+                <option value="Pending" {{ old('status') === 'Pending' ? 'selected' : '' }}>Pending</option>
+              </select>
+            </div>
+
+            <div class="col-12 d-none" id="followupScheduleRow">
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold" id="followupDateLabel">Meeting / Follow-up Date</label>
+                  <input type="date" name="followup_date" id="followupDateInput" class="form-control" value="{{ old('followup_date', date('Y-m-d')) }}" disabled>
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">Time</label>
+                  <input type="time" name="followup_time" id="followupTimeInput" class="form-control" value="{{ old('followup_time') }}" disabled>
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">Next Follow-up Date <span class="text-muted fw-normal">(Optional)</span></label>
+                  <input type="date" name="next_followup_date" id="followupNextDateInput" class="form-control" value="{{ old('next_followup_date') }}" disabled>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label fw-semibold" id="followupNoteLabel">Note / Details <span class="text-danger">*</span></label>
+              <textarea name="note" id="followupNoteInput" class="form-control" rows="3" required placeholder="Select a type above and write details...">{{ old('note') }}</textarea>
+            </div>
+
+            <div class="col-12 d-flex justify-content-end gap-2">
+              <button type="reset" class="btn btn-label-secondary">
+                <i class="ri-refresh-line me-1"></i> Clear
+              </button>
+              <button type="submit" class="btn btn-primary px-4">
+                <i class="ri-save-line me-1"></i> Save Followup / Note
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Bottom: Descending Order History -->
+    <div class="card shadow-sm">
+      <div class="card-header border-bottom d-flex justify-content-between align-items-center">
+        <h5 class="card-title mb-0"><i class="ri-history-line me-2 text-primary"></i>Notes & Meeting History ({{ count($followups) }})</h5>
+        <span class="badge bg-label-secondary">Latest First (DESC)</span>
+      </div>
+      <div class="card-body pt-4">
+        @forelse($followups as $item)
+          @php
+            $typeBadge = match($item->entry_type) {
+              'Meeting' => 'bg-label-primary',
+              'Call' => 'bg-label-success',
+              'Follow-up' => 'bg-label-warning',
+              default => 'bg-label-info',
+            };
+            $typeIcon = match($item->entry_type) {
+              'Meeting' => 'ri-team-line',
+              'Call' => 'ri-phone-line',
+              'Follow-up' => 'ri-calendar-check-line',
+              default => 'ri-sticky-note-line',
+            };
+            $statusBadge = match($item->status) {
+              'Completed' => 'bg-label-success',
+              'Scheduled' => 'bg-label-primary',
+              default => 'bg-label-warning',
+            };
+          @endphp
+          <div class="border rounded p-3 mb-3 bg-light-subtle">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+              <div class="d-flex align-items-center flex-wrap gap-2">
+                <span class="badge {{ $typeBadge }}">
+                  <i class="{{ $typeIcon }} me-1"></i>{{ $item->entry_type }}
+                </span>
+                @if($item->entry_type !== 'Note')
+                  <span class="badge {{ $statusBadge }}">{{ $item->status }}</span>
+                @endif
+                @if($item->title)
+                  <h6 class="mb-0 fw-bold">{{ $item->title }}</h6>
+                @endif
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <small class="text-muted">
+                  <i class="ri-user-line me-1"></i><strong>{{ $item->creator->name ?? 'System' }}</strong>
+                  &bull;
+                  <i class="ri-time-line me-1"></i>{{ $item->created_at->format('d M Y, h:i A') }}
+                  <span class="text-body-tertiary">({{ $item->created_at->diffForHumans() }})</span>
+                </small>
+                @if($item->entry_type !== 'Note' && $item->status !== 'Completed')
+                <form action="{{ route('angel.clients.followups.status', ['id' => $client->id, 'followupId' => $item->id]) }}" method="POST" class="d-inline">
+                  @csrf
+                  @method('PATCH')
+                  <input type="hidden" name="status" value="Completed">
+                  <button type="submit" class="btn btn-xs btn-outline-success" title="Mark Completed">
+                    <i class="ri-check-line"></i>
+                  </button>
+                </form>
+                @endif
+                <form action="{{ route('angel.clients.followups.destroy', ['id' => $client->id, 'followupId' => $item->id]) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this {{ strtolower($item->entry_type) }}?');">
+                  @csrf
+                  @method('DELETE')
+                  <button type="submit" class="btn btn-xs btn-outline-danger" title="Delete">
+                    <i class="ri-delete-bin-line"></i>
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <p class="mb-2 text-body" style="white-space: pre-line;">{{ $item->note }}</p>
+
+            @if($item->followup_date || $item->followup_time || $item->next_followup_date)
+            <div class="d-flex flex-wrap gap-3 small text-muted pt-2 border-top">
+              @if($item->followup_date)
+              <span>
+                <i class="ri-calendar-event-line me-1 text-primary"></i>
+                <strong>Date:</strong> {{ $item->followup_date->format('d M Y') }}
+                @if($item->followup_time)
+                  at {{ date('h:i A', strtotime($item->followup_time)) }}
+                @endif
+              </span>
+              @endif
+              @if($item->next_followup_date)
+              <span>
+                <i class="ri-calendar-todo-line me-1 text-warning"></i>
+                <strong>Next Follow-up:</strong> {{ $item->next_followup_date->format('d M Y') }}
+              </span>
+              @endif
+            </div>
+            @endif
+          </div>
+        @empty
+          <div class="text-center py-5 text-muted">
+            <i class="ri-sticky-note-line fs-1 d-block mb-2 opacity-50"></i>
+            No followups, meetings, or notes recorded yet for this client. Use the form above to add the first entry.
+          </div>
+        @endforelse
+      </div>
+    </div>
+  </div>
+  {{-- END: Followup / Note Tab --}}
+
   <!-- TAB 5: ACTIVE MTF DETAILS -->
   @if($mtf)
   <div class="tab-pane fade" id="tab-mtf" role="tabpanel">
@@ -906,5 +1108,120 @@ function sendWelcomeWhatsApp(clientId) {
     alert('Connection error: ' + err.message);
   });
 }
+
+(function () {
+  const form = document.getElementById('followupNoteForm');
+  const typeSelect = document.getElementById('followupEntryType');
+  const typeCol = document.getElementById('followupTypeCol');
+  const titleCol = document.getElementById('followupTitleCol');
+  const titleInput = document.getElementById('followupTitleInput');
+  const statusGroup = document.getElementById('followupStatusGroup');
+  const statusInput = document.getElementById('followupStatusInput');
+  const scheduleRow = document.getElementById('followupScheduleRow');
+  const dateLabel = document.getElementById('followupDateLabel');
+  const dateInput = document.getElementById('followupDateInput');
+  const timeInput = document.getElementById('followupTimeInput');
+  const nextDateInput = document.getElementById('followupNextDateInput');
+  const noteLabel = document.getElementById('followupNoteLabel');
+  const noteInput = document.getElementById('followupNoteInput');
+
+  if (!typeSelect) return;
+
+  const today = "{{ date('Y-m-d') }}";
+  const metaByType = {
+    '': {
+      showSchedule: false,
+      titlePlaceholder: 'e.g. Quick remark or topic',
+      noteLabel: 'Note / Details <span class="text-danger">*</span>',
+      notePlaceholder: 'Select a type above and write details...'
+    },
+    'Note': {
+      showSchedule: false,
+      titlePlaceholder: 'e.g. Client preference or quick remark',
+      noteLabel: 'Note <span class="text-danger">*</span>',
+      notePlaceholder: 'Write customer note...'
+    },
+    'Meeting': {
+      showSchedule: true,
+      defaultStatus: 'Scheduled',
+      dateLabel: 'Meeting Date',
+      titlePlaceholder: 'e.g. Portfolio review meeting',
+      noteLabel: 'Meeting Summary / Agenda <span class="text-danger">*</span>',
+      notePlaceholder: 'Write meeting agenda, discussion points, or outcome...'
+    },
+    'Call': {
+      showSchedule: true,
+      defaultStatus: 'Completed',
+      dateLabel: 'Call Date',
+      titlePlaceholder: 'e.g. SIP renewal / trade discussion call',
+      noteLabel: 'Call Summary <span class="text-danger">*</span>',
+      notePlaceholder: 'Write call discussion details...'
+    },
+    'Follow-up': {
+      showSchedule: true,
+      defaultStatus: 'Scheduled',
+      dateLabel: 'Follow-up Date',
+      titlePlaceholder: 'e.g. Follow-up on KYC / investment',
+      noteLabel: 'Follow-up Details <span class="text-danger">*</span>',
+      notePlaceholder: 'Write follow-up details...'
+    }
+  };
+
+  let previousType = typeSelect.value;
+
+  function applyFollowupTypeUI(isUserChange) {
+    const val = typeSelect.value || '';
+    const cfg = metaByType[val] || metaByType[''];
+
+    if (cfg.showSchedule) {
+      typeCol.className = 'col-md-3';
+      titleCol.className = 'col-md-5';
+      statusGroup.classList.remove('d-none');
+      scheduleRow.classList.remove('d-none');
+
+      statusInput.disabled = false;
+      dateInput.disabled = false;
+      timeInput.disabled = false;
+      nextDateInput.disabled = false;
+
+      if (isUserChange) {
+        if (cfg.defaultStatus) statusInput.value = cfg.defaultStatus;
+        if (!dateInput.value) dateInput.value = today;
+      }
+      if (dateLabel && cfg.dateLabel) dateLabel.textContent = cfg.dateLabel;
+    } else {
+      typeCol.className = 'col-md-4';
+      titleCol.className = 'col-md-8';
+      statusGroup.classList.add('d-none');
+      scheduleRow.classList.add('d-none');
+
+      statusInput.disabled = true;
+      dateInput.disabled = true;
+      timeInput.disabled = true;
+      nextDateInput.disabled = true;
+    }
+
+    if (titleInput) titleInput.placeholder = cfg.titlePlaceholder;
+    if (noteLabel) noteLabel.innerHTML = cfg.noteLabel;
+    if (noteInput) noteInput.placeholder = cfg.notePlaceholder;
+
+    previousType = val;
+  }
+
+  typeSelect.addEventListener('change', function () {
+    applyFollowupTypeUI(true);
+  });
+
+  if (form) {
+    form.addEventListener('reset', function () {
+      setTimeout(function () {
+        typeSelect.value = '';
+        applyFollowupTypeUI(false);
+      }, 0);
+    });
+  }
+
+  applyFollowupTypeUI(false);
+})();
 </script>
 @endsection

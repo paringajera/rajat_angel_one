@@ -358,6 +358,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/clients/{id}/update', [\App\Http\Controllers\crm\AngelController::class, 'updateClient'])->name('clients.update');
         Route::post('/clients/{id}/send-welcome-whatsapp', [\App\Http\Controllers\crm\AngelController::class, 'sendWelcomeWhatsApp'])->name('clients.send-welcome-whatsapp');
         Route::post('/clients/{id}/save-profile', [\App\Http\Controllers\crm\AngelController::class, 'saveClientProfile'])->name('clients.save-profile');
+        Route::post('/clients/{id}/followups', [\App\Http\Controllers\crm\AngelController::class, 'storeClientFollowup'])->name('clients.followups.store');
+        Route::patch('/clients/{id}/followups/{followupId}/status', [\App\Http\Controllers\crm\AngelController::class, 'updateClientFollowupStatus'])->name('clients.followups.status');
+        Route::delete('/clients/{id}/followups/{followupId}', [\App\Http\Controllers\crm\AngelController::class, 'deleteClientFollowup'])->name('clients.followups.destroy');
         Route::get('/clients/{id}/profile-pdf', [\App\Http\Controllers\crm\AngelController::class, 'clientProfilePdf'])->name('clients.profile-pdf');
         Route::get('/holdings', [\App\Http\Controllers\crm\AngelController::class, 'holdings'])->name('holdings');
         Route::get('/revenue', [\App\Http\Controllers\crm\AngelController::class, 'revenue'])->name('revenue');

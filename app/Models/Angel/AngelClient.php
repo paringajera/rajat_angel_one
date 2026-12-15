@@ -67,4 +67,11 @@ class AngelClient extends Model
     {
         return $this->hasMany(AngelRevenueDrilldown::class, 'client_code', 'client_code');
     }
+
+    public function followups()
+    {
+        return $this->hasMany(AngelClientFollowup::class, 'client_code', 'client_code')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+    }
 }

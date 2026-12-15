@@ -11,8 +11,10 @@ use App\Models\Angel\AngelMfHolding;
 use App\Models\Angel\AngelRevenueDrilldown;
 use App\Models\Angel\AngelIpo;
 use App\Models\Angel\AngelClientProfile;
+use App\Models\Angel\AngelClientFollowup;
 use App\Services\AngelExcelParser;
 use App\Services\Gupshup\WhatsAppTemplateService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -774,8 +776,82 @@ class AngelController extends Controller
         $mfHoldings = AngelMfHolding::where('client_code', $client->client_code)->get();
         $revenues = AngelRevenueDrilldown::where('client_code', $client->client_code)->orderBy('report_date', 'desc')->get();
         $clientProfile = AngelClientProfile::where('client_code', $client->client_code)->first();
+        $followups = AngelClientFollowup::with('creator')
+            ->where('client_code', $client->client_code)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
 
-        return view('content.angel.show-client', compact('client', 'mtf', 'dpHoldings', 'mfHoldings', 'revenues', 'clientProfile'));
+        return view('content.angel.show-client', compact('client', 'mtf', 'dpHoldings', 'mfHoldings', 'revenues', 'clientProfile', 'followups'));
+    }
+
+    /**
+     * Store a new Followup / Meeting / Note for an Angel client
+     */
+    public function storeClientFollowup(Request $request, $id)
+    {
+        $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+
+        $validated = $request->validate([
+            'entry_type'         => 'required|in:Note,Meeting,Call,Follow-up',
+            'title'              => 'nullable|string|max:255',
+            'note'               => 'required|string|max:5000',
+            'followup_date'      => 'nullable|date',
+            'followup_time'      => 'nullable|string|max:20',
+            'next_followup_date' => 'nullable|date',
+            'status'             => 'nullable|in:Completed,Scheduled,Pending',
+        ]);
+
+        $isNote = $validated['entry_type'] === 'Note';
+
+        AngelClientFollowup::create([
+            'client_code'        => $client->client_code,
+            'entry_type'         => $validated['entry_type'],
+            'title'              => $validated['title'] ?? null,
+            'note'               => $validated['note'],
+            'followup_date'      => $isNote ? null : ($validated['followup_date'] ?? null),
+            'followup_time'      => $isNote ? null : ($validated['followup_time'] ?? null),
+            'next_followup_date' => $isNote ? null : ($validated['next_followup_date'] ?? null),
+            'status'             => $isNote ? 'Completed' : ($validated['status'] ?? ($validated['entry_type'] === 'Meeting' ? 'Scheduled' : 'Completed')),
+            'created_by'         => Auth::id(),
+        ]);
+
+        return redirect()->back()
+            ->with('success', $validated['entry_type'] . ' added successfully!')
+            ->with('active_tab', 'followup-note');
+    }
+
+    /**
+     * Update status of a client Followup / Note
+     */
+    public function updateClientFollowupStatus(Request $request, $id, $followupId)
+    {
+        $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $followup = AngelClientFollowup::where('client_code', $client->client_code)->findOrFail($followupId);
+
+        $validated = $request->validate([
+            'status' => 'required|in:Completed,Scheduled,Pending',
+        ]);
+
+        $followup->update(['status' => $validated['status']]);
+
+        return redirect()->back()
+            ->with('success', 'Followup status updated!')
+            ->with('active_tab', 'followup-note');
+    }
+
+    /**
+     * Delete a client Followup / Note
+     */
+    public function deleteClientFollowup($id, $followupId)
+    {
+        $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $followup = AngelClientFollowup::where('client_code', $client->client_code)->findOrFail($followupId);
+        $followup->delete();
+
+        return redirect()->back()
+            ->with('success', 'Followup / Note deleted!')
+            ->with('active_tab', 'followup-note');
     }
 
     /**
