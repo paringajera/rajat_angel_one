@@ -297,7 +297,7 @@ class CrmWhatsAppController extends Controller
         // 3. Batch resolve metadata for slice
         $conversations = $this->formatConversationsBatch($slice);
 
-        return response()->json([
+        return response()->json($this->sanitizeUtf8([
             'status' => 'success',
             'query' => $q,
             'page' => $page,
@@ -306,7 +306,7 @@ class CrmWhatsAppController extends Controller
             'has_more' => $hasMore,
             'unread_total' => $unreadTotal,
             'conversations' => $conversations
-        ]);
+        ]), 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     /**
@@ -751,6 +751,53 @@ class CrmWhatsAppController extends Controller
     }
 
     /**
+     * Ensure strings/arrays/objects contain only valid UTF-8 before JSON encoding.
+     */
+    private function sanitizeUtf8($value)
+    {
+        if (is_string($value)) {
+            if ($value === '') {
+                return '';
+            }
+            return mb_convert_encoding($value, 'UTF-8', 'UTF-8');
+        }
+        if (is_array($value)) {
+            foreach ($value as $key => $item) {
+                $value[$key] = $this->sanitizeUtf8($item);
+            }
+            return $value;
+        }
+        if ($value instanceof \stdClass) {
+            foreach ($value as $key => $item) {
+                $value->$key = $this->sanitizeUtf8($item);
+            }
+            return $value;
+        }
+        return $value;
+    }
+
+    /**
+     * Extract UTF-8 safe initials without splitting multi-byte characters or emojis.
+     */
+    private function extractInitials(?string $name, string $fallback = 'WA'): string
+    {
+        $clean = trim((string) $this->sanitizeUtf8((string) $name));
+        if ($clean === '') {
+            return $fallback;
+        }
+
+        $parts = preg_split('/\s+/u', $clean, -1, PREG_SPLIT_NO_EMPTY);
+        if ($parts && count($parts) >= 2) {
+            $initials = mb_substr($parts[0], 0, 1, 'UTF-8') . mb_substr($parts[1], 0, 1, 'UTF-8');
+        } else {
+            $initials = mb_substr($clean, 0, 2, 'UTF-8');
+        }
+
+        $initials = mb_strtoupper($initials, 'UTF-8');
+        return $initials !== '' ? $initials : $fallback;
+    }
+
+    /**
      * Batch resolve and format conversation items for a slice of numbers
      */
     private function formatConversationsBatch($slice)
@@ -857,7 +904,7 @@ class CrmWhatsAppController extends Controller
 
                 if (empty($lastSnippet)) {
                     if (!empty($snippetText)) {
-                        $lastSnippet = Str::limit($snippetText, 45);
+                        $lastSnippet = Str::limit($this->sanitizeUtf8($snippetText), 45);
                         $lastTime = $log->created_at ? $log->created_at->timezone('Asia/Kolkata')->format('h:i A') : '';
                     } elseif (!empty($mediaInfo['url'])) {
                         $typeLabel = ucfirst($mediaInfo['type'] ?: 'Media');
@@ -868,55 +915,43 @@ class CrmWhatsAppController extends Controller
             }
 
             if ($client) {
-                $name = $client->name ?? 'Client';
+                $name = $this->sanitizeUtf8($client->name ?? 'Client');
                 $type = 'Client';
                 $typeFilter = 'client';
                 $badgeClass = 'bg-label-primary';
                 $code = $client->client_code ?? ('ANG-' . $client->id);
-                $initials = strtoupper(substr($name, 0, 2));
+                $initials = $this->extractInitials($name, 'CL');
                 $isCustomName = true;
                 $aum = '₹' . number_format($client->total_aum ?? 0);
                 $kyc = $client->kyc_status ?? 'Verified';
             } elseif ($angelClient) {
-                $name = $angelClient->client_name ?: ($angelClient->name ?? 'Angel Client');
+                $name = $this->sanitizeUtf8($angelClient->client_name ?: ($angelClient->name ?? 'Angel Client'));
                 $type = 'Angel One';
                 $typeFilter = 'client';
                 $badgeClass = 'bg-label-primary';
                 $code = $angelClient->client_code ?? ('A' . $angelClient->id);
-                $initials = 'CL';
-                $nameParts = array_values(array_filter(explode(' ', trim($name))));
-                if (count($nameParts) >= 2) {
-                    $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
-                } else {
-                    $initials = strtoupper(substr($name, 0, 2));
-                }
+                $initials = $this->extractInitials($name, 'CL');
                 $isCustomName = true;
                 $totalAum = ($angelClient->equity_aum ?? 0) + ($angelClient->mf_aum ?? 0);
                 $aum = '₹' . number_format($totalAum);
                 $kyc = 'Verified';
             } elseif ($lead) {
-                $name = $lead->name ?? 'Lead';
+                $name = $this->sanitizeUtf8($lead->name ?? 'Lead');
                 $type = 'Lead';
                 $typeFilter = 'lead';
                 $badgeClass = 'bg-label-warning';
                 $code = $lead->lead_number ?? ('LEAD-' . $lead->id);
-                $initials = strtoupper(substr($name, 0, 2));
+                $initials = $this->extractInitials($name, 'LD');
                 $isCustomName = true;
                 $aum = 'N/A';
                 $kyc = 'Pending';
             } elseif (!empty($webhookSenderName)) {
-                $name = $webhookSenderName;
+                $name = $this->sanitizeUtf8($webhookSenderName);
                 $type = 'WhatsApp';
                 $typeFilter = 'lead';
                 $badgeClass = 'bg-label-success';
                 $code = 'WA-' . substr($rawPhone, -4);
-
-                $nameParts = array_values(array_filter(explode(' ', trim($webhookSenderName))));
-                if (count($nameParts) >= 2) {
-                    $initials = strtoupper(substr($nameParts[0], 0, 1) . substr($nameParts[1], 0, 1));
-                } else {
-                    $initials = strtoupper(substr($webhookSenderName, 0, 2));
-                }
+                $initials = $this->extractInitials($name, 'WA');
                 $isCustomName = true;
                 $aum = 'N/A';
                 $kyc = 'Pending';
@@ -1109,12 +1144,12 @@ class CrmWhatsAppController extends Controller
             }
         }
 
-        return response()->json([
+        return response()->json($this->sanitizeUtf8([
             'status' => 'success',
             'mobile' => $rawPhone,
             'sender_name' => $webhookSenderName,
             'messages' => array_values($messages)
-        ]);
+        ]), 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     /**
