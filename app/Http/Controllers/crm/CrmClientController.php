@@ -17,12 +17,18 @@ use App\Models\Crm\CrmServiceRequest;
 use App\Models\Crm\CrmActivity;
 use App\Models\Crm\CrmNote;
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 
 class CrmClientController extends Controller
 {
     public function index(Request $request)
     {
         $query = CrmClient::with(['partner', 'rm', 'applications', 'portfolios']);
+
+        $user = Auth::user();
+        if ($user && !$user->isAdmin()) {
+            $query->where('rm_id', $user->id);
+        }
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
@@ -117,6 +123,11 @@ class CrmClientController extends Controller
             'kyc.verifier', 'serviceRequests.assignedUser', 'activities.assignedUser',
             'notesList.creator', 'tasks.assignedUser'
         ])->findOrFail($id);
+
+        $user = Auth::user();
+        if ($user && !$user->isAdmin() && (int) $client->rm_id !== (int) $user->id) {
+            abort(403, 'You do not have access to this client.');
+        }
 
         $products = CrmProduct::where('status', 'Active')->get();
         $partners = CrmPartner::where('status', 'Active')->get();

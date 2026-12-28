@@ -13,6 +13,7 @@ $configData = Helper::appClasses();
         <h4 class="mb-1"><i class="ri-user-star-line me-2 text-primary"></i>Angel One Clients & MTF Directory</h4>
         <p class="text-muted mb-0">Browse master client profiles and active Margin Trading Facility (MTF) accounts.</p>
       </div>
+      @if(auth()->user()?->isAdmin())
       <div class="d-flex gap-2">
         <button type="button" class="btn btn-success shadow-sm" data-bs-toggle="modal" data-bs-target="#googleSheetModal">
           <i class="ri-google-fill me-1"></i> Fetch Google Sheet
@@ -21,6 +22,7 @@ $configData = Helper::appClasses();
           <i class="ri-upload-cloud-2-line me-1"></i> Import Clients Excel
         </a>
       </div>
+      @endif
     </div>
 
     <div class="card">

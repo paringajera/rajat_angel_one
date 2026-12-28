@@ -74,4 +74,16 @@ class AngelClient extends Model
             ->orderByDesc('created_at')
             ->orderByDesc('id');
     }
+
+    public function assignedUsers()
+    {
+        return $this->belongsToMany(
+            \App\Models\User::class,
+            'angel_client_user',
+            'client_code',
+            'user_id',
+            'client_code',
+            'id'
+        )->withPivot('assigned_by')->withTimestamps();
+    }
 }

@@ -30,28 +30,65 @@ class AngelController extends Controller
     }
 
     /**
+     * Return assigned Angel client codes for non-admin users, or null for admins (unrestricted).
+     */
+    protected function scopedClientCodes(): ?array
+    {
+        $user = Auth::user();
+        if (!$user || $user->isAdmin()) {
+            return null;
+        }
+
+        return $user->assignedAngelClientCodes();
+    }
+
+    /**
+     * Scope an Eloquent query to the logged-in user's assigned Angel client codes when non-admin.
+     */
+    protected function applyClientScope($query, string $column = 'client_code')
+    {
+        $codes = $this->scopedClientCodes();
+        if ($codes !== null) {
+            $query->whereIn($column, !empty($codes) ? $codes : ['__NONE__']);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Abort with 403 if a non-admin user tries to access an unassigned Angel client.
+     */
+    protected function authorizeClientCode(string $clientCode): void
+    {
+        $codes = $this->scopedClientCodes();
+        if ($codes !== null && !in_array($clientCode, $codes, true)) {
+            abort(403, 'You do not have access to this client.');
+        }
+    }
+
+    /**
      * Dashboard / Overview
      */
     public function dashboard()
     {
-        $totalClients = AngelClient::count();
-        $activeMtfBookSize = AngelMtfClient::sum('mtf_book_size');
-        $equityAum = AngelClient::sum('equity_aum');
-        $mfAum = AngelClient::sum('mf_aum');
+        $totalClients = $this->applyClientScope(AngelClient::query())->count();
+        $activeMtfBookSize = $this->applyClientScope(AngelMtfClient::query())->sum('mtf_book_size');
+        $equityAum = $this->applyClientScope(AngelClient::query())->sum('equity_aum');
+        $mfAum = $this->applyClientScope(AngelClient::query())->sum('mf_aum');
         $totalAum = $equityAum + $mfAum;
 
-        $totalYourShare = AngelRevenueDrilldown::sum('your_share');
-        $totalAngelsShare = AngelRevenueDrilldown::sum('angels_share');
-        $totalGrossRevenue = AngelRevenueDrilldown::sum('gross_revenue');
-        $totalMtfCommission = AngelMtfClient::sum('commission_earned');
+        $totalYourShare = $this->applyClientScope(AngelRevenueDrilldown::query())->sum('your_share');
+        $totalAngelsShare = $this->applyClientScope(AngelRevenueDrilldown::query())->sum('angels_share');
+        $totalGrossRevenue = $this->applyClientScope(AngelRevenueDrilldown::query())->sum('gross_revenue');
+        $totalMtfCommission = $this->applyClientScope(AngelMtfClient::query())->sum('commission_earned');
 
-        $recentClients = AngelClient::orderBy('updated_at', 'desc')->take(8)->get();
-        $recentRevenues = AngelRevenueDrilldown::orderBy('updated_at', 'desc')->take(6)->get();
+        $recentClients = $this->applyClientScope(AngelClient::query())->orderBy('updated_at', 'desc')->take(8)->get();
+        $recentRevenues = $this->applyClientScope(AngelRevenueDrilldown::query())->orderBy('updated_at', 'desc')->take(6)->get();
 
-        $mtfCount = AngelMtfClient::count();
-        $dpCount = AngelDpHolding::count();
-        $mfCount = AngelMfHolding::count();
-        $revenueCount = AngelRevenueDrilldown::count();
+        $mtfCount = $this->applyClientScope(AngelMtfClient::query())->count();
+        $dpCount = $this->applyClientScope(AngelDpHolding::query())->count();
+        $mfCount = $this->applyClientScope(AngelMfHolding::query())->count();
+        $revenueCount = $this->applyClientScope(AngelRevenueDrilldown::query())->count();
 
         return view('content.angel.dashboard', compact(
             'totalClients',
@@ -81,7 +118,7 @@ class AngelController extends Controller
         $search = $request->get('search');
         $status = $request->get('status');
 
-        $clientsQuery = AngelClient::query();
+        $clientsQuery = $this->applyClientScope(AngelClient::query());
         if ($search) {
             $clientsQuery->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
@@ -95,7 +132,7 @@ class AngelController extends Controller
         }
         $clients = $clientsQuery->orderBy('client_name')->paginate(15, ['*'], 'clients_page')->withQueryString();
 
-        $mtfQuery = AngelMtfClient::query();
+        $mtfQuery = $this->applyClientScope(AngelMtfClient::query());
         if ($search) {
             $mtfQuery->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
@@ -104,7 +141,7 @@ class AngelController extends Controller
         }
         $mtfClients = $mtfQuery->orderBy('mtf_book_size', 'desc')->paginate(15, ['*'], 'mtf_page')->withQueryString();
 
-        $statusList = AngelClient::distinct()->whereNotNull('status')->pluck('status');
+        $statusList = $this->applyClientScope(AngelClient::query())->distinct()->whereNotNull('status')->pluck('status');
 
         return view('content.angel.clients', compact('clients', 'mtfClients', 'tab', 'search', 'status', 'statusList'));
     }
@@ -117,7 +154,7 @@ class AngelController extends Controller
         $tab = $request->get('tab', 'dp');
         $search = $request->get('search');
 
-        $dpQuery = AngelDpHolding::query();
+        $dpQuery = $this->applyClientScope(AngelDpHolding::query());
         if ($search) {
             $dpQuery->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
@@ -128,7 +165,7 @@ class AngelController extends Controller
         }
         $dpHoldings = $dpQuery->orderBy('holding_value', 'desc')->paginate(15, ['*'], 'dp_page')->withQueryString();
 
-        $mfQuery = AngelMfHolding::query();
+        $mfQuery = $this->applyClientScope(AngelMfHolding::query());
         if ($search) {
             $mfQuery->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
@@ -149,7 +186,7 @@ class AngelController extends Controller
     {
         $search = $request->get('search');
 
-        $query = AngelRevenueDrilldown::query();
+        $query = $this->applyClientScope(AngelRevenueDrilldown::query());
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('client_code', 'like', "%{$search}%")
@@ -160,13 +197,13 @@ class AngelController extends Controller
         $revenues = $query->orderBy('gross_revenue', 'desc')->paginate(15)->withQueryString();
 
         $totals = [
-            'normal_brokerage' => AngelRevenueDrilldown::sum('normal_brokerage'),
-            'additional_brokerage' => AngelRevenueDrilldown::sum('additional_brokerage'),
-            'itrade_brokerage' => AngelRevenueDrilldown::sum('itrade_brokerage'),
-            'itrade_charges' => AngelRevenueDrilldown::sum('itrade_charges'),
-            'gross_revenue' => AngelRevenueDrilldown::sum('gross_revenue'),
-            'your_share' => AngelRevenueDrilldown::sum('your_share'),
-            'angels_share' => AngelRevenueDrilldown::sum('angels_share'),
+            'normal_brokerage' => $this->applyClientScope(AngelRevenueDrilldown::query())->sum('normal_brokerage'),
+            'additional_brokerage' => $this->applyClientScope(AngelRevenueDrilldown::query())->sum('additional_brokerage'),
+            'itrade_brokerage' => $this->applyClientScope(AngelRevenueDrilldown::query())->sum('itrade_brokerage'),
+            'itrade_charges' => $this->applyClientScope(AngelRevenueDrilldown::query())->sum('itrade_charges'),
+            'gross_revenue' => $this->applyClientScope(AngelRevenueDrilldown::query())->sum('gross_revenue'),
+            'your_share' => $this->applyClientScope(AngelRevenueDrilldown::query())->sum('your_share'),
+            'angels_share' => $this->applyClientScope(AngelRevenueDrilldown::query())->sum('angels_share'),
         ];
 
         return view('content.angel.revenue', compact('revenues', 'totals', 'search'));
@@ -688,6 +725,7 @@ class AngelController extends Controller
     public function sendWelcomeWhatsApp(Request $request, $id)
     {
         $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $this->authorizeClientCode($client->client_code);
 
         if (empty($client->mobile)) {
             return response()->json([
@@ -725,6 +763,7 @@ class AngelController extends Controller
     public function updateClient(Request $request, $id)
     {
         $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $this->authorizeClientCode($client->client_code);
 
         $validated = $request->validate([
             'client_name' => 'nullable|string|max:255',
@@ -770,6 +809,7 @@ class AngelController extends Controller
     public function showClient($id)
     {
         $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $this->authorizeClientCode($client->client_code);
 
         $mtf = AngelMtfClient::where('client_code', $client->client_code)->first();
         $dpHoldings = AngelDpHolding::where('client_code', $client->client_code)->get();
@@ -791,6 +831,7 @@ class AngelController extends Controller
     public function storeClientFollowup(Request $request, $id)
     {
         $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $this->authorizeClientCode($client->client_code);
 
         $validated = $request->validate([
             'entry_type'         => 'required|in:Note,Meeting,Call,Follow-up',
@@ -827,6 +868,7 @@ class AngelController extends Controller
     public function updateClientFollowupStatus(Request $request, $id, $followupId)
     {
         $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $this->authorizeClientCode($client->client_code);
         $followup = AngelClientFollowup::where('client_code', $client->client_code)->findOrFail($followupId);
 
         $validated = $request->validate([
@@ -846,6 +888,7 @@ class AngelController extends Controller
     public function deleteClientFollowup($id, $followupId)
     {
         $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $this->authorizeClientCode($client->client_code);
         $followup = AngelClientFollowup::where('client_code', $client->client_code)->findOrFail($followupId);
         $followup->delete();
 
@@ -860,6 +903,7 @@ class AngelController extends Controller
     public function saveClientProfile(Request $request, $id)
     {
         $client = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $this->authorizeClientCode($client->client_code);
 
         $data = $request->validate([
             'date_of_birth'              => 'nullable|date',
@@ -913,6 +957,7 @@ class AngelController extends Controller
     public function clientProfilePdf($id)
     {
         $client        = AngelClient::where('id', $id)->orWhere('client_code', $id)->firstOrFail();
+        $this->authorizeClientCode($client->client_code);
         $clientProfile = AngelClientProfile::where('client_code', $client->client_code)->first();
         $mtf           = AngelMtfClient::where('client_code', $client->client_code)->first();
         $dpHoldings    = AngelDpHolding::where('client_code', $client->client_code)->get();

@@ -14,12 +14,18 @@ use App\Models\Crm\CrmActivity;
 use App\Models\Crm\CrmNote;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 
 class CrmLeadController extends Controller
 {
     public function index(Request $request)
     {
         $query = CrmLead::with(['assignedUser', 'partner', 'product', 'campaign']);
+
+        $user = Auth::user();
+        if ($user && !$user->isAdmin()) {
+            $query->where('assigned_to', $user->id);
+        }
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
@@ -112,6 +118,10 @@ class CrmLeadController extends Controller
     public function show($id)
     {
         $lead = CrmLead::with(['assignedUser', 'partner', 'product', 'campaign', 'activities.assignedUser', 'notes.creator', 'prospect'])->findOrFail($id);
+        $user = Auth::user();
+        if ($user && !$user->isAdmin() && (int) $lead->assigned_to !== (int) $user->id) {
+            abort(403, 'You do not have access to this lead.');
+        }
         $users = User::where('status', 'Active')->get();
         $products = CrmProduct::where('status', 'Active')->get();
 

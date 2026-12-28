@@ -137,6 +137,7 @@
       "name": "Administration",
       "icon": "menu-icon icon-base ri ri-settings-4-line",
       "slug": "crm.reports",
+      "adminOnly": true,
       "submenu": [
         {
           "url": "dashboard/crm/reports",
@@ -149,9 +150,9 @@
           "slug": "crm.team"
         },
         {
-          "url": "laravel/user-management",
+          "url": "dashboard/crm/team",
           "name": "User Management",
-          "slug": "laravel-example-user-management"
+          "slug": "crm.team"
         },
         {
           "url": "dashboard/crm/settings",
@@ -191,7 +192,8 @@
         {
           "url": "angel/import",
           "name": "Data Import Center",
-          "slug": "angel.import"
+          "slug": "angel.import",
+          "adminOnly": true
         },
         {
           "url": "angel/ipo",

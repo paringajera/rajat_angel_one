@@ -1,10 +1,14 @@
 @php
   use Illuminate\Support\Facades\Route;
+  $isAdminMenu = auth()->check() && auth()->user()->isAdmin();
 @endphp
 
 <ul class="menu-sub">
   @if (isset($menu))
     @foreach ($menu as $submenu)
+      @if (isset($submenu->adminOnly) && $submenu->adminOnly && !$isAdminMenu)
+        @continue
+      @endif
       {{-- active menu method --}}
       @php
         $activeClass = null;

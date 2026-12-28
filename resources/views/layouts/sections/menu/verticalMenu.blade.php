@@ -31,7 +31,13 @@
   <div class="menu-inner-shadow"></div>
 
   <ul class="menu-inner py-1">
+    @php
+      $isAdminMenu = auth()->check() && auth()->user()->isAdmin();
+    @endphp
     @foreach ($menuData[0]->menu as $menu)
+      @if (isset($menu->adminOnly) && $menu->adminOnly && !$isAdminMenu)
+        @continue
+      @endif
       {{-- adding active and open class if child is active --}}
 
       {{-- menu headers --}}

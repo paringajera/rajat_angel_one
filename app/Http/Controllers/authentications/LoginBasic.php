@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\authentications;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Models\UserLoginHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use App\Models\User;
 
 class LoginBasic extends Controller
 {
@@ -30,35 +31,70 @@ class LoginBasic extends Controller
         $password = $request->input('password');
         $remember = $request->boolean('remember');
 
-        // Check by email
-        if (Auth::attempt(['email' => $loginInput, 'password' => $password], $remember)) {
-            $request->session()->regenerate();
-            return redirect()->intended(route('crm.dashboard'))->with('success', 'Welcome back, ' . Auth::user()->name . '!');
-        }
-
-        // Check by name
-        if (Auth::attempt(['name' => $loginInput, 'password' => $password], $remember)) {
-            $request->session()->regenerate();
-            return redirect()->intended(route('crm.dashboard'))->with('success', 'Welcome back, ' . Auth::user()->name . '!');
-        }
-
-        // Search for user by email or name to verify hash explicitly if needed
         $user = User::where('email', $loginInput)->orWhere('name', $loginInput)->first();
+
+        if ($user && !$user->isEnabled()) {
+            UserLoginHistory::create([
+                'user_id' => $user->id,
+                'email_attempted' => $loginInput,
+                'status' => 'blocked',
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'logged_in_at' => now(),
+            ]);
+
+            return back()->withInput($request->only('email-username'))
+                ->with('error', 'Your account is disabled. Please contact administrator.');
+        }
+
         if ($user && Hash::check($password, $user->password)) {
             Auth::login($user, $remember);
             $request->session()->regenerate();
-            return redirect()->intended(route('crm.dashboard'))->with('success', 'Welcome back, ' . $user->name . '!');
+
+            $user->forceFill([
+                'last_login_at' => now(),
+                'last_login_ip' => $request->ip(),
+            ])->save();
+
+            $history = UserLoginHistory::create([
+                'user_id' => $user->id,
+                'email_attempted' => $loginInput,
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'logged_in_at' => now(),
+            ]);
+
+            $request->session()->put('login_history_id', $history->id);
+
+            return redirect()->intended(route('crm.dashboard'))
+                ->with('success', 'Welcome back, ' . $user->name . '!');
         }
+
+        UserLoginHistory::create([
+            'user_id' => $user?->id,
+            'email_attempted' => $loginInput,
+            'status' => 'failed',
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'logged_in_at' => now(),
+        ]);
 
         return back()->withInput($request->only('email-username'))->with('error', 'Invalid email/username or password.');
     }
 
     public function logout(Request $request)
     {
+        $historyId = $request->session()->get('login_history_id');
+        if ($historyId) {
+            UserLoginHistory::where('id', $historyId)->update([
+                'logged_out_at' => now(),
+            ]);
+        }
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         return redirect()->route('login')->with('success', 'You have been logged out.');
     }
 }
-

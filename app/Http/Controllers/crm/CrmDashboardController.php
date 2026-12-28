@@ -3,145 +3,204 @@
 namespace App\Http\Controllers\crm;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\Crm\CrmLead;
-use App\Models\Crm\CrmProspect;
-use App\Models\Crm\CrmClient;
-use App\Models\Crm\CrmApplication;
-use App\Models\Crm\CrmActivity;
-use App\Models\Crm\CrmTransaction;
-use App\Models\Crm\CrmRevenue;
-use App\Models\Crm\CrmCommission;
-use App\Models\Crm\CrmServiceRequest;
-use App\Models\Crm\CrmPortfolio;
-use App\Models\Crm\CrmKyc;
-use App\Models\Crm\CrmProduct;
 use App\Models\Angel\AngelClient;
 use App\Models\Angel\AngelClientFollowup;
+use App\Models\Angel\AngelRevenueDrilldown;
+use App\Models\Crm\CrmActivity;
+use App\Models\Crm\CrmApplication;
+use App\Models\Crm\CrmClient;
+use App\Models\Crm\CrmCommission;
+use App\Models\Crm\CrmKyc;
+use App\Models\Crm\CrmLead;
+use App\Models\Crm\CrmProduct;
+use App\Models\Crm\CrmProspect;
+use App\Models\Crm\CrmRevenue;
+use App\Models\Crm\CrmServiceRequest;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 
 class CrmDashboardController extends Controller
 {
     public function index()
     {
         $today = Carbon::today();
-        
+        $user = Auth::user();
+        $isAdmin = !$user || $user->isAdmin();
+        $assignedCodes = $isAdmin ? null : $user->assignedAngelClientCodes();
+        $scopedCodes = $isAdmin ? null : (!empty($assignedCodes) ? $assignedCodes : ['__NONE__']);
+
+        $scopeAngel = function ($query) use ($scopedCodes) {
+            if ($scopedCodes !== null) {
+                $query->whereIn('client_code', $scopedCodes);
+            }
+            return $query;
+        };
+
+        $scopeCrmClient = function ($query) use ($isAdmin, $user) {
+            if (!$isAdmin) {
+                $query->where('rm_id', $user->id);
+            }
+            return $query;
+        };
+
+        $scopeLead = function ($query) use ($isAdmin, $user) {
+            if (!$isAdmin) {
+                $query->where('assigned_to', $user->id);
+            }
+            return $query;
+        };
+
+        $scopeActivity = function ($query) use ($isAdmin, $user) {
+            if (!$isAdmin) {
+                $query->where(function ($q) use ($user) {
+                    $q->where('assigned_to', $user->id)->orWhere('created_by', $user->id);
+                });
+            }
+            return $query;
+        };
+
         // Summary Cards - Leads
-        $totalLeads = CrmLead::count();
-        $newLeads = CrmLead::where('status', 'New')->count();
-        $todaysFollowups = CrmActivity::whereDate('due_date', $today)->where('status', 'Pending')->count();
-        $overdueFollowups = CrmActivity::whereDate('due_date', '<', $today)->where('status', 'Pending')->count();
-        
-        // Total Clients & Active Clients combining Angel One (1,275) + CRM Clients (2)
-        $angelTotalClients = AngelClient::count();
-        $angelActiveClients = AngelClient::where('status', 'Active')->count();
-        $crmTotalClients = CrmClient::count();
-        $crmActiveClients = CrmClient::where('status', 'Active')->count();
+        $totalLeads = $scopeLead(CrmLead::query())->count();
+        $newLeads = $scopeLead(CrmLead::where('status', 'New'))->count();
+        $todaysFollowups = $scopeActivity(CrmActivity::whereDate('due_date', $today)->where('status', 'Pending'))->count();
+        $overdueFollowups = $scopeActivity(CrmActivity::whereDate('due_date', '<', $today)->where('status', 'Pending'))->count();
+
+        // Total Clients & Active Clients combining Angel One + CRM Clients
+        $angelTotalClients = $scopeAngel(AngelClient::query())->count();
+        $angelActiveClients = $scopeAngel(AngelClient::where('status', 'Active'))->count();
+        $crmTotalClients = $scopeCrmClient(CrmClient::query())->count();
+        $crmActiveClients = $scopeCrmClient(CrmClient::where('status', 'Active'))->count();
 
         $totalClients = $angelTotalClients + $crmTotalClients;
         $activeClients = $angelActiveClients + $crmActiveClients;
-        $totalProspects = CrmProspect::count();
-        
-        $pendingApplications = CrmApplication::whereIn('status', ['New', 'Submitted', 'Under Review', 'Documents Pending', 'KYC Pending'])->count();
-        $pendingKyc = CrmKyc::where('kyc_status', 'Pending')->count();
-        
+        $totalProspects = $isAdmin
+            ? CrmProspect::count()
+            : CrmProspect::where('assigned_to', $user->id)->count();
+
+        $pendingApplications = $isAdmin
+            ? CrmApplication::whereIn('status', ['New', 'Submitted', 'Under Review', 'Documents Pending', 'KYC Pending'])->count()
+            : CrmApplication::where('rm_id', $user->id)->whereIn('status', ['New', 'Submitted', 'Under Review', 'Documents Pending', 'KYC Pending'])->count();
+
+        $pendingKyc = $isAdmin
+            ? CrmKyc::where('kyc_status', 'Pending')->count()
+            : CrmKyc::where('kyc_status', 'Pending')->whereHas('client', fn ($q) => $q->where('rm_id', $user->id))->count();
+
         // Total Combined AUM (Angel One Equity + MF + CRM Client Total AUM)
-        $angelEquityAum = (float) AngelClient::sum('equity_aum');
-        $angelMfAum = (float) AngelClient::sum('mf_aum');
-        $crmAum = (float) CrmClient::sum('total_aum');
-        $totalAum = $angelEquityAum + $angelMfAum + $crmAum; // ~₹25.17 Crore
+        $angelEquityAum = (float) $scopeAngel(AngelClient::query())->sum('equity_aum');
+        $angelMfAum = (float) $scopeAngel(AngelClient::query())->sum('mf_aum');
+        $crmAum = (float) $scopeCrmClient(CrmClient::query())->sum('total_aum');
+        $totalAum = $angelEquityAum + $angelMfAum + $crmAum;
 
         // Revenue calculations
         $currentMonthStart = Carbon::now()->startOfMonth();
-        $currentMonthRevenue = (float) CrmRevenue::where('revenue_date', '>=', $currentMonthStart)->sum('revenue_amount');
-        if ($currentMonthRevenue <= 0) {
-            $totalRealizedRevenue = (float) CrmRevenue::sum('revenue_amount');
-            $currentMonthRevenue = $totalRealizedRevenue > 0 ? $totalRealizedRevenue : 42800;
-        }
-
         $prevMonthStart = Carbon::now()->subMonth()->startOfMonth();
         $prevMonthEnd = Carbon::now()->subMonth()->endOfMonth();
-        $prevMonthRevenue = (float) CrmRevenue::whereBetween('revenue_date', [$prevMonthStart, $prevMonthEnd])->sum('revenue_amount');
-        
-        $pendingCommission = CrmCommission::where('status', 'Pending')->sum('commission_amount');
-        $openServiceRequests = CrmServiceRequest::whereIn('status', ['New', 'Open', 'In Progress', 'Escalated'])->count();
-        
+
+        if ($isAdmin) {
+            $currentMonthRevenue = (float) CrmRevenue::where('revenue_date', '>=', $currentMonthStart)->sum('revenue_amount');
+            if ($currentMonthRevenue <= 0) {
+                $totalRealizedRevenue = (float) CrmRevenue::sum('revenue_amount');
+                $currentMonthRevenue = $totalRealizedRevenue > 0 ? $totalRealizedRevenue : 42800;
+            }
+            $prevMonthRevenue = (float) CrmRevenue::whereBetween('revenue_date', [$prevMonthStart, $prevMonthEnd])->sum('revenue_amount');
+            $pendingCommission = CrmCommission::where('status', 'Pending')->sum('commission_amount');
+            $openServiceRequests = CrmServiceRequest::whereIn('status', ['New', 'Open', 'In Progress', 'Escalated'])->count();
+        } else {
+            $currentMonthRevenue = (float) $scopeAngel(AngelRevenueDrilldown::query())->sum('your_share')
+                + (float) CrmRevenue::where('revenue_date', '>=', $currentMonthStart)
+                    ->whereHas('client', fn ($q) => $q->where('rm_id', $user->id))
+                    ->sum('revenue_amount');
+            $prevMonthRevenue = (float) CrmRevenue::whereBetween('revenue_date', [$prevMonthStart, $prevMonthEnd])
+                ->whereHas('client', fn ($q) => $q->where('rm_id', $user->id))
+                ->sum('revenue_amount');
+            $pendingCommission = 0;
+            $openServiceRequests = CrmServiceRequest::where('assigned_to', $user->id)
+                ->whereIn('status', ['New', 'Open', 'In Progress', 'Escalated'])
+                ->count();
+        }
+
         // Lead Funnel Breakdown
         $funnelStages = ['New', 'Contacted', 'Interested', 'Follow-up', 'Application', 'Converted'];
         $funnelData = [];
         foreach ($funnelStages as $stage) {
-            $count = CrmLead::where('status', $stage)->count();
+            $count = $scopeLead(CrmLead::where('status', $stage))->count();
             $funnelData[$stage] = [
                 'count' => $count,
                 'percentage' => $totalLeads > 0 ? round(($count / $totalLeads) * 100, 1) : 0
             ];
         }
-        
+
         // Followups & Activities
-        $todayActivities = CrmActivity::with(['lead', 'client', 'assignedUser'])
-            ->whereDate('due_date', $today)
+        $todayActivities = $scopeActivity(CrmActivity::with(['lead', 'client', 'assignedUser'])->whereDate('due_date', $today))
             ->orderBy('due_time', 'asc')
             ->limit(5)
             ->get();
-            
-        $overdueActivities = CrmActivity::with(['lead', 'client', 'assignedUser'])
-            ->whereDate('due_date', '<', $today)
-            ->where('status', 'Pending')
+
+        $overdueActivities = $scopeActivity(CrmActivity::with(['lead', 'client', 'assignedUser'])->whereDate('due_date', '<', $today)->where('status', 'Pending'))
             ->orderBy('due_date', 'asc')
             ->limit(5)
             ->get();
-            
+
         // Recent Data Lists
-        $recentLeads = CrmLead::with(['product', 'assignedUser', 'partner'])
-            ->orderBy('id', 'desc')
-            ->limit(5)
-            ->get();
-            
-        $recentClients = CrmClient::with(['rm', 'partner'])
-            ->orderBy('id', 'desc')
-            ->limit(5)
-            ->get();
-            
-        $recentApplications = CrmApplication::with(['client', 'product', 'rm'])
+        $recentLeads = $scopeLead(CrmLead::with(['product', 'assignedUser', 'partner']))
             ->orderBy('id', 'desc')
             ->limit(5)
             ->get();
 
-        $recentTransactions = CrmTransaction::with(['client', 'product'])
+        $recentClients = $scopeCrmClient(CrmClient::with(['rm', 'partner']))
+            ->orderBy('id', 'desc')
+            ->limit(5)
+            ->get();
+
+        $recentApplications = ($isAdmin ? CrmApplication::with(['client', 'product', 'rm']) : CrmApplication::with(['client', 'product', 'rm'])->where('rm_id', $user->id))
+            ->orderBy('id', 'desc')
+            ->limit(5)
+            ->get();
+
+        $recentTransactions = ($isAdmin ? CrmTransaction::with(['client', 'product']) : CrmTransaction::with(['client', 'product'])->whereHas('client', fn ($q) => $q->where('rm_id', $user->id)))
             ->orderBy('id', 'desc')
             ->limit(6)
             ->get();
 
-        // Dynamic Product Pipelines / Application distribution
-        $productsWithApps = CrmProduct::withCount('applications')->get();
+        // Common Product Catalog
+        $productsWithApps = $isAdmin
+            ? CrmProduct::withCount('applications')->get()
+            : CrmProduct::withCount(['applications' => fn ($q) => $q->where('rm_id', $user->id)])->get();
 
         // Client AUM Distribution for Donut Chart
         $aumDistribution = [
             'labels' => ['Equity Portfolio', 'Mutual Funds', 'CRM Advisory AUM', 'Cash / Margin'],
             'series' => [
-                max(1, round(($angelEquityAum / max(1, $totalAum)) * 100)),
-                max(1, round(($angelMfAum / max(1, $totalAum)) * 100)),
-                max(1, round(($crmAum / max(1, $totalAum)) * 100)),
-                2
+                $totalAum > 0 ? max(1, round(($angelEquityAum / max(1, $totalAum)) * 100)) : 0,
+                $totalAum > 0 ? max(1, round(($angelMfAum / max(1, $totalAum)) * 100)) : 0,
+                $totalAum > 0 ? max(1, round(($crmAum / max(1, $totalAum)) * 100)) : 0,
+                $totalAum > 0 ? 2 : 0,
             ],
-            'total_formatted' => '₹' . number_format($totalAum / 10000000, 2) . 'Cr'
+            'total_formatted' => $totalAum >= 10000000
+                ? '₹' . number_format($totalAum / 10000000, 2) . 'Cr'
+                : '₹' . number_format($totalAum / 100000, 2) . 'L',
         ];
 
         // Recent Scheduled Meetings / Activities
-        $allActivities = CrmActivity::with(['lead', 'client', 'assignedUser'])
+        $allActivities = $scopeActivity(CrmActivity::with(['lead', 'client', 'assignedUser']))
             ->orderBy('due_date', 'desc')
             ->limit(5)
             ->get();
 
         // Angel Client Follow-ups, Calls & Meetings (Today + next 2 days)
         $twoDaysLater = $today->copy()->addDays(2);
-        $upcomingClientFollowups = AngelClientFollowup::with('client')
+        $upcomingFollowupsQuery = AngelClientFollowup::with('client')
             ->whereIn('entry_type', ['Meeting', 'Call', 'Follow-up'])
             ->where(function ($q) use ($today, $twoDaysLater) {
                 $q->whereBetween('followup_date', [$today->toDateString(), $twoDaysLater->toDateString()])
                   ->orWhereBetween('next_followup_date', [$today->toDateString(), $twoDaysLater->toDateString()]);
-            })
+            });
+
+        if ($scopedCodes !== null) {
+            $upcomingFollowupsQuery->whereIn('client_code', $scopedCodes);
+        }
+
+        $upcomingClientFollowups = $upcomingFollowupsQuery
             ->get()
             ->map(function ($item) use ($today, $twoDaysLater) {
                 $item->display_date = ($item->followup_date && $item->followup_date->between($today, $twoDaysLater))
@@ -155,11 +214,10 @@ class CrmDashboardController extends Controller
             })
             ->values();
 
-        // Commissions / Payouts
-        $recentCommissions = CrmCommission::with(['partner', 'product'])
-            ->orderBy('id', 'desc')
-            ->limit(6)
-            ->get();
+        // Commissions / Payouts (Admin sees all; regular user sees empty or own)
+        $recentCommissions = $isAdmin
+            ? CrmCommission::with(['partner', 'product'])->orderBy('id', 'desc')->limit(6)->get()
+            : collect();
 
         // Active vs Inactive clients by AUM band (Angel One + CRM)
         $aumBands = [
@@ -187,15 +245,15 @@ class CrmDashboardController extends Controller
         foreach ($aumBands as $band) {
             $tradingOverview['categories'][] = $band['label'];
             $tradingOverview['active'][] =
-                $bandCount(AngelClient::where('status', 'Active'), $angelAumExpr, $band) +
-                $bandCount(CrmClient::where('status', 'Active'), $crmAumExpr, $band);
+                $bandCount($scopeAngel(AngelClient::where('status', 'Active')), $angelAumExpr, $band) +
+                $bandCount($scopeCrmClient(CrmClient::where('status', 'Active')), $crmAumExpr, $band);
             $tradingOverview['inactive'][] =
-                $bandCount(AngelClient::where(fn ($q) => $q->where('status', '!=', 'Active')->orWhereNull('status')), $angelAumExpr, $band) +
-                $bandCount(CrmClient::where(fn ($q) => $q->where('status', '!=', 'Active')->orWhereNull('status')), $crmAumExpr, $band);
+                $bandCount($scopeAngel(AngelClient::where(fn ($q) => $q->where('status', '!=', 'Active')->orWhereNull('status'))), $angelAumExpr, $band) +
+                $bandCount($scopeCrmClient(CrmClient::where(fn ($q) => $q->where('status', '!=', 'Active')->orWhereNull('status'))), $crmAumExpr, $band);
         }
 
-        // Client regions (CRM clients have state; Angel One import has no location)
-        $regionStats = CrmClient::selectRaw("COALESCE(NULLIF(TRIM(state), ''), 'Unknown') as region, COUNT(*) as total")
+        // Client regions
+        $regionStats = $scopeCrmClient(CrmClient::selectRaw("COALESCE(NULLIF(TRIM(state), ''), 'Unknown') as region, COUNT(*) as total"))
             ->groupBy('region')
             ->orderByDesc('total')
             ->get()
@@ -207,7 +265,7 @@ class CrmDashboardController extends Controller
             $regionStats = $top;
         }
         if ($angelTotalClients > 0) {
-            $regionStats->push(['region' => 'Angel One (Location not mapped)', 'total' => $angelTotalClients]);
+            $regionStats->push(['region' => 'Angel One (Assigned / Mapped)', 'total' => $angelTotalClients]);
         }
         $regionStats = $regionStats->map(fn ($r) => $r + [
             'percent' => $totalClients > 0 ? round($r['total'] / $totalClients * 100, 1) : 0,

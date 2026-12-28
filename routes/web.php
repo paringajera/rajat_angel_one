@@ -190,8 +190,8 @@ Route::match(['get', 'post'], '/v1/whatsapp/webhook', [\App\Http\Controllers\crm
 Route::match(['get', 'post'], '/whatsapp/webhook', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
 Route::match(['get', 'post'], '/webhook/whatsapp', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'handleWebhook']);
 
-// Protected Routes (Require Authentication)
-Route::middleware(['auth'])->group(function () {
+// Protected Routes (Require Authentication & Active User)
+Route::middleware(['auth', 'active.user'])->group(function () {
 
     // Main Page Route - Default to CRM Dashboard
     Route::get('/', function() {
@@ -293,16 +293,24 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/tasks', [\App\Http\Controllers\crm\CrmTaskController::class, 'store'])->name('tasks.store');
         Route::post('/tasks/{id}/status', [\App\Http\Controllers\crm\CrmTaskController::class, 'updateStatus'])->name('tasks.update-status');
 
-        // Reports
-        Route::get('/reports', [\App\Http\Controllers\crm\CrmReportController::class, 'index'])->name('reports.index');
+        // Admin-only Administration Routes (Reports, Team/User Management, Settings)
+        Route::middleware(['admin'])->group(function () {
+            Route::get('/reports', [\App\Http\Controllers\crm\CrmReportController::class, 'index'])->name('reports.index');
 
-        // Team
-        Route::get('/team', [\App\Http\Controllers\crm\CrmTeamController::class, 'index'])->name('team.index');
-        Route::post('/team', [\App\Http\Controllers\crm\CrmTeamController::class, 'store'])->name('team.store');
+            // User Management & Team
+            Route::get('/team', [\App\Http\Controllers\crm\CrmTeamController::class, 'index'])->name('team.index');
+            Route::post('/team', [\App\Http\Controllers\crm\CrmTeamController::class, 'store'])->name('team.store');
+            Route::put('/team/{id}', [\App\Http\Controllers\crm\CrmTeamController::class, 'update'])->name('team.update');
+            Route::post('/team/{id}/password', [\App\Http\Controllers\crm\CrmTeamController::class, 'updatePassword'])->name('team.password');
+            Route::patch('/team/{id}/toggle-status', [\App\Http\Controllers\crm\CrmTeamController::class, 'toggleStatus'])->name('team.toggle-status');
+            Route::get('/team/{id}/angel-clients', [\App\Http\Controllers\crm\CrmTeamController::class, 'getAngelClients'])->name('team.angel-clients');
+            Route::post('/team/{id}/assign-clients', [\App\Http\Controllers\crm\CrmTeamController::class, 'assignClients'])->name('team.assign-clients');
+            Route::get('/team/{id}/login-history', [\App\Http\Controllers\crm\CrmTeamController::class, 'loginHistory'])->name('team.login-history');
 
-        // Settings
-        Route::get('/settings', [\App\Http\Controllers\crm\CrmSettingController::class, 'index'])->name('settings.index');
-        Route::post('/settings', [\App\Http\Controllers\crm\CrmSettingController::class, 'update'])->name('settings.update');
+            // Settings
+            Route::get('/settings', [\App\Http\Controllers\crm\CrmSettingController::class, 'index'])->name('settings.index');
+            Route::post('/settings', [\App\Http\Controllers\crm\CrmSettingController::class, 'update'])->name('settings.update');
+        });
 
         // WhatsApp Communication
         Route::get('/whatsapp', [\App\Http\Controllers\crm\CrmWhatsAppController::class, 'index'])->name('whatsapp.index');
@@ -364,9 +372,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/clients/{id}/profile-pdf', [\App\Http\Controllers\crm\AngelController::class, 'clientProfilePdf'])->name('clients.profile-pdf');
         Route::get('/holdings', [\App\Http\Controllers\crm\AngelController::class, 'holdings'])->name('holdings');
         Route::get('/revenue', [\App\Http\Controllers\crm\AngelController::class, 'revenue'])->name('revenue');
-        Route::get('/import', [\App\Http\Controllers\crm\AngelController::class, 'import'])->name('import');
-        Route::post('/import/upload', [\App\Http\Controllers\crm\AngelController::class, 'upload'])->name('import.upload');
-        Route::post('/sync-google-sheet', [\App\Http\Controllers\crm\AngelController::class, 'syncGoogleSheet'])->name('sync-google-sheet');
+        Route::middleware(['admin'])->group(function () {
+            Route::get('/import', [\App\Http\Controllers\crm\AngelController::class, 'import'])->name('import');
+            Route::post('/import/upload', [\App\Http\Controllers\crm\AngelController::class, 'upload'])->name('import.upload');
+            Route::post('/sync-google-sheet', [\App\Http\Controllers\crm\AngelController::class, 'syncGoogleSheet'])->name('sync-google-sheet');
+        });
         Route::get('/ipo', [\App\Http\Controllers\crm\AngelController::class, 'ipo'])->name('ipo');
         Route::post('/ipo/sync', [\App\Http\Controllers\crm\AngelController::class, 'syncIpos'])->name('ipo.sync');
     });
@@ -550,9 +560,11 @@ Route::middleware(['auth'])->group(function () {
     // Maps
     Route::get('/maps/leaflet', [Leaflet::class, 'index'])->name('maps-leaflet');
 
-    // Laravel Example
-    Route::get('/laravel/user-management', [UserManagement::class, 'UserManagement'])->name('laravel-example-user-management');
-    Route::resource('/user-list', UserManagement::class);
+    // Unified User Management (redirects to CRM User Management & Client Assignment)
+    Route::middleware(['admin'])->group(function () {
+        Route::get('/laravel/user-management', fn () => redirect()->route('crm.team.index'))->name('laravel-example-user-management');
+        Route::resource('/user-list', UserManagement::class);
+    });
 });
 
 // Public Media Storage Direct Serving (Prevents 403 Forbidden on Apache / cPanel / Hostinger symlinks)
