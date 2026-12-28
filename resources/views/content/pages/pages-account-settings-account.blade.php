@@ -1,21 +1,6 @@
 @extends('layouts/layoutMaster')
 
-@section('title', 'Account settings - Account')
-
-<!-- Vendor Styles -->
-@section('vendor-style')
-  @vite(['resources/assets/vendor/libs/select2/select2.scss', 'resources/assets/vendor/libs/@form-validation/form-validation.scss', 'resources/assets/vendor/libs/animate-css/animate.scss', 'resources/assets/vendor/libs/tagify/tagify.scss', 'resources/assets/vendor/libs/sweetalert2/sweetalert2.scss'])
-@endsection
-
-<!-- Vendor Scripts -->
-@section('vendor-script')
-  @vite(['resources/assets/vendor/libs/select2/select2.js', 'resources/assets/vendor/libs/@form-validation/popular.js', 'resources/assets/vendor/libs/@form-validation/bootstrap5.js', 'resources/assets/vendor/libs/tagify/tagify.js', 'resources/assets/vendor/libs/@form-validation/auto-focus.js', 'resources/assets/vendor/libs/cleave-zen/cleave-zen.js', 'resources/assets/vendor/libs/sweetalert2/sweetalert2.js'])
-@endsection
-
-<!-- Page Scripts -->
-@section('page-script')
-  @vite(['resources/assets/js/pages-account-settings-account.js'])
-@endsection
+@section('title', 'Account Settings - ' . $user->name)
 
 @section('content')
   <div class="row">
@@ -23,206 +8,109 @@
       <div class="nav-align-top">
         <ul class="nav nav-pills flex-column flex-md-row mb-6 gap-2 gap-lg-0">
           <li class="nav-item">
-            <a class="nav-link active" href="javascript:void(0);"><i
-                class="icon-base ri ri-group-line icon-sm me-2"></i>Account</a>
+            <a class="nav-link" href="{{ route('pages-profile-user') }}">
+              <i class="icon-base ri ri-user-3-line icon-sm me-2"></i>My Profile
+            </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" href="{{ url('pages/account-settings-security') }}"><i
-                class="icon-base ri ri-lock-line icon-sm me-2"></i>Security</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link" href="{{ url('pages/account-settings-billing') }}"><i
-                class="icon-base ri ri-bookmark-line icon-sm me-2"></i>Billing & Plans</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link" href="{{ url('pages/account-settings-notifications') }}"><i
-                class="icon-base ri ri-notification-4-line icon-sm me-2"></i>Notifications</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link" href="{{ url('pages/account-settings-connections') }}"><i
-                class="icon-base ri ri-link-m icon-sm me-2"></i>Connections</a>
+            <a class="nav-link active" href="javascript:void(0);">
+              <i class="icon-base ri ri-settings-3-line icon-sm me-2"></i>Account & Password
+            </a>
           </li>
         </ul>
       </div>
-      <div class="card mb-6">
-        <!-- Account -->
-        <div class="card-body">
-          <div class="d-flex align-items-start align-items-sm-center gap-6">
-            <img src="{{ asset('assets/img/avatars/1.png') }}" alt="user-avatar"
-              class="d-block w-px-100 h-px-100 rounded-4" id="uploadedAvatar" />
-            <div class="button-wrapper">
-              <label for="upload" class="btn btn-primary me-3 mb-4" tabindex="0">
-                <span class="d-none d-sm-block">Upload new photo</span>
-                <i class="icon-base ri ri-upload-2-line d-block d-sm-none"></i>
-                <input type="file" id="upload" class="account-file-input" hidden accept="image/png, image/jpeg" />
-              </label>
-              <button type="button" class="btn btn-outline-danger account-image-reset mb-4">
-                <i class="icon-base ri ri-refresh-line d-block d-sm-none"></i>
-                <span class="d-none d-sm-block">Reset</span>
-              </button>
 
-              <div>Allowed JPG, GIF or PNG. Max size of 800K</div>
-            </div>
+      @if(session('success'))
+      <div class="alert alert-success alert-dismissible fade show mb-4" role="alert">
+        <i class="ri-checkbox-circle-fill me-2"></i>{{ session('success') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+      @endif
+
+      @if($errors->any())
+      <div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
+        <ul class="mb-0 ps-3">
+          @foreach($errors->all() as $err)
+            <li>{{ $err }}</li>
+          @endforeach
+        </ul>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+      @endif
+
+      <!-- Profile Details Card -->
+      <div class="card mb-6">
+        <div class="card-header border-bottom d-flex justify-content-between align-items-center">
+          <div>
+            <h5 class="card-title mb-0">Profile Information</h5>
+            <small class="text-muted">Role: <strong>{{ $user->role ?? 'User' }}</strong> &bull; Employee Code: <span class="font-monospace">{{ $user->employee_code ?? ('EMP-' . (1000 + $user->id)) }}</span></small>
           </div>
+          <span class="badge {{ $user->isEnabled() ? 'bg-label-success' : 'bg-label-danger' }}">
+            {{ $user->isEnabled() ? 'Active' : 'Disabled' }}
+          </span>
         </div>
-        <div class="card-body pt-0">
-          <form id="formAccountSettings" method="POST" onsubmit="return false">
-            <div class="row mt-1 g-5">
-              <div class="col-md-6 form-control-validation">
-                <div class="form-floating form-floating-outline">
-                  <input class="form-control" type="text" id="firstName" name="firstName" value="John" autofocus />
-                  <label for="firstName">First Name</label>
-                </div>
-              </div>
-              <div class="col-md-6 form-control-validation">
-                <div class="form-floating form-floating-outline">
-                  <input class="form-control" type="text" name="lastName" id="lastName" value="Doe" />
-                  <label for="lastName">Last Name</label>
-                </div>
+        <div class="card-body pt-4">
+          <form action="{{ route('pages-account-settings-account.update') }}" method="POST">
+            @csrf
+            <div class="row g-4">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Full Name <span class="text-danger">*</span></label>
+                <input class="form-control" type="text" name="name" value="{{ old('name', $user->name) }}" required />
               </div>
               <div class="col-md-6">
-                <div class="form-floating form-floating-outline">
-                  <input class="form-control" type="text" id="email" name="email" value="john.doe@example.com"
-                    placeholder="john.doe@example.com" />
-                  <label for="email">E-mail</label>
-                </div>
+                <label class="form-label fw-semibold">Email <span class="text-danger">*</span></label>
+                <input class="form-control" type="email" name="email" value="{{ old('email', $user->email) }}" required />
               </div>
               <div class="col-md-6">
-                <div class="form-floating form-floating-outline">
-                  <input type="text" class="form-control" id="organization" name="organization"
-                    value="{{ config('variables.creatorName') }}" />
-                  <label for="organization">Organization</label>
-                </div>
+                <label class="form-label fw-semibold">Mobile Number</label>
+                <input type="text" name="mobile" class="form-control" value="{{ old('mobile', $user->mobile) }}" placeholder="+91 9876543210" />
               </div>
               <div class="col-md-6">
-                <div class="input-group input-group-merge">
-                  <div class="form-floating form-floating-outline">
-                    <input type="text" id="phoneNumber" name="phoneNumber" class="form-control"
-                      value="+1 (917) 543-9876" />
-                    <label for="phoneNumber">Phone Number</label>
-                  </div>
-                  <span class="input-group-text">US (+1)</span>
-                </div>
+                <label class="form-label fw-semibold">Designation</label>
+                <input type="text" name="designation" class="form-control" value="{{ old('designation', $user->designation) }}" placeholder="e.g. Relationship Manager" />
               </div>
               <div class="col-md-6">
-                <div class="form-floating form-floating-outline">
-                  <input type="text" class="form-control" id="address" name="address"
-                    value="123 Main St, New York, NY 10001" />
-                  <label for="address">Address</label>
-                </div>
+                <label class="form-label fw-semibold">Assigned Role</label>
+                <input type="text" class="form-control" value="{{ $user->role ?? 'User' }}" readonly disabled />
               </div>
               <div class="col-md-6">
-                <div class="form-floating form-floating-outline">
-                  <input class="form-control" type="text" id="state" name="state" value="New York" />
-                  <label for="state">State</label>
-                </div>
-              </div>
-              <div class="col-md-6">
-                <div class="form-floating form-floating-outline">
-                  <input type="text" class="form-control" id="zipCode" name="zipCode" value="648391"
-                    maxlength="6" />
-                  <label for="zipCode">Zip Code</label>
-                </div>
-              </div>
-              <div class="col-md-6">
-                <div class="form-floating form-floating-outline">
-                  <select id="country" class="select2 form-select">
-                    <option value="Australia">Australia</option>
-                    <option value="Bangladesh">Bangladesh</option>
-                    <option value="Belarus">Belarus</option>
-                    <option value="Brazil">Brazil</option>
-                    <option value="Canada">Canada</option>
-                    <option value="China">China</option>
-                    <option value="France">France</option>
-                    <option value="Germany">Germany</option>
-                    <option value="India" selected>India</option>
-                    <option value="Indonesia">Indonesia</option>
-                    <option value="Israel">Israel</option>
-                    <option value="Italy">Italy</option>
-                    <option value="Japan">Japan</option>
-                    <option value="Korea">Korea, Republic of</option>
-                    <option value="Mexico">Mexico</option>
-                    <option value="Philippines">Philippines</option>
-                    <option value="Russia">Russian Federation</option>
-                    <option value="South Africa">South Africa</option>
-                    <option value="Thailand">Thailand</option>
-                    <option value="Turkey">Turkey</option>
-                    <option value="Ukraine">Ukraine</option>
-                    <option value="United Arab Emirates">United Arab Emirates</option>
-                    <option value="United Kingdom">United Kingdom</option>
-                    <option value="United States">United States</option>
-                  </select>
-                  <label for="country">Country</label>
-                </div>
-              </div>
-              <div class="col-md-6">
-                <div class="form-floating form-floating-outline">
-                  <input id="TagifyLanguageSuggestion" name="TagifyLanguageSuggestion" class="form-control h-auto"
-                    placeholder="select language" value="English" />
-                  <label for="TagifyLanguageSuggestion">Language</label>
-                </div>
-              </div>
-              <div class="col-md-6">
-                <div class="form-floating form-floating-outline">
-                  <select id="timeZones" class="select2 form-select">
-                    <option value="-12" selected>(GMT-12:00) International Date Line West</option>
-                    <option value="-11">(GMT-11:00) Midway Island, Samoa</option>
-                    <option value="-10">(GMT-10:00) Hawaii</option>
-                    <option value="-9">(GMT-09:00) Alaska</option>
-                    <option value="-8">(GMT-08:00) Pacific Time (US & Canada)</option>
-                    <option value="-8">(GMT-08:00) Tijuana, Baja California</option>
-                    <option value="-7">(GMT-07:00) Arizona</option>
-                    <option value="-7">(GMT-07:00) Chihuahua, La Paz, Mazatlan</option>
-                    <option value="-7">(GMT-07:00) Mountain Time (US & Canada)</option>
-                    <option value="-6">(GMT-06:00) Central America</option>
-                    <option value="-6">(GMT-06:00) Central Time (US & Canada)</option>
-                    <option value="-6">(GMT-06:00) Guadalajara, Mexico City, Monterrey</option>
-                    <option value="-6">(GMT-06:00) Saskatchewan</option>
-                    <option value="-5">(GMT-05:00) Bogota, Lima, Quito, Rio Branco</option>
-                    <option value="-5">(GMT-05:00) Eastern Time (US & Canada)</option>
-                    <option value="-5">(GMT-05:00) Indiana (East)</option>
-                    <option value="-4">(GMT-04:00) Atlantic Time (Canada)</option>
-                    <option value="-4">(GMT-04:00) Caracas, La Paz</option>
-                  </select>
-                  <label for="timeZones">Timezone</label>
-                </div>
-              </div>
-              <div class="col-md-6">
-                <div class="form-floating form-floating-outline">
-                  <select id="currency" class="select2 form-select">
-                    <option value="usd" selected>USD</option>
-                    <option value="euro">Euro</option>
-                    <option value="pound">Pound</option>
-                    <option value="bitcoin">Bitcoin</option>
-                  </select>
-                  <label for="currency">Currency</label>
-                </div>
+                <label class="form-label fw-semibold">Joined On</label>
+                <input type="text" class="form-control" value="{{ $user->created_at ? $user->created_at->format('d M Y, h:i A') : 'N/A' }}" readonly disabled />
               </div>
             </div>
-            <div class="mt-6">
-              <button type="submit" class="btn btn-primary me-3">Save changes</button>
+            <div class="mt-4 d-flex justify-content-end gap-2">
               <button type="reset" class="btn btn-outline-secondary">Reset</button>
+              <button type="submit" class="btn btn-primary"><i class="ri-save-line me-1"></i> Save Changes</button>
             </div>
           </form>
         </div>
-        <!-- /Account -->
       </div>
+
+      <!-- Change Password Card -->
       <div class="card">
-        <h5 class="card-header mb-1">Delete Account</h5>
-        <div class="card-body">
-          <div class="mb-6 col-12 mb-0">
-            <div class="alert alert-warning">
-              <h6 class="alert-heading mb-1">Are you sure you want to delete your account?</h6>
-              <p class="mb-0">Once you delete your account, there is no going back. Please be certain.</p>
+        <div class="card-header border-bottom">
+          <h5 class="card-title mb-0"><i class="ri-lock-password-line me-2 text-warning"></i>Change Password</h5>
+        </div>
+        <div class="card-body pt-4">
+          <form action="{{ route('pages-account-settings-account.password') }}" method="POST">
+            @csrf
+            <div class="row g-4">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Current Password <span class="text-danger">*</span></label>
+                <input type="password" name="current_password" class="form-control" required />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">New Password <span class="text-danger">*</span></label>
+                <input type="password" name="password" class="form-control" required minlength="6" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Confirm New Password <span class="text-danger">*</span></label>
+                <input type="password" name="password_confirmation" class="form-control" required minlength="6" />
+              </div>
             </div>
-          </div>
-          <form id="formAccountDeactivation" onsubmit="return false">
-            <div class="form-check mb-6">
-              <input class="form-check-input" type="checkbox" name="accountActivation" id="accountActivation" />
-              <label class="form-check-label" for="accountActivation">I confirm my account deactivation</label>
+            <div class="mt-4 d-flex justify-content-end">
+              <button type="submit" class="btn btn-warning"><i class="ri-key-2-line me-1"></i> Update Password</button>
             </div>
-            <button type="submit" class="btn btn-danger deactivate-account" disabled="disabled">Deactivate
-              Account</button>
           </form>
         </div>
       </div>

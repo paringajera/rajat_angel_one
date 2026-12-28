@@ -452,10 +452,10 @@
                   @if (Auth::check())
                     {{ Auth::user()->name }}
                   @else
-                    John Doe
+                    User
                   @endif
                 </h6>
-                <small class="text-body-secondary">Admin</small>
+                <small class="text-body-secondary">{{ Auth::check() ? (Auth::user()->role ?? 'User') : 'Guest' }}</small>
               </div>
             </div>
           </a>
@@ -465,7 +465,7 @@
         </li>
         <li>
           <a class="dropdown-item"
-            href="{{ Route::has('profile.show') ? route('profile.show') : url('pages/profile-user') }}">
+            href="{{ Route::has('profile.show') ? route('profile.show') : route('pages-profile-user') }}">
             <i class="icon-base ri ri-user-3-line icon-22px me-2"></i> <span class="align-middle">My
               Profile</span> </a>
         </li>
@@ -477,11 +477,10 @@
           </li>
         @endif
         <li>
-          <a class="dropdown-item" href="{{ url('pages/account-settings-billing') }}">
+          <a class="dropdown-item" href="{{ route('pages-account-settings-account') }}">
             <span class="d-flex align-items-center align-middle">
-              <i class="flex-shrink-0 icon-base ri ri-file-text-line icon-22px me-3"></i>
-              <span class="flex-grow-1 align-middle">Billing Plan</span>
-              <span class="flex-shrink-0 badge badge-center rounded-pill bg-danger">4</span>
+              <i class="flex-shrink-0 icon-base ri ri-settings-3-line icon-22px me-3"></i>
+              <span class="flex-grow-1 align-middle">Account Settings</span>
             </span>
           </a>
         </li>

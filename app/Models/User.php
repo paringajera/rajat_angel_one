@@ -92,6 +92,11 @@ class User extends Authenticatable
         return $this->hasMany(UserLoginHistory::class, 'user_id')->orderByDesc('logged_in_at')->orderByDesc('id');
     }
 
+    public function getProfilePhotoUrlAttribute(): string
+    {
+        return asset('assets/img/avatars/1.png');
+    }
+
     public function gmailAccounts()
     {
         return $this->hasMany(\App\Models\Crm\GmailAccount::class, 'user_id');

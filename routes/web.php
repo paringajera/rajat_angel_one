@@ -458,6 +458,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::get('/pages/profile-projects', [UserProjects::class, 'index'])->name('pages-profile-projects');
     Route::get('/pages/profile-connections', [UserConnections::class, 'index'])->name('pages-profile-connections');
     Route::get('/pages/account-settings-account', [AccountSettingsAccount::class, 'index'])->name('pages-account-settings-account');
+    Route::post('/pages/account-settings-account', [AccountSettingsAccount::class, 'update'])->name('pages-account-settings-account.update');
+    Route::post('/pages/account-settings-account/password', [AccountSettingsAccount::class, 'updatePassword'])->name('pages-account-settings-account.password');
     Route::get('/pages/account-settings-security', [AccountSettingsSecurity::class, 'index'])->name('pages-account-settings-security');
     Route::get('/pages/account-settings-billing', [AccountSettingsBilling::class, 'index'])->name('pages-account-settings-billing');
     Route::get('/pages/account-settings-notifications', [AccountSettingsNotifications::class, 'index'])->name('pages-account-settings-notifications');
