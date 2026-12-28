@@ -959,8 +959,9 @@ $configData = Helper::appClasses();
               'Scheduled' => 'bg-label-primary',
               default => 'bg-label-warning',
             };
+            $isHighlighted = (string) request()->get('followup_id') === (string) $item->id;
           @endphp
-          <div class="border rounded p-3 mb-3 bg-light-subtle">
+          <div id="followup-item-{{ $item->id }}" class="border rounded p-3 mb-3 bg-light-subtle {{ $isHighlighted ? 'border-primary border-2 shadow-sm' : '' }}">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
               <div class="d-flex align-items-center flex-wrap gap-2">
                 <span class="badge {{ $typeBadge }}">
@@ -1222,6 +1223,14 @@ function sendWelcomeWhatsApp(clientId) {
   }
 
   applyFollowupTypeUI(false);
+
+  @if($isFollowupTab)
+  if (window.location.hash === '#followupNoteForm' || new URLSearchParams(window.location.search).get('tab') === 'followup-note') {
+    setTimeout(function () {
+      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 150);
+  }
+  @endif
 })();
 </script>
 @endsection

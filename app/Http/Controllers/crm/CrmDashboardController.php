@@ -17,6 +17,7 @@ use App\Models\Crm\CrmPortfolio;
 use App\Models\Crm\CrmKyc;
 use App\Models\Crm\CrmProduct;
 use App\Models\Angel\AngelClient;
+use App\Models\Angel\AngelClientFollowup;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -133,6 +134,27 @@ class CrmDashboardController extends Controller
             ->limit(5)
             ->get();
 
+        // Angel Client Follow-ups, Calls & Meetings (Today + next 2 days)
+        $twoDaysLater = $today->copy()->addDays(2);
+        $upcomingClientFollowups = AngelClientFollowup::with('client')
+            ->whereIn('entry_type', ['Meeting', 'Call', 'Follow-up'])
+            ->where(function ($q) use ($today, $twoDaysLater) {
+                $q->whereBetween('followup_date', [$today->toDateString(), $twoDaysLater->toDateString()])
+                  ->orWhereBetween('next_followup_date', [$today->toDateString(), $twoDaysLater->toDateString()]);
+            })
+            ->get()
+            ->map(function ($item) use ($today, $twoDaysLater) {
+                $item->display_date = ($item->followup_date && $item->followup_date->between($today, $twoDaysLater))
+                    ? $item->followup_date
+                    : $item->next_followup_date;
+                return $item;
+            })
+            ->sortBy(function ($item) {
+                return ($item->display_date ? $item->display_date->format('Y-m-d') : '9999-12-31')
+                    . ' ' . ($item->followup_time ?: '23:59');
+            })
+            ->values();
+
         // Commissions / Payouts
         $recentCommissions = CrmCommission::with(['partner', 'product'])
             ->orderBy('id', 'desc')
@@ -198,7 +220,7 @@ class CrmDashboardController extends Controller
             'pendingCommission', 'openServiceRequests', 'funnelData',
             'todayActivities', 'overdueActivities', 'recentLeads',
             'recentClients', 'recentApplications', 'recentTransactions',
-            'productsWithApps', 'aumDistribution', 'allActivities',
+            'productsWithApps', 'aumDistribution', 'allActivities', 'upcomingClientFollowups',
             'recentCommissions', 'tradingOverview', 'regionStats'
         ));
     }

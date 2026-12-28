@@ -409,57 +409,88 @@ $configData = Helper::appClasses();
   <div class="col-xxl-4 col-md-6">
     <div class="card h-100">
       <div class="card-header d-flex align-items-center justify-content-between">
-        <h5 class="card-title m-0 me-2">Follow-ups & Meetings</h5>
+        <div class="d-flex align-items-center gap-2">
+          <h5 class="card-title m-0">Follow-ups & Meetings</h5>
+          <span class="badge bg-label-primary rounded-pill" style="font-size: 0.7rem;">Today + 2 Days</span>
+        </div>
         <div class="dropdown">
           <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-1" type="button"
             id="meetingSchedule" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
             <i class="icon-base ri ri-more-2-line"></i>
           </button>
           <div class="dropdown-menu dropdown-menu-end" aria-labelledby="meetingSchedule">
+            <a class="dropdown-item" href="{{ route('angel.clients') }}">Angel Clients</a>
             <a class="dropdown-item" href="{{ route('crm.pipeline.index') }}">View Pipeline</a>
             <a class="dropdown-item" href="{{ route('crm.leads.index') }}">All Leads</a>
           </div>
         </div>
       </div>
       <div class="card-body">
-        <ul class="p-0 m-0">
-          @if(isset($allActivities) && count($allActivities) > 0)
-            @foreach($allActivities as $act)
-            <li class="d-flex align-items-center mb-6">
-              <div class="avatar flex-shrink-0 me-4">
-                <span class="avatar-initial rounded-3 bg-label-{{ $act->activity_type == 'Call' ? 'primary' : ($act->activity_type == 'Meeting' ? 'success' : 'warning') }}">
-                  <i class="icon-base ri {{ $act->activity_type == 'Call' ? 'ri-phone-line' : ($act->activity_type == 'Meeting' ? 'ri-calendar-event-line' : 'ri-whatsapp-line') }} icon-20px"></i>
-                </span>
-              </div>
-              <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-                <div class="me-2">
-                  <h6 class="mb-0 text-truncate" style="max-width: 180px;">{{ $act->subject }}</h6>
-                  <small class="d-flex align-items-center">
-                    <i class="icon-base ri ri-calendar-line icon-16px"></i>
-                    <span class="ms-2">{{ \Carbon\Carbon::parse($act->due_date)->format('d M') }} | {{ $act->due_time ?? '10:00' }}</span>
-                  </small>
+        <ul class="p-0 m-0" style="max-height: 330px; overflow-y: auto;">
+          @if(isset($upcomingClientFollowups) && count($upcomingClientFollowups) > 0)
+            @foreach($upcomingClientFollowups as $item)
+            @php
+              $targetClientId = $item->client->id ?? $item->client_code;
+              $clientName = $item->client->client_name ?? $item->client_code;
+              $itemUrl = route('angel.clients.show', [
+                  'id' => $targetClientId,
+                  'tab' => 'followup-note',
+                  'followup_id' => $item->id,
+              ]) . '#followupNoteForm';
+
+              $iconWrapClass = match($item->entry_type) {
+                  'Call' => 'bg-label-primary',
+                  'Meeting' => 'bg-label-success',
+                  default => 'bg-label-warning',
+              };
+              $iconClass = match($item->entry_type) {
+                  'Call' => 'ri-phone-line',
+                  'Meeting' => 'ri-calendar-event-line',
+                  default => 'ri-calendar-check-line',
+              };
+              $statusBadgeClass = match($item->status) {
+                  'Completed' => 'bg-label-success',
+                  'Scheduled' => 'bg-label-primary',
+                  default => 'bg-label-warning',
+              };
+              $displayDate = $item->display_date ?? $item->followup_date ?? $item->next_followup_date;
+              $dateText = $displayDate
+                  ? ($displayDate->isToday() ? 'Today (' . $displayDate->format('d M') . ')' : ($displayDate->isTomorrow() ? 'Tomorrow (' . $displayDate->format('d M') . ')' : $displayDate->format('d M')))
+                  : 'N/A';
+              $timeText = $item->followup_time ? date('h:i A', strtotime($item->followup_time)) : null;
+            @endphp
+            <li class="mb-3 list-unstyled">
+              <a href="{{ $itemUrl }}" class="d-flex align-items-center text-decoration-none text-reset p-2 rounded border border-transparent" style="transition: background-color 0.15s ease;" onmouseover="this.style.backgroundColor='rgba(105,108,255,0.06)'" onmouseout="this.style.backgroundColor='transparent'">
+                <div class="avatar flex-shrink-0 me-3">
+                  <span class="avatar-initial rounded-3 {{ $iconWrapClass }}">
+                    <i class="icon-base ri {{ $iconClass }} icon-20px"></i>
+                  </span>
                 </div>
-                <div class="badge bg-label-{{ $act->status == 'Completed' ? 'success' : ($act->priority == 'Urgent' || $act->priority == 'High' ? 'danger' : 'primary') }} rounded-pill">
-                  {{ $act->status }}
+                <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
+                  <div class="me-2" style="min-width: 0;">
+                    <h6 class="mb-0 text-truncate" style="max-width: 190px;">
+                      {{ $item->title ?: ($item->entry_type . ': ' . $clientName) }}
+                    </h6>
+                    <small class="d-block text-muted text-truncate" style="max-width: 210px;">
+                      <i class="icon-base ri ri-user-line me-1"></i>{{ $clientName }}
+                    </small>
+                    <small class="d-flex align-items-center text-body-secondary mt-1">
+                      <i class="icon-base ri ri-calendar-line icon-16px"></i>
+                      <span class="ms-1">{{ $dateText }}{{ $timeText ? ' | ' . $timeText : '' }}</span>
+                    </small>
+                  </div>
+                  <div class="d-flex flex-column align-items-end gap-1">
+                    <span class="badge {{ $statusBadgeClass }} rounded-pill">{{ $item->status }}</span>
+                    <small class="text-muted" style="font-size: 0.7rem;">{{ $item->entry_type }}</small>
+                  </div>
                 </div>
-              </div>
+              </a>
             </li>
             @endforeach
           @else
-            <li class="d-flex align-items-center mb-6">
-              <div class="avatar flex-shrink-0 me-4">
-                <span class="avatar-initial rounded-3 bg-label-primary"><i class="ri-phone-line icon-20px"></i></span>
-              </div>
-              <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-                <div class="me-2">
-                  <h6 class="mb-0">Demat Activation Call</h6>
-                  <small class="d-flex align-items-center">
-                    <i class="icon-base ri ri-calendar-line icon-16px"></i>
-                    <span class="ms-2">Today | 11:30 AM</span>
-                  </small>
-                </div>
-                <div class="badge bg-label-primary rounded-pill">Pending</div>
-              </div>
+            <li class="text-center py-5 text-muted list-unstyled">
+              <i class="ri-calendar-check-line fs-2 d-block mb-2 opacity-50"></i>
+              No meetings, calls, or follow-ups scheduled for today or the next 2 days.
             </li>
           @endif
         </ul>
