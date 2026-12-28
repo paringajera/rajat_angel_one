@@ -22,7 +22,7 @@
 
       @if(session('success'))
       <div class="alert alert-success alert-dismissible fade show mb-4" role="alert">
-        <i class="ri-checkbox-circle-fill me-2"></i>{{ session('success') }}
+        <i class="icon-base ri ri-checkbox-circle-fill me-2"></i>{{ session('success') }}
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
       </div>
       @endif
@@ -80,7 +80,7 @@
             </div>
             <div class="mt-4 d-flex justify-content-end gap-2">
               <button type="reset" class="btn btn-outline-secondary">Reset</button>
-              <button type="submit" class="btn btn-primary"><i class="ri-save-line me-1"></i> Save Changes</button>
+              <button type="submit" class="btn btn-primary"><i class="icon-base ri ri-save-line me-1"></i> Save Changes</button>
             </div>
           </form>
         </div>
@@ -89,7 +89,7 @@
       <!-- Change Password Card -->
       <div class="card">
         <div class="card-header border-bottom">
-          <h5 class="card-title mb-0"><i class="ri-lock-password-line me-2 text-warning"></i>Change Password</h5>
+          <h5 class="card-title mb-0"><i class="icon-base ri ri-lock-password-line me-2 text-warning"></i>Change Password</h5>
         </div>
         <div class="card-body pt-4">
           <form action="{{ route('pages-account-settings-account.password') }}" method="POST">
@@ -109,7 +109,7 @@
               </div>
             </div>
             <div class="mt-4 d-flex justify-content-end">
-              <button type="submit" class="btn btn-warning"><i class="ri-key-2-line me-1"></i> Update Password</button>
+              <button type="submit" class="btn btn-warning"><i class="icon-base ri ri-key-2-line me-1"></i> Update Password</button>
             </div>
           </form>
         </div>

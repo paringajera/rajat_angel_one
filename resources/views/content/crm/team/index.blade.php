@@ -5,29 +5,29 @@
 @section('content')
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
   <div>
-    <h4 class="fw-bold mb-1"><i class="ri-shield-user-line me-2 text-primary"></i>User Management & Angel Client Assignment</h4>
+    <h4 class="fw-bold mb-1"><i class="icon-base ri ri-shield-user-line me-2 text-primary"></i>User Management & Angel Client Assignment</h4>
     <p class="text-muted mb-0">Create users, assign roles, assign Angel One Clients & MTF accounts, manage passwords, status & login history.</p>
   </div>
   <div class="d-flex gap-2">
     <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#globalLoginHistoryModal">
-      <i class="ri-history-line me-1"></i> Login History
+      <i class="icon-base ri ri-history-line me-1"></i> Login History
     </button>
     <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addUserModal">
-      <i class="ri-user-add-line me-1"></i> Add User
+      <i class="icon-base ri ri-user-add-line me-1"></i> Add User
     </button>
   </div>
 </div>
 
 @if(session('success'))
 <div class="alert alert-success alert-dismissible fade show mb-4" role="alert">
-  <i class="ri-checkbox-circle-fill me-2"></i>{{ session('success') }}
+  <i class="icon-base ri ri-checkbox-circle-fill me-2"></i>{{ session('success') }}
   <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
 </div>
 @endif
 
 @if(session('error'))
 <div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
-  <i class="ri-error-warning-fill me-2"></i>{{ session('error') }}
+  <i class="icon-base ri ri-error-warning-fill me-2"></i>{{ session('error') }}
   <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
 </div>
 @endif
@@ -52,7 +52,7 @@
           <span class="text-muted small">Total Users</span>
           <h3 class="mb-0 fw-bold">{{ $totalUsers }}</h3>
         </div>
-        <div class="avatar"><span class="avatar-initial rounded bg-label-primary"><i class="ri-group-line fs-4"></i></span></div>
+        <div class="avatar"><span class="avatar-initial rounded bg-label-primary"><i class="icon-base ri ri-group-line fs-4"></i></span></div>
       </div>
     </div>
   </div>
@@ -63,7 +63,7 @@
           <span class="text-muted small">Active (Enabled)</span>
           <h3 class="mb-0 fw-bold text-success">{{ $activeUsers }}</h3>
         </div>
-        <div class="avatar"><span class="avatar-initial rounded bg-label-success"><i class="ri-user-follow-line fs-4"></i></span></div>
+        <div class="avatar"><span class="avatar-initial rounded bg-label-success"><i class="icon-base ri ri-user-follow-line fs-4"></i></span></div>
       </div>
     </div>
   </div>
@@ -74,7 +74,7 @@
           <span class="text-muted small">Disabled</span>
           <h3 class="mb-0 fw-bold text-danger">{{ $disabledUsers }}</h3>
         </div>
-        <div class="avatar"><span class="avatar-initial rounded bg-label-danger"><i class="ri-user-forbid-line fs-4"></i></span></div>
+        <div class="avatar"><span class="avatar-initial rounded bg-label-danger"><i class="icon-base ri ri-user-forbid-line fs-4"></i></span></div>
       </div>
     </div>
   </div>
@@ -85,7 +85,7 @@
           <span class="text-muted small">Assigned Angel Clients</span>
           <h3 class="mb-0 fw-bold text-info">{{ $totalAssignedClients }} <small class="text-muted fs-6 fw-normal">/ {{ $totalAngelClients }}</small></h3>
         </div>
-        <div class="avatar"><span class="avatar-initial rounded bg-label-info"><i class="ri-user-star-line fs-4"></i></span></div>
+        <div class="avatar"><span class="avatar-initial rounded bg-label-info"><i class="icon-base ri ri-user-star-line fs-4"></i></span></div>
       </div>
     </div>
   </div>
@@ -97,7 +97,7 @@
     <form method="GET" action="{{ route('crm.team.index') }}" class="row g-3 align-items-center">
       <div class="col-md-4">
         <div class="input-group">
-          <span class="input-group-text"><i class="ri-search-line"></i></span>
+          <span class="input-group-text"><i class="icon-base ri ri-search-line"></i></span>
           <input type="text" name="search" class="form-control" value="{{ request('search') }}" placeholder="Search name, email, mobile, code...">
         </div>
       </div>
@@ -119,7 +119,7 @@
       <div class="col-md-2 d-flex gap-2">
         <button type="submit" class="btn btn-secondary w-100">Filter</button>
         @if(request('search') || request('role') || request('status'))
-          <a href="{{ route('crm.team.index') }}" class="btn btn-outline-danger"><i class="ri-close-line"></i></a>
+          <a href="{{ route('crm.team.index') }}" class="btn btn-outline-danger"><i class="icon-base ri ri-close-line"></i></a>
         @endif
       </div>
     </form>
@@ -170,20 +170,20 @@
           </td>
           <td>
             @if($isEnabled)
-              <span class="badge bg-label-success"><i class="ri-checkbox-circle-line me-1"></i>Active</span>
+              <span class="badge bg-label-success"><i class="icon-base ri ri-checkbox-circle-line me-1"></i>Active</span>
             @else
-              <span class="badge bg-label-danger"><i class="ri-forbid-2-line me-1"></i>Disabled</span>
+              <span class="badge bg-label-danger"><i class="icon-base ri ri-forbid-2-line me-1"></i>Disabled</span>
             @endif
           </td>
           <td>
             @if($isAdminUser)
-              <span class="badge bg-label-dark"><i class="ri-shield-check-line me-1"></i>All Clients (Admin)</span>
+              <span class="badge bg-label-dark"><i class="icon-base ri ri-shield-check-line me-1"></i>All Clients (Admin)</span>
             @else
               <button type="button"
                 class="btn btn-sm btn-outline-primary"
                 onclick="openAssignClientsModal({{ $usr->id }})">
-                <i class="ri-user-star-line me-1"></i>
-                <span id="user-client-count-{{ $usr->id }}">{{ $usr->assigned_angel_clients_count }}</span> Clients
+                <i class="icon-base ri ri-user-star-line me-1"></i>
+                <span id="user-client-count-{{ $usr->id }}">{{ $usr->assigned_angel_clients_count }}</span>&nbsp;Clients
               </button>
             @endif
           </td>
@@ -200,7 +200,7 @@
               @if(!$isAdminUser)
               <button type="button" class="btn btn-sm btn-icon btn-label-primary" title="Assign Angel One Clients & MTF"
                 onclick="openAssignClientsModal({{ $usr->id }})">
-                <i class="ri-user-add-line"></i>
+                <i class="icon-base ri ri-user-add-line"></i>
               </button>
               @endif
               @php
@@ -217,15 +217,15 @@
               <button type="button" class="btn btn-sm btn-icon btn-label-info" title="Edit User & Role"
                 data-user="{{ json_encode($editUserPayload) }}"
                 onclick="openEditUserModal(JSON.parse(this.dataset.user))">
-                <i class="ri-edit-line"></i>
+                <i class="icon-base ri ri-edit-line"></i>
               </button>
               <button type="button" class="btn btn-sm btn-icon btn-label-warning" title="Set / Change Password"
                 onclick="openPasswordModal({{ $usr->id }}, @js($usr->name))">
-                <i class="ri-key-2-line"></i>
+                <i class="icon-base ri ri-key-2-line"></i>
               </button>
               <button type="button" class="btn btn-sm btn-icon btn-label-secondary" title="View Login History"
                 onclick="openUserLoginHistoryModal({{ $usr->id }})">
-                <i class="ri-history-line"></i>
+                <i class="icon-base ri ri-history-line"></i>
               </button>
               @if($usr->id !== auth()->id())
               <form action="{{ route('crm.team.toggle-status', $usr->id) }}" method="POST" class="d-inline"
@@ -235,7 +235,7 @@
                 <button type="submit"
                   class="btn btn-sm btn-icon {{ $isEnabled ? 'btn-label-danger' : 'btn-label-success' }}"
                   title="{{ $isEnabled ? 'Disable User' : 'Enable User' }}">
-                  <i class="{{ $isEnabled ? 'ri-user-unfollow-line' : 'ri-user-follow-line' }}"></i>
+                  <i class="icon-base ri {{ $isEnabled ? 'ri-user-unfollow-line' : 'ri-user-follow-line' }}"></i>
                 </button>
               </form>
               @endif
@@ -260,7 +260,7 @@
       <form action="{{ route('crm.team.store') }}" method="POST">
         @csrf
         <div class="modal-header">
-          <h5 class="modal-title"><i class="ri-user-add-line me-2 text-primary"></i>Create New User</h5>
+          <h5 class="modal-title"><i class="icon-base ri ri-user-add-line me-2 text-primary"></i>Create New User</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
@@ -304,7 +304,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-primary"><i class="ri-save-line me-1"></i> Create User</button>
+          <button type="submit" class="btn btn-primary"><i class="icon-base ri ri-save-line me-1"></i> Create User</button>
         </div>
       </form>
     </div>
@@ -319,7 +319,7 @@
         @csrf
         @method('PUT')
         <div class="modal-header">
-          <h5 class="modal-title"><i class="ri-edit-line me-2 text-info"></i>Edit User & Role</h5>
+          <h5 class="modal-title"><i class="icon-base ri ri-edit-line me-2 text-info"></i>Edit User & Role</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
@@ -359,7 +359,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-primary"><i class="ri-save-line me-1"></i> Save Changes</button>
+          <button type="submit" class="btn btn-primary"><i class="icon-base ri ri-save-line me-1"></i> Save Changes</button>
         </div>
       </form>
     </div>
@@ -373,7 +373,7 @@
       <form id="changePasswordForm" method="POST">
         @csrf
         <div class="modal-header">
-          <h5 class="modal-title"><i class="ri-key-2-line me-2 text-warning"></i>Set / Change Password</h5>
+          <h5 class="modal-title"><i class="icon-base ri ri-key-2-line me-2 text-warning"></i>Set / Change Password</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
@@ -389,7 +389,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-warning"><i class="ri-lock-password-line me-1"></i> Update Password</button>
+          <button type="submit" class="btn btn-warning"><i class="icon-base ri ri-lock-password-line me-1"></i> Update Password</button>
         </div>
       </form>
     </div>
@@ -402,7 +402,7 @@
     <div class="modal-content">
       <div class="modal-header border-bottom">
         <div>
-          <h5 class="modal-title mb-0"><i class="ri-user-star-line me-2 text-primary"></i>Assign Angel One Clients & MTF</h5>
+          <h5 class="modal-title mb-0"><i class="icon-base ri ri-user-star-line me-2 text-primary"></i>Assign Angel One Clients & MTF</h5>
           <small class="text-muted">User: <strong id="assignModalUserName"></strong> (<span id="assignModalUserRole"></span>)</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -411,7 +411,7 @@
         <div class="row g-3 align-items-center mb-3">
           <div class="col-md-5">
             <div class="input-group">
-              <span class="input-group-text"><i class="ri-search-line"></i></span>
+              <span class="input-group-text"><i class="icon-base ri ri-search-line"></i></span>
               <input type="text" id="assignClientSearch" class="form-control" placeholder="Search Client Code, Name or Mobile...">
             </div>
           </div>
@@ -462,7 +462,7 @@
       <div class="modal-footer border-top">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
         <button type="button" id="btnSaveAssignedClients" class="btn btn-primary px-4" onclick="saveAssignedClients()">
-          <i class="ri-save-line me-1"></i> Save Assigned Clients
+          <i class="icon-base ri ri-save-line me-1"></i> Save Assigned Clients
         </button>
       </div>
     </div>
@@ -475,7 +475,7 @@
     <div class="modal-content">
       <div class="modal-header border-bottom">
         <div>
-          <h5 class="modal-title mb-0"><i class="ri-history-line me-2 text-primary"></i>User Login History</h5>
+          <h5 class="modal-title mb-0"><i class="icon-base ri ri-history-line me-2 text-primary"></i>User Login History</h5>
           <small class="text-muted" id="loginHistoryUserSubtitle"></small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -507,7 +507,7 @@
   <div class="modal-dialog modal-xl modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header border-bottom">
-        <h5 class="modal-title mb-0"><i class="ri-history-line me-2 text-primary"></i>Recent Login History (All Users)</h5>
+        <h5 class="modal-title mb-0"><i class="icon-base ri ri-history-line me-2 text-primary"></i>Recent Login History (All Users)</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
@@ -706,7 +706,7 @@ function saveAssignedClients() {
     .then(r => r.json())
     .then(data => {
       btn.disabled = false;
-      btn.innerHTML = '<i class="ri-save-line me-1"></i> Save Assigned Clients';
+      btn.innerHTML = '<i class="icon-base ri ri-save-line me-1"></i> Save Assigned Clients';
       if (data.status === 'success') {
         const badgeEl = document.getElementById(`user-client-count-${assignState.userId}`);
         if (badgeEl) badgeEl.textContent = data.assigned_count;
@@ -717,7 +717,7 @@ function saveAssignedClients() {
     })
     .catch(() => {
       btn.disabled = false;
-      btn.innerHTML = '<i class="ri-save-line me-1"></i> Save Assigned Clients';
+      btn.innerHTML = '<i class="icon-base ri ri-save-line me-1"></i> Save Assigned Clients';
       alert('Failed to save assigned clients.');
     });
 }

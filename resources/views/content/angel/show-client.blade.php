@@ -161,7 +161,7 @@ $configData = Helper::appClasses();
       </li>
       <li class="nav-item">
         <button class="nav-link {{ $isFollowupTab ? 'active' : '' }}" id="followup-note-tab" data-bs-toggle="tab" data-bs-target="#tab-followup-note" type="button" role="tab">
-          <i class="ri-sticky-note-line me-1"></i> Followup / Note ({{ count($followups) }})
+          <i class="icon-base ri ri-sticky-note-line me-1"></i> Followup / Note ({{ count($followups) }})
         </button>
       </li>
       @if($mtf)
@@ -863,7 +863,7 @@ $configData = Helper::appClasses();
     <div class="card shadow-sm mb-4">
       <div class="card-header border-bottom d-flex justify-content-between align-items-center">
         <div>
-          <h5 class="card-title mb-0"><i class="ri-add-circle-line me-2 text-primary"></i>Add Followup / Meeting / Note</h5>
+          <h5 class="card-title mb-0"><i class="icon-base ri ri-add-circle-line me-2 text-primary"></i>Add Followup / Meeting / Note</h5>
           <small class="text-muted">Record customer meetings, calls, follow-ups, or general notes for {{ $client->client_name ?? $client->client_code }}</small>
         </div>
       </div>
@@ -922,10 +922,10 @@ $configData = Helper::appClasses();
 
             <div class="col-12 d-flex justify-content-end gap-2">
               <button type="reset" class="btn btn-label-secondary">
-                <i class="ri-refresh-line me-1"></i> Clear
+                <i class="icon-base ri ri-refresh-line me-1"></i> Clear
               </button>
               <button type="submit" class="btn btn-primary px-4">
-                <i class="ri-save-line me-1"></i> Save Followup / Note
+                <i class="icon-base ri ri-save-line me-1"></i> Save Followup / Note
               </button>
             </div>
           </div>
@@ -936,7 +936,7 @@ $configData = Helper::appClasses();
     <!-- Bottom: Descending Order History -->
     <div class="card shadow-sm">
       <div class="card-header border-bottom d-flex justify-content-between align-items-center">
-        <h5 class="card-title mb-0"><i class="ri-history-line me-2 text-primary"></i>Notes & Meeting History ({{ count($followups) }})</h5>
+        <h5 class="card-title mb-0"><i class="icon-base ri ri-history-line me-2 text-primary"></i>Notes & Meeting History ({{ count($followups) }})</h5>
         <span class="badge bg-label-secondary">Latest First (DESC)</span>
       </div>
       <div class="card-body pt-4">
@@ -949,10 +949,10 @@ $configData = Helper::appClasses();
               default => 'bg-label-info',
             };
             $typeIcon = match($item->entry_type) {
-              'Meeting' => 'ri-team-line',
-              'Call' => 'ri-phone-line',
-              'Follow-up' => 'ri-calendar-check-line',
-              default => 'ri-sticky-note-line',
+              'Meeting' => 'icon-base ri ri-team-line',
+              'Call' => 'icon-base ri ri-phone-line',
+              'Follow-up' => 'icon-base ri ri-calendar-check-line',
+              default => 'icon-base ri ri-sticky-note-line',
             };
             $statusBadge = match($item->status) {
               'Completed' => 'bg-label-success',
@@ -976,9 +976,9 @@ $configData = Helper::appClasses();
               </div>
               <div class="d-flex align-items-center gap-2">
                 <small class="text-muted">
-                  <i class="ri-user-line me-1"></i><strong>{{ $item->creator->name ?? 'System' }}</strong>
+                  <i class="icon-base ri ri-user-line me-1"></i><strong>{{ $item->creator->name ?? 'System' }}</strong>
                   &bull;
-                  <i class="ri-time-line me-1"></i>{{ $item->created_at->format('d M Y, h:i A') }}
+                  <i class="icon-base ri ri-time-line me-1"></i>{{ $item->created_at->format('d M Y, h:i A') }}
                   <span class="text-body-tertiary">({{ $item->created_at->diffForHumans() }})</span>
                 </small>
                 @if($item->entry_type !== 'Note' && $item->status !== 'Completed')
@@ -987,7 +987,7 @@ $configData = Helper::appClasses();
                   @method('PATCH')
                   <input type="hidden" name="status" value="Completed">
                   <button type="submit" class="btn btn-xs btn-outline-success" title="Mark Completed">
-                    <i class="ri-check-line"></i>
+                    <i class="icon-base ri ri-check-line"></i>
                   </button>
                 </form>
                 @endif
@@ -995,7 +995,7 @@ $configData = Helper::appClasses();
                   @csrf
                   @method('DELETE')
                   <button type="submit" class="btn btn-xs btn-outline-danger" title="Delete">
-                    <i class="ri-delete-bin-line"></i>
+                    <i class="icon-base ri ri-delete-bin-line"></i>
                   </button>
                 </form>
               </div>
@@ -1007,7 +1007,7 @@ $configData = Helper::appClasses();
             <div class="d-flex flex-wrap gap-3 small text-muted pt-2 border-top">
               @if($item->followup_date)
               <span>
-                <i class="ri-calendar-event-line me-1 text-primary"></i>
+                <i class="icon-base ri ri-calendar-event-line me-1 text-primary"></i>
                 <strong>Date:</strong> {{ $item->followup_date->format('d M Y') }}
                 @if($item->followup_time)
                   at {{ date('h:i A', strtotime($item->followup_time)) }}
@@ -1016,7 +1016,7 @@ $configData = Helper::appClasses();
               @endif
               @if($item->next_followup_date)
               <span>
-                <i class="ri-calendar-todo-line me-1 text-warning"></i>
+                <i class="icon-base ri ri-calendar-todo-line me-1 text-warning"></i>
                 <strong>Next Follow-up:</strong> {{ $item->next_followup_date->format('d M Y') }}
               </span>
               @endif
@@ -1025,7 +1025,7 @@ $configData = Helper::appClasses();
           </div>
         @empty
           <div class="text-center py-5 text-muted">
-            <i class="ri-sticky-note-line fs-1 d-block mb-2 opacity-50"></i>
+            <i class="icon-base ri ri-sticky-note-line fs-1 d-block mb-2 opacity-50"></i>
             No followups, meetings, or notes recorded yet for this client. Use the form above to add the first entry.
           </div>
         @endforelse

@@ -489,7 +489,7 @@ $configData = Helper::appClasses();
             @endforeach
           @else
             <li class="text-center py-5 text-muted list-unstyled">
-              <i class="ri-calendar-check-line fs-2 d-block mb-2 opacity-50"></i>
+              <i class="icon-base ri ri-calendar-check-line fs-2 d-block mb-2 opacity-50"></i>
               No meetings, calls, or follow-ups scheduled for today or the next 2 days.
             </li>
           @endif

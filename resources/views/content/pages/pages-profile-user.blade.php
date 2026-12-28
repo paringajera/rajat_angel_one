@@ -342,7 +342,7 @@
       <!-- Recent Follow-ups, Meetings & Notes Table -->
       <div class="card mb-4">
         <div class="card-header border-bottom d-flex justify-content-between align-items-center">
-          <h5 class="card-title mb-0"><i class="ri-sticky-note-line me-2 text-primary"></i>Recent Follow-ups, Meetings & Notes</h5>
+          <h5 class="card-title mb-0"><i class="icon-base ri ri-sticky-note-line me-2 text-primary"></i>Recent Follow-ups, Meetings & Notes</h5>
         </div>
         <div class="table-responsive">
           <table class="table table-hover align-middle mb-0">
