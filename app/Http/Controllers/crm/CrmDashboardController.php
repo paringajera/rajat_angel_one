@@ -16,6 +16,7 @@ use App\Models\Crm\CrmProduct;
 use App\Models\Crm\CrmProspect;
 use App\Models\Crm\CrmRevenue;
 use App\Models\Crm\CrmServiceRequest;
+use App\Models\Crm\CrmTransaction;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 
@@ -75,7 +76,7 @@ class CrmDashboardController extends Controller
         $activeClients = $angelActiveClients + $crmActiveClients;
         $totalProspects = $isAdmin
             ? CrmProspect::count()
-            : CrmProspect::where('assigned_to', $user->id)->count();
+            : CrmProspect::where('rm_id', $user->id)->count();
 
         $pendingApplications = $isAdmin
             ? CrmApplication::whereIn('status', ['New', 'Submitted', 'Under Review', 'Documents Pending', 'KYC Pending'])->count()

@@ -203,16 +203,20 @@
                 <i class="ri-user-add-line"></i>
               </button>
               @endif
+              @php
+                $editUserPayload = [
+                  'id' => $usr->id,
+                  'name' => $usr->name,
+                  'email' => $usr->email,
+                  'mobile' => $usr->mobile,
+                  'designation' => $usr->designation,
+                  'role' => $usr->role,
+                  'status' => $isEnabled ? 'Active' : 'Disabled',
+                ];
+              @endphp
               <button type="button" class="btn btn-sm btn-icon btn-label-info" title="Edit User & Role"
-                onclick='openEditUserModal(@json([
-                  "id" => $usr->id,
-                  "name" => $usr->name,
-                  "email" => $usr->email,
-                  "mobile" => $usr->mobile,
-                  "designation" => $usr->designation,
-                  "role" => $usr->role,
-                  "status" => $isEnabled ? "Active" : "Disabled",
-                ]))'>
+                data-user="{{ json_encode($editUserPayload) }}"
+                onclick="openEditUserModal(JSON.parse(this.dataset.user))">
                 <i class="ri-edit-line"></i>
               </button>
               <button type="button" class="btn btn-sm btn-icon btn-label-warning" title="Set / Change Password"
